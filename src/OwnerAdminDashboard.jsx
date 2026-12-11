@@ -4,7 +4,6 @@ import api from "./api.js";
 import SecureCloudPanel from "./SecureCloudPanel.jsx";
 import MonetizationPanel from "./MonetizationPanel.jsx";
 import InstitutionPartnershipPanel from "./InstitutionPartnershipPanel.jsx";
-import OwnerTestInstitutionCleanup from "./OwnerTestInstitutionCleanup.jsx";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -379,7 +378,6 @@ export default function OwnerAdminDashboard() {
       <small>Student and staff onboarding, school records and daily operations are managed by the institution Principal/Admin, not by the Platform Owner.</small>
     </div>
     <InstitutionPartnershipPanel />
-    <OwnerTestInstitutionCleanup />
     <MonetizationPanel />
     <SecureCloudPanel />
   </section>;
