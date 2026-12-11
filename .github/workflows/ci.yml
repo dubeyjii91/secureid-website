@@ -39,6 +39,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Audit dependencies for known vulnerabilities
         run: npm audit --audit-level=low
+      - name: Refresh mobile lockfile with security overrides
+        run: npm install --package-lock-only --prefix mobile --ignore-scripts --no-audit --no-fund
       - name: Scan repository for vulnerable dependencies and filesystem issues
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -57,7 +59,7 @@ jobs:
       - name: Build production Docker image and validate server OCR packages
         run: docker build --pull --tag secureid-ci:ocr .
       - name: Install native Android dependencies and generate lockfile
-        run: npm install --package-lock-only --prefix mobile --ignore-scripts --no-audit --no-fund && npm ci --prefix mobile --no-audit --no-fund
+        run: npm ci --prefix mobile --no-audit --no-fund
       - name: Run native Android app TypeScript checks
         run: npm --prefix mobile run typecheck
       - name: Smoke test deployed native authentication bootstrap
