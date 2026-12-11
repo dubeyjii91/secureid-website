@@ -94,26 +94,36 @@ test("HTTP logout revokes browser and native tokens while leaving another sessio
   const csrfToken = decodeURIComponent(csrfCookie.split(";")[0].slice("secureid.csrf=".length));
 
   const userId = randomUUID();
+  const otherUserId = randomUUID();
   const browserToken = randomBytes(32).toString("base64url");
   const survivorToken = randomBytes(32).toString("base64url");
   const nativeToken = randomBytes(32).toString("base64url");
+  const otherUserToken = randomBytes(32).toString("base64url");
+  const ownDocumentId = randomUUID();
+  const otherDocumentId = randomUUID();
   const hash = (token) => createHmac("sha256", sessionSecret).update(token).digest("hex");
   const now = Date.now();
 
   const db = new DatabaseSync(databasePath);
   try {
-    db.prepare("INSERT INTO users (id,email,password_hash,role,created_at,otp_last_sent_at) VALUES (?,?,?,?,?,0)")
-      .run(userId, "runtime-session@example.test", "unused-test-hash", "user", now);
-    const insertSession = db.prepare("INSERT INTO sessions (token_hash,user_id,expires_at,created_at,mfa_verified_until,trusted_until,user_agent,ip_hash,last_seen_at) VALUES (?,?,?, ?,0,0,?,?,?)");
+    const insertUser = db.prepare("INSERT INTO users (id,email,password_hash,role,created_at,otp_last_sent_at) VALUES (?,?,?,?,?,0)");
+    insertUser.run(userId, "runtime-session@example.test", "unused-test-hash", "user", now);
+    insertUser.run(otherUserId, "runtime-other@example.test", "unused-test-hash", "user", now);
+    const insertSession = db.prepare("INSERT INTO sessions (token_hash,user_id,expires_at,created_at,mfa_verified_until,trusted_until,user_agent,ip_hash,last_seen_at) VALUES (?,?,?,?,?,0,?,?,?)");
     for (const token of [browserToken, survivorToken, nativeToken]) {
-      insertSession.run(hash(token), userId, now + 60 * 60 * 1000, now, "runtime-test", null, now);
+      insertSession.run(hash(token), userId, now + 60 * 60 * 1000, now, now + 30 * 60 * 1000, "runtime-test", null, now);
     }
+    insertSession.run(hash(otherUserToken), otherUserId, now + 60 * 60 * 1000, now, now + 30 * 60 * 1000, "runtime-test", null, now);
+    const insertDocument = db.prepare("INSERT INTO secure_documents (id,user_id,original_name,mime_type,size_bytes,encrypted_path,document_category,created_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,NULL)");
+    insertDocument.run(ownDocumentId, userId, "own-test-document.pdf", "application/pdf", 16, path.join(storagePath, "not-created-own.json"), "general", now);
+    insertDocument.run(otherDocumentId, otherUserId, "other-test-document.pdf", "application/pdf", 18, path.join(storagePath, "not-created-other.json"), "general", now);
   } finally {
     db.close();
   }
 
   const browserCookie = `secureid.sid=${browserToken}; secureid.csrf=${csrfToken}`;
   const survivorCookie = `secureid.sid=${survivorToken}`;
+  const otherUserCookie = `secureid.sid=${otherUserToken}`;
   const nativeHeaders = {
     "X-SecureID-Client": "native",
     Authorization: `Bearer ${nativeToken}`
@@ -139,6 +149,19 @@ test("HTTP logout revokes browser and native tokens while leaving another sessio
 
   const survivor = await fetch(`${origin}/api/auth/session`, { headers: { Cookie: survivorCookie } });
   assert.equal(survivor.status, 200, "logging out one session must not revoke a different active session");
+
+  const ownDocumentsResponse = await fetch(`${origin}/api/documents`, { headers: { Cookie: survivorCookie } });
+  assert.equal(ownDocumentsResponse.status, 200, "authenticated owner should be able to list their documents");
+  const ownDocuments = await ownDocumentsResponse.json();
+  assert.deepEqual(ownDocuments.documents.map((document) => document.id), [ownDocumentId]);
+
+  const otherUserDocumentsResponse = await fetch(`${origin}/api/documents`, { headers: { Cookie: otherUserCookie } });
+  assert.equal(otherUserDocumentsResponse.status, 200, "second synthetic account should be able to list its own documents");
+  const otherUserDocuments = await otherUserDocumentsResponse.json();
+  assert.deepEqual(otherUserDocuments.documents.map((document) => document.id), [otherDocumentId]);
+
+  const crossAccountDocumentRead = await fetch(`${origin}/api/documents/${ownDocumentId}`, { headers: { Cookie: otherUserCookie } });
+  assert.equal(crossAccountDocumentRead.status, 404, "another account must not download a document it does not own");
 
   const nativeBefore = await fetch(`${origin}/api/auth/session`, { headers: nativeHeaders });
   assert.equal(nativeBefore.status, 200, "native bearer session should authenticate before logout");
