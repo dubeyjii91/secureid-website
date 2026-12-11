@@ -43,7 +43,8 @@ Owner-only and MFA-protected controls include:
 - Owner document administration.
 - Institution partnership/readiness and evidence checks.
 - Test-institution cleanup preview/execute with audit-backed completion and preservation checks.
-- Monetization catalogue/ledger controls in draft/inactive mode; live charges are not enabled by this inventory.
+- Owner-only manual revenue ledger and sponsorship records; live charges and sponsored-content delivery remain disabled.
+- Draft institution plan catalogue (Free Pilot, Starter, Growth, Enterprise) and owner subscription overview are in review; proposed prices are not purchasable and do not activate paid services.
 - SecureCloud/project controls that fail closed when a real isolated deployment worker is not configured.
 
 ## Operational status and limits
@@ -66,7 +67,7 @@ Owner-only and MFA-protected controls include:
 - PR #238: Scholarship Finder plus consolidated sitewide UI layer is merged. CI, CodeQL, visual smoke and owner-console checks passed; Railway deployment for commit `f3c9443f4ddd607be13e4e4d2904f4969c5ade94` succeeded.
 - Issue #91: Vault roadmap items and release-readiness checks not yet completed.
 - Issue #93: mobile OCR/expiry reminders are delivered, but physical-device/privacy/upgrade checks and PDF OCR remain open.
-- Issue #121: monetization foundation scope remains open; real payment activation requires separate approval and provider setup.
+- Issue #121: manual ledger and sponsorship records exist; draft plan catalogue/subscription visibility are in review; storage quotas and confirmed-admission fee linkage remain open. Real payment activation requires separate approval and provider setup.
 
 ## Change-control rule
 When a feature is added, changed or removed, update the implementation, tests and this inventory in the same pull request. Mark a feature **production**, **membership/role-gated**, **provider-dependent**, **in review**, or **not implemented** accurately. Never list a draft PR or an unconfigured integration as a live production feature.
