@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createCipheriv, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -54,6 +54,7 @@ test("HTTP logout revokes browser and native tokens while leaving another sessio
   const origin = `http://127.0.0.1:${port}`;
   const appOrigin = "http://127.0.0.1:5173";
   const sessionSecret = randomBytes(32).toString("hex");
+  const documentEncryptionKey = randomBytes(32);
   const child = spawn(process.execPath, ["server/server.js"], {
     cwd: path.resolve("."),
     env: {
@@ -65,6 +66,7 @@ test("HTTP logout revokes browser and native tokens while leaving another sessio
       DOCUMENT_STORAGE_PATH: storagePath,
       BACKUP_DIR: backupPath,
       BACKUP_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+      DOCUMENT_ENCRYPTION_KEY: documentEncryptionKey.toString("base64"),
       SESSION_HASH_SECRET: sessionSecret,
       OTP_HASH_SECRET: randomBytes(32).toString("hex"),
       OTP_DELIVERY: "console",
@@ -101,6 +103,14 @@ test("HTTP logout revokes browser and native tokens while leaving another sessio
   const otherUserToken = randomBytes(32).toString("base64url");
   const ownDocumentId = randomUUID();
   const otherDocumentId = randomUUID();
+  const ownProfile = { name: "Synthetic Owner", email: "owner.synthetic@example.test", studentId: "OWN-001" };
+  const otherProfile = { name: "Synthetic Other", email: "other.synthetic@example.test", studentId: "OTHER-999" };
+  const encryptProfile = (profile) => {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", documentEncryptionKey, iv);
+    const encrypted = Buffer.concat([cipher.update(Buffer.from(JSON.stringify(profile))), cipher.final()]);
+    return JSON.stringify({ iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), data: encrypted.toString("base64") });
+  };
   const hash = (token) => createHmac("sha256", sessionSecret).update(token).digest("hex");
   const now = Date.now();
 
@@ -114,6 +124,9 @@ test("HTTP logout revokes browser and native tokens while leaving another sessio
       insertSession.run(hash(token), userId, now + 60 * 60 * 1000, now, now + 30 * 60 * 1000, "runtime-test", null, now);
     }
     insertSession.run(hash(otherUserToken), otherUserId, now + 60 * 60 * 1000, now, now + 30 * 60 * 1000, "runtime-test", null, now);
+    const insertProfile = db.prepare("INSERT INTO identity_profiles (user_id,encrypted_data,created_at,updated_at) VALUES (?,?,?,?)");
+    insertProfile.run(userId, encryptProfile(ownProfile), now, now);
+    insertProfile.run(otherUserId, encryptProfile(otherProfile), now, now);
     const insertDocument = db.prepare("INSERT INTO secure_documents (id,user_id,original_name,mime_type,size_bytes,encrypted_path,document_category,created_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,NULL)");
     insertDocument.run(ownDocumentId, userId, "own-test-document.pdf", "application/pdf", 16, path.join(storagePath, "not-created-own.json"), "general", now);
     insertDocument.run(otherDocumentId, otherUserId, "other-test-document.pdf", "application/pdf", 18, path.join(storagePath, "not-created-other.json"), "general", now);
@@ -162,6 +175,19 @@ test("HTTP logout revokes browser and native tokens while leaving another sessio
 
   const crossAccountDocumentRead = await fetch(`${origin}/api/documents/${ownDocumentId}`, { headers: { Cookie: otherUserCookie } });
   assert.equal(crossAccountDocumentRead.status, 404, "another account must not download a document it does not own");
+
+  const ownIdentityResponse = await fetch(`${origin}/api/identity/profile`, { headers: { Cookie: survivorCookie } });
+  assert.equal(ownIdentityResponse.status, 200, "account owner should be able to read their own identity profile");
+  assert.match(ownIdentityResponse.headers.get("cache-control") || "", /no-store/i, "identity profile response must not be cached");
+  const ownIdentity = await ownIdentityResponse.json();
+  assert.deepEqual(ownIdentity.profile, ownProfile, "account owner should receive only their own identity profile");
+
+  const otherIdentityResponse = await fetch(`${origin}/api/identity/profile`, { headers: { Cookie: otherUserCookie } });
+  assert.equal(otherIdentityResponse.status, 200, "second account should be able to read its own identity profile");
+  const otherIdentity = await otherIdentityResponse.json();
+  assert.deepEqual(otherIdentity.profile, otherProfile, "second account should receive only its own identity profile");
+  assert.notDeepEqual(otherIdentity.profile, ownIdentity.profile, "identity profiles must not leak across accounts");
+  assert.equal(JSON.stringify(otherIdentity).includes(ownProfile.email), false, "second account response must not contain the first account's private email");
 
   const nativeBefore = await fetch(`${origin}/api/auth/session`, { headers: nativeHeaders });
   assert.equal(nativeBefore.status, 200, "native bearer session should authenticate before logout");
