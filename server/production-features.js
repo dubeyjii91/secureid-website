@@ -24,6 +24,7 @@ import { registerInstitutionCalendar } from "./institution-calendar.js";
 import { registerInstitutionSchoolPosts } from "./institution-school-posts.js";
 import { registerStudentAdmissions } from "./student-admissions.js";
 import { registerSecureIdMonetization } from "./secureid-monetization.js";
+import { getInstitutionStorageEntitlement, registerSecureIdEntitlements } from "./secureid-entitlements.js";
 import { registerInstitutionPartnership } from "./institution-partnership.js";
 
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
@@ -888,8 +889,19 @@ export function registerProductionFeatures({
         }
 
         // Keep a multi-file upload all-or-nothing if storage or SQLite fails.
-        database.exec("BEGIN");
+        database.exec("BEGIN IMMEDIATE");
         try{
+          const storageEntitlement=getInstitutionStorageEntitlement(database,req.user.id);
+          const incomingBytes=files.reduce((total,file)=>total+Number(file.size||0),0);
+          if(storageEntitlement.quotaBytes!==null && storageEntitlement.usedBytes+incomingBytes>storageEntitlement.quotaBytes){
+            database.exec("ROLLBACK");
+            return res.status(413).json({
+              success:false,
+              code:"STORAGE_QUOTA_EXCEEDED",
+              message:"This institution's SecureID storage quota would be exceeded. Remove unused documents or ask the institution administrator to review its plan.",
+              storage:{usedBytes:storageEntitlement.usedBytes,quotaBytes:storageEntitlement.quotaBytes,requestedBytes:incomingBytes}
+            });
+          }
           for(const file of files){
             const id=crypto.randomUUID();
             const encrypted=encryptBuffer(file.buffer,key);
@@ -2906,6 +2918,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
   registerInstitutionPartnership({ app, database, requireAuth, enforceSameOrigin });
   registerStudentAdmissions({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, encrypt: value => jsonEncrypt(value,key), decrypt: value => jsonDecrypt(value,key) });
   registerSecureIdMonetization({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin });
+  registerSecureIdEntitlements({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin });
 
   console.log(JSON.stringify({
     level:"info",
