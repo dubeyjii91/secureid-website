@@ -364,3 +364,28 @@ body::before { content: none !important; display: none !important; }
     font-size: 16px !important;
   }
 }
+
+
+/* Stronger global text-size enforcement: override component-level legacy sizes.
+   Headings and every element inside headings are intentionally excluded. */
+#root :is(p, li, dt, dd, figcaption, summary, blockquote, label, legend,
+  button, a, td, th, small, span, input, select, textarea, output, strong, b)
+  :not(h1 *):not(h2 *):not(h3 *):not(h4 *):not(h5 *):not(h6 *) {
+  font-size: 16px !important;
+  line-height: 1.55 !important;
+}
+#root :is(p, li, dt, dd, figcaption, summary, blockquote, label, legend,
+  button, a, td, th, small, span, input, select, textarea, output, strong, b):not(h1 *):not(h2 *):not(h3 *):not(h4 *):not(h5 *):not(h6 *) {
+  font-size: 16px !important;
+  line-height: 1.55 !important;
+}
+#root :is(input, select, textarea):not(h1 *):not(h2 *):not(h3 *):not(h4 *):not(h5 *):not(h6 *) {
+  font-size: 16.5px !important;
+}
+@media (max-width: 760px) {
+  #root :is(p, li, dt, dd, figcaption, summary, blockquote, label, legend,
+    button, a, td, th, small, span, input, select, textarea, output, strong, b):not(h1 *):not(h2 *):not(h3 *):not(h4 *):not(h5 *):not(h6 *) {
+    font-size: 15.5px !important;
+  }
+  #root :is(input, select, textarea) { font-size: 16px !important; }
+}
