@@ -16,7 +16,7 @@ test("institution storage quotas are metered and admission approval creates inst
     CREATE TABLE secure_documents(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,size_bytes INTEGER NOT NULL,deleted_at INTEGER);
     CREATE TABLE institution_admission_requests(
       id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,student_user_id TEXT NOT NULL,status TEXT NOT NULL,
-      updated_at TEXT NOT NULL
+      reviewed_by TEXT,updated_at TEXT NOT NULL
     );
     INSERT INTO users VALUES('owner','owner@example.test'),('student','student@example.test');
     INSERT INTO institutions VALUES('college-a','College A','2026-01-01'),('college-b','College B','2026-01-01');
