@@ -45,6 +45,8 @@ Owner-only and MFA-protected controls include:
 - Test-institution cleanup preview/execute with audit-backed completion and preservation checks.
 - Owner-only manual revenue ledger and sponsorship records; live charges and sponsored-content delivery remain disabled.
 - Draft institution plan catalogue (Free Pilot, Starter, Growth, Enterprise) and owner subscription overview are in review; proposed prices are not purchasable and do not activate paid services.
+- Institution storage usage is metered for active members. Owner-configurable plan quotas are enforced atomically during Document Vault uploads only after a quota is explicitly configured; unset quotas preserve existing upload behavior. Accounts with multiple active institution memberships are not assigned an ambiguous shared quota.
+- Institution admission approval creates an auditable fee assessment billed to the institution. If no owner-recorded institution agreement exists, the assessment remains awaiting terms. No student charge, payment-gateway call, automatic billing or collection is enabled.
 - SecureCloud/project controls that fail closed when a real isolated deployment worker is not configured.
 
 ## Operational status and limits
