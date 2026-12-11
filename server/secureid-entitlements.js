@@ -106,7 +106,7 @@ export function registerSecureIdEntitlements({ app, database, requireAuth, requi
     AFTER INSERT ON secureid_admission_fee_assessments
     BEGIN
       INSERT INTO secureid_entitlements_audit(id,actor_user_id,action,entity_type,entity_id,details_json,created_at)
-      VALUES(lower(hex(randomblob(16))),NULL,'admission_fee_assessment_created','admission_fee_assessment',NEW.id,
+      VALUES(lower(hex(randomblob(16))),NEW.reviewed_by,'admission_fee_assessment_created','admission_fee_assessment',NEW.id,
         json_object('admissionRequestId',NEW.admission_request_id,'institutionId',NEW.institution_id,'billTo',NEW.bill_to,'status',NEW.status),
         NEW.created_at);
     END;
