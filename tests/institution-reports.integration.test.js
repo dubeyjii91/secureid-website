@@ -10,6 +10,8 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  CREATE TABLE institution_subscriptions(institution_id TEXT PRIMARY KEY,features_json TEXT,status TEXT);
  CREATE TABLE institution_memberships(id TEXT PRIMARY KEY,institution_id TEXT,user_id TEXT,role TEXT,status TEXT);
  CREATE TABLE institution_student_profiles(institution_id TEXT,user_id TEXT,student_number TEXT,department TEXT,program TEXT,academic_year TEXT,status TEXT);
+ CREATE TABLE institution_fee_invoices(id TEXT PRIMARY KEY,institution_id TEXT,student_user_id TEXT,fee_head TEXT,amount_paise INTEGER,due_date TEXT,status TEXT,created_at TEXT);
+ CREATE TABLE institution_fee_payments(id TEXT PRIMARY KEY,institution_id TEXT,invoice_id TEXT,student_user_id TEXT,amount_paise INTEGER);
  CREATE TABLE institution_operations_audit(id TEXT PRIMARY KEY,institution_id TEXT,actor_user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,details_json TEXT,created_at TEXT);
  CREATE TABLE hostel_buildings(id TEXT PRIMARY KEY,institution_id TEXT,name TEXT);
  CREATE TABLE hostel_rooms(id TEXT PRIMARY KEY,institution_id TEXT,building_id TEXT,room_number TEXT,room_type TEXT,capacity INTEGER,status TEXT);
@@ -20,9 +22,11 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  CREATE TABLE institution_staff_payroll(id TEXT PRIMARY KEY,institution_id TEXT,staff_id TEXT,period_start TEXT,period_end TEXT,gross_paise INTEGER,deductions_paise INTEGER,net_paise INTEGER,status TEXT,payment_method TEXT,payment_reference TEXT,paid_at TEXT);
  INSERT INTO users VALUES('admin','admin@test'),('student','student@test'),('other','other@test');
  INSERT INTO institutions VALUES('college','College');
- INSERT INTO institution_subscriptions VALUES('college','["student_management","hostel","staff_management"]','active');
+ INSERT INTO institution_subscriptions VALUES('college','["student_management","hostel","staff_management","finance"]','active');
  INSERT INTO institution_memberships VALUES('a','college','admin','institution_admin','active'),('s','college','student','student','active');
  INSERT INTO institution_student_profiles VALUES('college','student','=2+2','Computer Science','B.Tech','2026-27','active');
+ INSERT INTO institution_fee_invoices VALUES('invoice-1','college','student','Tuition',2000,'2026-12-31','partial','2026-12-01');
+ INSERT INTO institution_fee_payments VALUES('payment-good','college','invoice-1','student',500),('payment-other-tenant','other-college','invoice-1','student',900),('payment-other-student','college','invoice-1','other',1200);
  INSERT INTO hostel_buildings VALUES('building','college','North Block');
  INSERT INTO hostel_rooms VALUES('room','college','building','101','shared',2,'active');
  INSERT INTO hostel_applications VALUES('application','college','student','approved');
@@ -44,9 +48,10 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  const csv=await response.text();assert.match(csv,/student_email/);assert.match(csv,/'=2\+2/);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,1);
  response=await request("admin","/api/institutions/college/reports/unknown.csv");assert.equal(response.status,404);
+ response=await request("admin","/api/institutions/college/reports/finance.csv");assert.equal(response.status,200);const financeCsv=await response.text();assert.match(financeCsv,/500/);assert.match(financeCsv,/1500/);assert.doesNotMatch(financeCsv,/2600/);
  response=await request("admin","/api/institutions/college/reports/hostel.csv");assert.equal(response.status,200);assert.match(await response.text(),/North Block/);
  response=await request("admin","/api/institutions/college/reports/hr.csv");assert.equal(response.status,200);const hrCsv=await response.text();assert.match(hrCsv,/EMP-01/);assert.match(hrCsv,/present/);
  response=await request("admin","/api/institutions/college/reports/payroll.csv");assert.equal(response.status,200);assert.match(await response.text(),/UTR-001/);
  response=await request("student","/api/institutions/college/reports/hostel.csv");assert.equal(response.status,403);
- assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,4);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,5);
 });
