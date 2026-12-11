@@ -70,6 +70,11 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
       updated_at TEXT NOT NULL
     );
   `);
+  try {
+    database.exec("ALTER TABLE secureid_plan_catalog ADD COLUMN storage_quota_bytes INTEGER CHECK(storage_quota_bytes IS NULL OR storage_quota_bytes > 0)");
+  } catch (error) {
+    if (!String(error?.message || "").includes("duplicate column name")) throw error;
+  }
   const planSeedTime = now();
   const insertPlan = database.prepare(`
     INSERT OR IGNORE INTO secureid_plan_catalog
@@ -133,7 +138,7 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
     try {
       const plans = database.prepare(`
         SELECT plan_key AS planKey,display_name AS displayName,billing_period AS billingPeriod,
-          price_paise AS pricePaise,quote_only AS quoteOnly,status,description
+          price_paise AS pricePaise,quote_only AS quoteOnly,storage_quota_bytes AS storageQuotaBytes,status,description
         FROM secureid_plan_catalog
         ORDER BY CASE plan_key WHEN 'free_pilot' THEN 0 WHEN 'starter' THEN 1 WHEN 'growth' THEN 2 WHEN 'enterprise' THEN 3 ELSE 4 END,display_name
       `).all().map(plan => ({ ...plan, pricePaise: plan.pricePaise === null ? null : Number(plan.pricePaise), quoteOnly: Boolean(plan.quoteOnly) }));

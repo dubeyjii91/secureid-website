@@ -11,6 +11,11 @@ export default function MonetizationPanel() {
   const [institutions, setInstitutions] = useState([]);
   const [plans, setPlans] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
+  const [assessments, setAssessments] = useState([]);
+  const [quotaDrafts, setQuotaDrafts] = useState({});
+  const [feeInstitutionId, setFeeInstitutionId] = useState("");
+  const [feeAmount, setFeeAmount] = useState("");
+  const [feeTermsReference, setFeeTermsReference] = useState("");
   const [category, setCategory] = useState("institution_subscription");
   const [amount, setAmount] = useState("");
   const [institutionId, setInstitutionId] = useState("");
@@ -25,13 +30,14 @@ export default function MonetizationPanel() {
   async function load() {
     setError("");
     try {
-      const [summary, ledger, sponsorData, directory, planData, subscriptionData] = await Promise.all([
+      const [summary, ledger, sponsorData, directory, planData, subscriptionData, feeData] = await Promise.all([
         api("/api/admin/monetization/overview", { cache: "no-store" }),
         api("/api/admin/monetization/entries", { cache: "no-store" }),
         api("/api/admin/monetization/sponsorships", { cache: "no-store" }),
         api("/api/admin/institutions", { cache: "no-store" }),
         api("/api/admin/monetization/plans", { cache: "no-store" }),
-        api("/api/admin/monetization/subscriptions", { cache: "no-store" })
+        api("/api/admin/monetization/subscriptions", { cache: "no-store" }),
+        api("/api/admin/monetization/admission-fee-assessments", { cache: "no-store" })
       ]);
       setOverview(summary);
       setEntries(ledger.entries || []);
@@ -39,10 +45,41 @@ export default function MonetizationPanel() {
       setInstitutions(directory.institutions || []);
       setPlans(planData.plans || []);
       setSubscriptions(subscriptionData.subscriptions || []);
+      setAssessments(feeData.assessments || []);
+      setQuotaDrafts(current => Object.keys(current).length ? current : Object.fromEntries((planData.plans || []).map(plan => [plan.planKey, plan.storageQuotaBytes ? (Number(plan.storageQuotaBytes) / (1024 ** 3)).toString() : ""])));
+      if (!feeInstitutionId && (directory.institutions || []).length) setFeeInstitutionId(directory.institutions[0].id);
     } catch (err) { setError(err.message || "Revenue dashboard could not be loaded."); }
   }
 
   useEffect(() => { load(); }, []);
+
+  async function saveStorageQuota(plan) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const raw = String(quotaDrafts[plan.planKey] ?? "").trim();
+      const quotaBytes = raw === "" ? null : Math.round(Number(raw) * (1024 ** 3));
+      if (quotaBytes !== null && (!Number.isSafeInteger(quotaBytes) || quotaBytes < 1048576)) throw new Error("Enter at least 0.001 GB, or leave blank to keep the quota unconfigured.");
+      await api("/api/admin/monetization/plans/" + encodeURIComponent(plan.planKey) + "/storage-quota", { method: "PUT", body: JSON.stringify({ quotaBytes }) });
+      setNotice(quotaBytes === null ? plan.displayName + " storage quota is not configured; existing uploads remain unaffected." : plan.displayName + " institution storage quota saved. The limit is enforced across active members of a single-institution account.");
+      await load();
+    } catch (err) { setError(err.message || "Storage quota could not be saved."); }
+    finally { setBusy(false); }
+  }
+
+  async function saveAdmissionFeeTerms(event) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      const rupees = Number(feeAmount);
+      if (!feeInstitutionId || !Number.isFinite(rupees) || rupees <= 0 || rupees > 1000000000 || !feeTermsReference.trim()) throw new Error("Choose an institution, enter a valid amount and provide the agreement reference.");
+      const result = await api("/api/admin/monetization/institutions/" + encodeURIComponent(feeInstitutionId) + "/admission-fee-terms", {
+        method: "PUT",
+        body: JSON.stringify({ amountPaise: Math.round(rupees * 100), termsReference: feeTermsReference.trim(), agreed: true })
+      });
+      setNotice("Institution-paid admission fee terms saved. " + result.assessmentsUpdated + " awaiting assessments moved to pending. No payment was collected.");
+      await load();
+    } catch (err) { setError(err.message || "Admission fee terms could not be saved."); }
+    finally { setBusy(false); }
+  }
 
   async function createEntry(event) {
     event.preventDefault();
@@ -121,6 +158,11 @@ export default function MonetizationPanel() {
         <h3>{plan.displayName}</h3>
         <p>{plan.description}</p>
         <strong>{plan.quoteOnly ? "Custom quote" : plan.pricePaise === 0 ? "Free" : money(plan.pricePaise) + (plan.billingPeriod === "monthly" ? " / month" : "")}</strong>
+        <p><small>Storage quota: {plan.storageQuotaBytes ? (Number(plan.storageQuotaBytes) / (1024 ** 3)).toFixed(2) + " GB" : "Not configured"}</small></p>
+        <label>Institution storage quota (GB)
+          <input type="number" min="0.001" step="0.001" placeholder="Leave blank to keep unconfigured" value={quotaDrafts[plan.planKey] ?? ""} onChange={event => setQuotaDrafts(current => ({ ...current, [plan.planKey]: event.target.value }))} />
+        </label>
+        <button type="button" className="secondary" disabled={busy} onClick={() => saveStorageQuota(plan)}>Save quota</button>
       </article>)}
     </div>
     <h4>Institution subscription overview</h4>
@@ -133,6 +175,36 @@ export default function MonetizationPanel() {
           <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status}</td>
           <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{date(item.startsAt)}</td>
           <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{date(item.endsAt)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
+    <h4>Admission service fee agreements</h4>
+    <p><small>Configure a fee only after the institution has agreed to it. The fee is billed to the institution, never the student. Approval creates an auditable pending assessment; this does not collect money or create a payment-gateway transaction.</small></p>
+    <form onSubmit={saveAdmissionFeeTerms} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
+      <label>Institution
+        <select required value={feeInstitutionId} onChange={event => setFeeInstitutionId(event.target.value)}>
+          {institutions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      <label>Agreed admission service fee (₹)
+        <input type="number" min="0.01" max="1000000000" step="0.01" required value={feeAmount} onChange={event => setFeeAmount(event.target.value)} />
+      </label>
+      <label>Agreement reference
+        <input required maxLength={160} value={feeTermsReference} onChange={event => setFeeTermsReference(event.target.value)} placeholder="Signed agreement / approval reference" />
+      </label>
+      <button className="primary" disabled={busy || institutions.length === 0}>Save agreed institution fee</button>
+    </form>
+    <h4>Admission fee assessments</h4>
+    <p><small>Assessments are generated when an institution approves an admission request. “Awaiting terms” means no fee agreement was configured at approval time. “Pending” is a record payable by the institution, not a student charge.</small></p>
+    {assessments.length === 0 ? <p>No approved admissions have generated fee assessments yet.</p> : <div style={{ overflowX: "auto" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+        <thead><tr><th style={{ padding: 8 }}>Institution / student</th><th style={{ padding: 8 }}>Amount</th><th style={{ padding: 8 }}>Bill to</th><th style={{ padding: 8 }}>Status</th><th style={{ padding: 8 }}>Agreement</th></tr></thead>
+        <tbody>{assessments.map(item => <tr key={item.id}>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.institutionName}<br/><small>{item.studentEmail || "Student account unavailable"} · {date(item.createdAt)}</small></td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.amountPaise === null ? "Not set" : money(item.amountPaise)}</td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>Institution</td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status}</td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.termsReference || "Awaiting agreement"}</td>
         </tr>)}</tbody>
       </table>
     </div>}

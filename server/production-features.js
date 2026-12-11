@@ -24,6 +24,7 @@ import { registerInstitutionCalendar } from "./institution-calendar.js";
 import { registerInstitutionSchoolPosts } from "./institution-school-posts.js";
 import { registerStudentAdmissions } from "./student-admissions.js";
 import { registerSecureIdMonetization } from "./secureid-monetization.js";
+import { getInstitutionStorageEntitlement, registerSecureIdEntitlements } from "./secureid-entitlements.js";
 import { registerInstitutionPartnership } from "./institution-partnership.js";
 
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
@@ -888,8 +889,19 @@ export function registerProductionFeatures({
         }
 
         // Keep a multi-file upload all-or-nothing if storage or SQLite fails.
-        database.exec("BEGIN");
+        database.exec("BEGIN IMMEDIATE");
         try{
+          const storageEntitlement=getInstitutionStorageEntitlement(database,req.user.id);
+          const incomingBytes=files.reduce((total,file)=>total+Number(file.size||0),0);
+          if(storageEntitlement.quotaBytes!==null && storageEntitlement.usedBytes+incomingBytes>storageEntitlement.quotaBytes){
+            database.exec("ROLLBACK");
+            return res.status(413).json({
+              success:false,
+              code:"STORAGE_QUOTA_EXCEEDED",
+              message:"This institution's SecureID storage quota would be exceeded. Remove unused documents or ask the institution administrator to review its plan.",
+              storage:{usedBytes:storageEntitlement.usedBytes,quotaBytes:storageEntitlement.quotaBytes,requestedBytes:incomingBytes}
+            });
+          }
           for(const file of files){
             const id=crypto.randomUUID();
             const encrypted=encryptBuffer(file.buffer,key);
@@ -961,7 +973,6 @@ export function registerProductionFeatures({
         if(!req.file) return res.status(400).json({success:false,message:"Select a PDF or image first."});
         const detected=await fileTypeFromBuffer(req.file.buffer);
         if(!detected || !ALLOWED_MIME.has(detected.mime) || detected.mime !== req.file.mimetype) return res.status(400).json({success:false,message:"File content does not match its declared type."});
-        const previous=database.prepare("SELECT id,encrypted_path FROM secure_documents WHERE user_id=? AND document_category=? AND deleted_at IS NULL").all(req.user.id,category);
         const id=crypto.randomUUID();
         const encrypted=encryptBuffer(req.file.buffer,key);
         const absolute=path.join(dataRoot,id+".json");
@@ -969,11 +980,25 @@ export function registerProductionFeatures({
         // Keep the previous proof active unless both the new file and DB transaction succeed.
         const insertProof=database.prepare("INSERT INTO secure_documents (id,user_id,original_name,mime_type,size_bytes,encrypted_path,document_category,created_at) VALUES (?,?,?,?,?,?,?,?)");
         let fileCreated=false;
+        let previous=[];
         try {
+          database.exec("BEGIN IMMEDIATE");
+          previous=database.prepare("SELECT id,encrypted_path,size_bytes FROM secure_documents WHERE user_id=? AND document_category=? AND deleted_at IS NULL").all(req.user.id,category);
+          const storageEntitlement=getInstitutionStorageEntitlement(database,req.user.id);
+          const replacedBytes=previous.reduce((total,row)=>total+Number(row.size_bytes||0),0);
+          const projectedBytes=storageEntitlement.usedBytes-replacedBytes+Number(req.file.size||0);
+          if(storageEntitlement.quotaBytes!==null && projectedBytes>storageEntitlement.quotaBytes){
+            database.exec("ROLLBACK");
+            return res.status(413).json({
+              success:false,
+              code:"STORAGE_QUOTA_EXCEEDED",
+              message:"This institution's SecureID storage quota would be exceeded. Remove unused documents or ask the institution administrator to review its plan.",
+              storage:{usedBytes:storageEntitlement.usedBytes-replacedBytes,quotaBytes:storageEntitlement.quotaBytes,requestedBytes:Number(req.file.size||0)}
+            });
+          }
           // Mark for cleanup before writing so partial writes are removed on failure.
           fileCreated=true;
           fs.writeFileSync(absolute,JSON.stringify(encrypted),{encoding:"utf8",mode:0o600,flag:"wx"});
-          database.exec("BEGIN");
           database.prepare("UPDATE secure_documents SET deleted_at=? WHERE user_id=? AND document_category=? AND deleted_at IS NULL").run(now,req.user.id,category);
           insertProof.run(id,req.user.id,safeFilename(req.file.originalname),req.file.mimetype,req.file.size,absolute,category,now);
           database.exec("COMMIT");
@@ -2906,6 +2931,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
   registerInstitutionPartnership({ app, database, requireAuth, enforceSameOrigin });
   registerStudentAdmissions({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, encrypt: value => jsonEncrypt(value,key), decrypt: value => jsonDecrypt(value,key) });
   registerSecureIdMonetization({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin });
+  registerSecureIdEntitlements({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin });
 
   console.log(JSON.stringify({
     level:"info",
