@@ -41,6 +41,8 @@
   "overrides": {
     "decode-uri-component": "0.5.1",
     "image-size": "2.0.3",
-    "postcss": "8.5.33"
+    "postcss": "8.5.33",
+    "cross-spawn": "7.1.1",
+    "tar": "8.0.2"
   }
 }

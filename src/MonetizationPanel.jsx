@@ -9,6 +9,8 @@ export default function MonetizationPanel() {
   const [entries, setEntries] = useState([]);
   const [sponsorships, setSponsorships] = useState([]);
   const [institutions, setInstitutions] = useState([]);
+  const [plans, setPlans] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
   const [category, setCategory] = useState("institution_subscription");
   const [amount, setAmount] = useState("");
   const [institutionId, setInstitutionId] = useState("");
@@ -23,16 +25,20 @@ export default function MonetizationPanel() {
   async function load() {
     setError("");
     try {
-      const [summary, ledger, sponsorData, directory] = await Promise.all([
+      const [summary, ledger, sponsorData, directory, planData, subscriptionData] = await Promise.all([
         api("/api/admin/monetization/overview", { cache: "no-store" }),
         api("/api/admin/monetization/entries", { cache: "no-store" }),
         api("/api/admin/monetization/sponsorships", { cache: "no-store" }),
-        api("/api/admin/institutions", { cache: "no-store" })
+        api("/api/admin/institutions", { cache: "no-store" }),
+        api("/api/admin/monetization/plans", { cache: "no-store" }),
+        api("/api/admin/monetization/subscriptions", { cache: "no-store" })
       ]);
       setOverview(summary);
       setEntries(ledger.entries || []);
       setSponsorships(sponsorData.sponsorships || []);
       setInstitutions(directory.institutions || []);
+      setPlans(planData.plans || []);
+      setSubscriptions(subscriptionData.subscriptions || []);
     } catch (err) { setError(err.message || "Revenue dashboard could not be loaded."); }
   }
 
@@ -107,6 +113,29 @@ export default function MonetizationPanel() {
         <article className="panel"><div className="eyebrow dark">SPONSORSHIPS</div><h3>{overview.sponsorships.active} active</h3><small>{overview.sponsorships.total} records · delivery not enabled</small></article>
       </div>
     </>}
+    <h4>Institution plan catalogue · draft proposals</h4>
+    <p><small>These are proposed prices only. Plans cannot be purchased or activated here; no payment collection or paid-service activation is enabled.</small></p>
+    <div className="dashboardGrid">
+      {plans.map(plan => <article className="panel" key={plan.planKey}>
+        <div className="eyebrow dark">{plan.status.toUpperCase()} · NOT FOR SALE</div>
+        <h3>{plan.displayName}</h3>
+        <p>{plan.description}</p>
+        <strong>{plan.quoteOnly ? "Custom quote" : plan.pricePaise === 0 ? "Free" : money(plan.pricePaise) + (plan.billingPeriod === "monthly" ? " / month" : "")}</strong>
+      </article>)}
+    </div>
+    <h4>Institution subscription overview</h4>
+    {subscriptions.length === 0 ? <p>No institutions are registered yet.</p> : <div style={{ overflowX: "auto" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+        <thead><tr><th style={{ padding: 8 }}>Institution</th><th style={{ padding: 8 }}>Plan key</th><th style={{ padding: 8 }}>Status</th><th style={{ padding: 8 }}>Start</th><th style={{ padding: 8 }}>End</th></tr></thead>
+        <tbody>{subscriptions.map(item => <tr key={item.institutionId}>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.institutionName}</td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.planKey.replaceAll("-", " ")}</td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status}</td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{date(item.startsAt)}</td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{date(item.endsAt)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
     <h4>Record a subscription or service fee</h4>
     <p><small>Use this only for a fee agreed with the institution or sponsor. Marking an entry paid is a manual accounting action, not payment verification.</small></p>
     <form onSubmit={createEntry} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>

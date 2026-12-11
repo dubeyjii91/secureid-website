@@ -55,6 +55,36 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
     if (req.user?.role !== "owner") return fail(res, 403, "SecureID Owner access is required.");
     return requireMfaProduction(req, res, next);
   }
+  // Proposed institution plans are catalogue records only. They cannot activate
+  // billing, change subscriptions, or enable paid services.
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS secureid_plan_catalog (
+      plan_key TEXT PRIMARY KEY,
+      display_name TEXT NOT NULL,
+      billing_period TEXT NOT NULL CHECK(billing_period IN ('free','monthly','quote')),
+      price_paise INTEGER CHECK(price_paise IS NULL OR price_paise >= 0),
+      quote_only INTEGER NOT NULL DEFAULT 0 CHECK(quote_only IN (0,1)),
+      status TEXT NOT NULL DEFAULT 'draft' CHECK(status='draft'),
+      description TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+  const planSeedTime = now();
+  const insertPlan = database.prepare(`
+    INSERT OR IGNORE INTO secureid_plan_catalog
+      (plan_key,display_name,billing_period,price_paise,quote_only,status,description,created_at,updated_at)
+    VALUES(?,?,?,?,?,'draft',?,?,?)
+  `);
+  [
+    ["free_pilot","Free Pilot","free",0,0,"Free pilot proposal for approved institutions."],
+    ["starter","Starter","monthly",299900,0,"Proposed monthly institution subscription."],
+    ["growth","Growth","monthly",599900,0,"Proposed monthly institution subscription."],
+    ["enterprise","Enterprise","quote",null,1,"Custom institution proposal; contact required."]
+  ].forEach(([key,name,period,price,quote,description]) =>
+    insertPlan.run(key,name,period,price,quote,description,planSeedTime,planSeedTime)
+  );
+
 
   function audit(actor, action, type, entityId, details = {}) {
     database.prepare("INSERT INTO secureid_monetization_audit(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
@@ -95,6 +125,41 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
         storage: { documents: Number(storage.documents || 0), bytes: Number(storage.bytes || 0) },
         sponsorships: { total: Number(sponsorships.total || 0), active: Number(sponsorships.active || 0) }
       });
+    } catch (error) { next(error); }
+  });
+
+
+  app.get("/api/admin/monetization/plans", requireAuth, ownerOnly, (req, res, next) => {
+    try {
+      const plans = database.prepare(`
+        SELECT plan_key AS planKey,display_name AS displayName,billing_period AS billingPeriod,
+          price_paise AS pricePaise,quote_only AS quoteOnly,status,description
+        FROM secureid_plan_catalog
+        ORDER BY CASE plan_key WHEN 'free_pilot' THEN 0 WHEN 'starter' THEN 1 WHEN 'growth' THEN 2 WHEN 'enterprise' THEN 3 ELSE 4 END,display_name
+      `).all().map(plan => ({ ...plan, pricePaise: plan.pricePaise === null ? null : Number(plan.pricePaise), quoteOnly: Boolean(plan.quoteOnly) }));
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.json({ success: true, plans, billingEnabled: false, message: "All catalogue prices are draft proposals and are not available for purchase." });
+    } catch (error) { next(error); }
+  });
+
+  app.get("/api/admin/monetization/subscriptions", requireAuth, ownerOnly, (req, res, next) => {
+    try {
+      const subscriptions = database.prepare(`
+        SELECT i.id AS institutionId,i.name AS institutionName,
+          COALESCE(s.plan_key,'free_pilot') AS planKey,
+          COALESCE(s.status,'pilot') AS status,
+          s.starts_at AS startsAt,s.ends_at AS endsAt,
+          COALESCE(s.features_json,'[]') AS featuresJson
+        FROM institutions i
+        LEFT JOIN institution_subscriptions s ON s.institution_id=i.id
+        ORDER BY lower(i.name),i.id
+      `).all().map(item => {
+        let features = [];
+        try { const parsed = JSON.parse(item.featuresJson || "[]"); if (Array.isArray(parsed)) features = parsed.filter(value => typeof value === "string"); } catch {}
+        return { institutionId: item.institutionId, institutionName: item.institutionName, planKey: item.planKey, status: item.status, startsAt: item.startsAt, endsAt: item.endsAt, features };
+      });
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.json({ success: true, subscriptions, billingEnabled: false });
     } catch (error) { next(error); }
   });
 
