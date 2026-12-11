@@ -93,7 +93,8 @@ test("staff directory is read-only for reviewers while staff creation and status
   })});
   assert.equal(created.status,201,await created.clone().text());
   const staff=(await created.json()).staff;
-  const crossTenant=await request("admin","/api/institutions/college-b/staff/"+staff.id,{method:"PATCH",body:JSON.stringify({status:"inactive"})});
+  database.prepare("INSERT INTO institution_staff(id,institution_id,full_name,email,employee_code,department,designation,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run("foreign-staff","college-b","Foreign Staff","foreign@example.test","FOREIGN-001","Academics","Teacher","active","other-admin",new Date().toISOString(),new Date().toISOString());
+  const crossTenant=await request("admin","/api/institutions/college-a/staff/foreign-staff",{method:"PATCH",body:JSON.stringify({status:"inactive"})});
   assert.equal(crossTenant.status,404);
   const reviewerUpdate=await request("reviewer","/api/institutions/college-a/staff/"+staff.id,{method:"PATCH",body:JSON.stringify({status:"inactive"})});
   assert.equal(reviewerUpdate.status,403);
