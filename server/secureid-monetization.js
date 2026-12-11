@@ -70,6 +70,11 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
       updated_at TEXT NOT NULL
     );
   `);
+  try {
+    database.exec("ALTER TABLE secureid_plan_catalog ADD COLUMN storage_quota_bytes INTEGER CHECK(storage_quota_bytes IS NULL OR storage_quota_bytes > 0)");
+  } catch (error) {
+    if (!String(error?.message || "").includes("duplicate column name")) throw error;
+  }
   const planSeedTime = now();
   const insertPlan = database.prepare(`
     INSERT OR IGNORE INTO secureid_plan_catalog
