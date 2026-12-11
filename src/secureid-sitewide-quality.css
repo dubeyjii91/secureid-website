@@ -282,3 +282,85 @@ body::before { content: none !important; display: none !important; }
 #root:is(#root) input::placeholder, #root:is(#root) textarea::placeholder { color:#7c8799 !important; opacity:1 !important; }
 #root:is(#root) .navItem { color:#474d57 !important; background:transparent !important; }
 #root:is(#root) .navItem.active { color:var(--sid-accent-strong) !important; background:var(--sid-accent-soft) !important; border-color:#e2dfff !important; }
+
+
+/* --------------------------------------------------------------------------
+   Site-wide readable typography pass (2026-12).
+   Scope: body copy, labels, values, controls and navigation only.
+   Intentional: preserve all existing heading sizes and visual layout.
+   -------------------------------------------------------------------------- */
+#root {
+  --sid-body-size: 15.5px;
+  --sid-body-line: 1.6;
+}
+#root :where(p, li, dt, dd, figcaption, summary, blockquote,
+  .lead, .muted, .text-muted, .subtle, .helperText, .fieldHint,
+  .emptyState, .empty-state, .secondaryText, .secondary-text,
+  .description, .subtitle, .details span, .securityRow span,
+  .shareHint, .shareExpiry, .healthMeta, .vaultBlock small,
+  .documentItem small, .notification small, .notification em,
+  .privacyRow small, .collegePrivacyNote, .collegeAlert,
+  .studentProofMessage, .smartfillStatus, .vaultMessage,
+  .scholarshipOfficialHubNote) {
+  font-size: var(--sid-body-size) !important;
+  line-height: var(--sid-body-line) !important;
+}
+#root :where(label, .formField, .fieldGroup, legend,
+  .navItem, .account, .breadcrumb, .navLabel,
+  .privacy strong, .statusBadge, .verifiedBadge,
+  .scholarshipOfficialHubBadge, .collegeStatus,
+  .smartfillResults article span, .smartfillResults article small) {
+  font-size: 15px !important;
+  line-height: 1.5 !important;
+}
+#root :where(strong, b, th, td, output, .value, .fieldValue,
+  .details strong, .securityRow strong, .documentItem strong,
+  .collegeRequest > strong, .quickAccessCopy strong,
+  .scholarshipOfficialLink strong) {
+  font-size: 15.5px !important;
+  line-height: 1.5 !important;
+}
+#root :where(button, a.buttonLike, .primary, .secondary,
+  .dangerButton, .textButton, .clearFieldButton,
+  .smartfillLauncher, .signOut, .topbarSignOut) {
+  font-size: 15px !important;
+  line-height: 1.45 !important;
+}
+#root :where(input:not([type=checkbox]):not([type=radio]):not([type=range]),
+  select, textarea) {
+  font-size: 15.5px !important;
+  line-height: 1.5 !important;
+}
+#root input::placeholder,
+#root textarea::placeholder {
+  font-size: 15px !important;
+}
+#root table {
+  font-size: 15px !important;
+}
+#root th, #root td {
+  font-size: 15px !important;
+  line-height: 1.55 !important;
+}
+#root :where(.quickAccessCopy small, .scholarshipOfficialLink small,
+  .collegeRequest > small, .smartfillLauncher span) {
+  font-size: 14.5px !important;
+  line-height: 1.55 !important;
+}
+#root :where(.privacy p, .brand small) {
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+}
+@media (max-width: 760px) {
+  #root {
+    --sid-body-size: 15px;
+  }
+  #root :where(label, .formField, .fieldGroup, .navItem,
+    .account, .statusBadge, .verifiedBadge) {
+    font-size: 14.5px !important;
+  }
+  #root :where(input:not([type=checkbox]):not([type=radio]):not([type=range]),
+    select, textarea) {
+    font-size: 16px !important;
+  }
+}
