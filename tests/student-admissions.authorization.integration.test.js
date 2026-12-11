@@ -50,8 +50,8 @@ async function setup(t) {
   const membership = (userId,institutionId) =>
     db.prepare("SELECT role,status FROM institution_memberships WHERE user_id=? AND institution_id=?")
       .get(userId,institutionId) || null;
-  const encrypt = (value) => ({ payload: value });
-  const decrypt = (value) => value.payload;
+  const encrypt = (value) => ({ payload: Buffer.from(JSON.stringify(value)).toString("base64") });
+  const decrypt = (value) => JSON.parse(Buffer.from(value.payload, "base64").toString("utf8"));
 
   registerStudentAdmissions({
     app,database:db,requireAuth:auth,requireMfaProduction:pass,enforceSameOrigin:pass,
