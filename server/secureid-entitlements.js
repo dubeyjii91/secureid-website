@@ -53,6 +53,16 @@ export function registerSecureIdEntitlements({ app, database, requireAuth, requi
   }
 
   database.exec(`
+    CREATE TABLE IF NOT EXISTS secureid_entitlements_audit (
+      id TEXT PRIMARY KEY,
+      actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT,
+      details_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_secureid_entitlements_audit_created ON secureid_entitlements_audit(created_at DESC);
     CREATE TABLE IF NOT EXISTS secureid_institution_admission_fee_terms (
       institution_id TEXT PRIMARY KEY REFERENCES institutions(id) ON DELETE CASCADE,
       amount_paise INTEGER CHECK(amount_paise IS NULL OR amount_paise > 0),
@@ -90,6 +100,15 @@ export function registerSecureIdEntitlements({ app, database, requireAuth, requi
         NEW.updated_at,NEW.updated_at
       FROM (SELECT 1) seed
       LEFT JOIN secureid_institution_admission_fee_terms t ON t.institution_id=NEW.institution_id;
+    END;
+    DROP TRIGGER IF EXISTS trg_secureid_admission_fee_assessment_audit;
+    CREATE TRIGGER trg_secureid_admission_fee_assessment_audit
+    AFTER INSERT ON secureid_admission_fee_assessments
+    BEGIN
+      INSERT INTO secureid_entitlements_audit(id,actor_user_id,action,entity_type,entity_id,details_json,created_at)
+      VALUES(lower(hex(randomblob(16))),NULL,'admission_fee_assessment_created','admission_fee_assessment',NEW.id,
+        json_object('admissionRequestId',NEW.admission_request_id,'institutionId',NEW.institution_id,'billTo',NEW.bill_to,'status',NEW.status),
+        NEW.created_at);
     END;
   `);
 
@@ -131,8 +150,11 @@ export function registerSecureIdEntitlements({ app, database, requireAuth, requi
       }
       const plan = database.prepare("SELECT plan_key FROM secureid_plan_catalog WHERE plan_key=?").get(planKey);
       if (!plan) return fail(res, 404, "Plan was not found.");
+      const timestamp=now();
       database.prepare("UPDATE secureid_plan_catalog SET storage_quota_bytes=?,updated_at=? WHERE plan_key=?")
-        .run(quotaBytes, now(), planKey);
+        .run(quotaBytes, timestamp, planKey);
+      database.prepare("INSERT INTO secureid_entitlements_audit(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
+        .run(id(),req.user.id,"storage_quota_updated","plan",planKey,JSON.stringify({quotaBytes}),timestamp);
       res.setHeader("Cache-Control", "private, no-store");
       return res.json({ success: true, planKey, quotaBytes, enforcement: quotaBytes === null ? "not_configured" : "enforced", billingEnabled: false });
     } catch (error) { next(error); }
@@ -170,6 +192,8 @@ export function registerSecureIdEntitlements({ app, database, requireAuth, requi
         SET amount_paise=?,status='pending',terms_reference=?,updated_at=?
         WHERE institution_id=? AND status='awaiting_terms'
       `).run(amountPaise, termsReference, timestamp, institutionId);
+      database.prepare("INSERT INTO secureid_entitlements_audit(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
+        .run(id(),req.user.id,"admission_fee_terms_configured","institution",institutionId,JSON.stringify({amountPaise,termsReference,assessmentsUpdated:changed.changes}),timestamp);
       res.setHeader("Cache-Control", "private, no-store");
       return res.json({ success: true, institutionId, amountPaise, currency: "INR", termsReference, assessmentsUpdated: changed.changes, billingEnabled: false, collectionEnabled: false });
     } catch (error) { next(error); }
