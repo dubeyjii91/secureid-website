@@ -152,8 +152,8 @@ test("only the institution administrator can approve admissions and approval cre
   assert.equal(response.status,200);
   assert.equal((await response.json()).status,"approved");
   const membership=db.prepare("SELECT role,status FROM institution_memberships WHERE institution_id='college-a' AND user_id='student-a'").get();
-  assert.deepEqual(membership,{role:"student",status:"active"});
+  assert.deepEqual({...membership},{role:"student",status:"active"});
   const profile=db.prepare("SELECT student_number,department,program,academic_year,status FROM institution_student_profiles WHERE institution_id='college-a' AND user_id='student-a'").get();
-  assert.deepEqual(profile,{student_number:"SYN-001",department:"AIML",program:"B.Tech AIML",academic_year:"2026-2027",status:"active"});
+  assert.deepEqual({...profile},{student_number:"SYN-001",department:"AIML",program:"B.Tech AIML",academic_year:"2026-2027",status:"active"});
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_admission_audit WHERE request_id=? AND action='approved'").get(created.id).n,1);
 });
