@@ -45,12 +45,12 @@ test("institution storage quotas are metered and admission approval creates inst
   const ownerHeaders = {"x-user":"owner","x-role":"owner","content-type":"application/json"};
 
   const quotaResponse = await fetch(base+"/api/admin/monetization/plans/starter/storage-quota",{
-    method:"PUT",headers:ownerHeaders,body:JSON.stringify({quotaBytes:1024})
+    method:"PUT",headers:ownerHeaders,body:JSON.stringify({quotaBytes:1048576})
   });
   assert.equal(quotaResponse.status,200,await quotaResponse.clone().text());
   const entitlement = getInstitutionStorageEntitlement(database,"student");
   assert.equal(entitlement.institution.id,"college-a");
-  assert.equal(entitlement.quotaBytes,1024);
+  assert.equal(entitlement.quotaBytes,1048576);
   assert.equal(entitlement.usedBytes,400);
   assert.equal(entitlement.documents,1);
 
@@ -58,7 +58,7 @@ test("institution storage quotas are metered and admission approval creates inst
   assert.equal(usageResponse.status,200);
   const usage = await usageResponse.json();
   assert.equal(usage.institutionStorage.usedBytes,400);
-  assert.equal(usage.institutionStorage.remainingBytes,624);
+  assert.equal(usage.institutionStorage.remainingBytes,1048176);
   assert.equal(usage.institutionStorage.enforcement,"enforced");
 
   const noTermsApproval = database.prepare("UPDATE institution_admission_requests SET status='approved',updated_at='2026-12-11T10:00:00.000Z' WHERE id='request-b'").run();
