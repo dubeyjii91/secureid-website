@@ -973,7 +973,6 @@ export function registerProductionFeatures({
         if(!req.file) return res.status(400).json({success:false,message:"Select a PDF or image first."});
         const detected=await fileTypeFromBuffer(req.file.buffer);
         if(!detected || !ALLOWED_MIME.has(detected.mime) || detected.mime !== req.file.mimetype) return res.status(400).json({success:false,message:"File content does not match its declared type."});
-        const previous=database.prepare("SELECT id,encrypted_path FROM secure_documents WHERE user_id=? AND document_category=? AND deleted_at IS NULL").all(req.user.id,category);
         const id=crypto.randomUUID();
         const encrypted=encryptBuffer(req.file.buffer,key);
         const absolute=path.join(dataRoot,id+".json");
@@ -981,11 +980,25 @@ export function registerProductionFeatures({
         // Keep the previous proof active unless both the new file and DB transaction succeed.
         const insertProof=database.prepare("INSERT INTO secure_documents (id,user_id,original_name,mime_type,size_bytes,encrypted_path,document_category,created_at) VALUES (?,?,?,?,?,?,?,?)");
         let fileCreated=false;
+        let previous=[];
         try {
+          database.exec("BEGIN IMMEDIATE");
+          previous=database.prepare("SELECT id,encrypted_path,size_bytes FROM secure_documents WHERE user_id=? AND document_category=? AND deleted_at IS NULL").all(req.user.id,category);
+          const storageEntitlement=getInstitutionStorageEntitlement(database,req.user.id);
+          const replacedBytes=previous.reduce((total,row)=>total+Number(row.size_bytes||0),0);
+          const projectedBytes=storageEntitlement.usedBytes-replacedBytes+Number(req.file.size||0);
+          if(storageEntitlement.quotaBytes!==null && projectedBytes>storageEntitlement.quotaBytes){
+            database.exec("ROLLBACK");
+            return res.status(413).json({
+              success:false,
+              code:"STORAGE_QUOTA_EXCEEDED",
+              message:"This institution's SecureID storage quota would be exceeded. Remove unused documents or ask the institution administrator to review its plan.",
+              storage:{usedBytes:storageEntitlement.usedBytes-replacedBytes,quotaBytes:storageEntitlement.quotaBytes,requestedBytes:Number(req.file.size||0)}
+            });
+          }
           // Mark for cleanup before writing so partial writes are removed on failure.
           fileCreated=true;
           fs.writeFileSync(absolute,JSON.stringify(encrypted),{encoding:"utf8",mode:0o600,flag:"wx"});
-          database.exec("BEGIN");
           database.prepare("UPDATE secure_documents SET deleted_at=? WHERE user_id=? AND document_category=? AND deleted_at IS NULL").run(now,req.user.id,category);
           insertProof.run(id,req.user.id,safeFilename(req.file.originalname),req.file.mimetype,req.file.size,absolute,category,now);
           database.exec("COMMIT");
