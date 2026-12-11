@@ -207,3 +207,47 @@ test("student can request a Razorpay payment link only for their own exact outst
   response=await request("/api/institutions/college-a/finance/invoices/invoice-owned/payment-link",{method:"POST",headers:{"x-user":"owner"},body:"{}"});
   assert.equal(response.status,403);
 });
+
+
+test("Razorpay fee webhook rejects wrong currency, wrong amount and cancelled invoices without recording payments",async t=>{
+  const {database,request}=await setup(t);
+  const previousSecret=process.env.RAZORPAY_WEBHOOK_SECRET;
+  process.env.RAZORPAY_WEBHOOK_SECRET="fee-negative-webhook-secret";
+  t.after(()=>{if(previousSecret===undefined)delete process.env.RAZORPAY_WEBHOOK_SECRET;else process.env.RAZORPAY_WEBHOOK_SECRET=previousSecret;});
+  const ts=new Date().toISOString();
+  database.prepare("INSERT INTO institution_fee_invoices(id,institution_id,student_user_id,fee_head,amount_paise,status,created_by,created_at,updated_at) VALUES('invoice-negative','college-a','student','Tuition',100000,'unpaid','college-admin',?,?)").run(ts,ts);
+  database.prepare("INSERT INTO institution_fee_payment_links(id,institution_id,invoice_id,student_user_id,provider_link_id,amount_paise,short_url,created_by,created_at) VALUES('fee-link-negative','college-a','invoice-negative','student','plink_negative',100000,'https://rzp.io/negative','college-admin',?)").run(ts);
+  const send=async(payload,eventId)=>{
+    const raw=JSON.stringify(payload);
+    const signature=(await import("node:crypto")).createHmac("sha256","fee-negative-webhook-secret").update(raw).digest("hex");
+    return request("/api/webhooks/razorpay",{method:"POST",body:raw,headers:{"x-razorpay-signature":signature,"x-razorpay-event-id":eventId}});
+  };
+  let response=await send({event:"payment_link.paid",payload:{payment_link:{entity:{id:"plink_negative",amount_paid:100000,currency:"USD"}}}},"evt_wrong_currency");
+  assert.equal(response.status,409);
+  response=await send({event:"payment_link.paid",payload:{payment_link:{entity:{id:"plink_negative",amount_paid:99999,currency:"INR"}}}},"evt_wrong_amount");
+  assert.equal(response.status,409);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_fee_payments WHERE invoice_id='invoice-negative'").get().n,0);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_payment_webhook_events").get().n,0);
+  database.prepare("UPDATE institution_fee_invoices SET status='cancelled' WHERE id='invoice-negative'").run();
+  response=await send({event:"payment_link.paid",payload:{payment_link:{entity:{id:"plink_negative",amount_paid:100000,currency:"INR"}}}},"evt_cancelled_invoice");
+  assert.equal(response.status,409);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_fee_payments WHERE invoice_id='invoice-negative'").get().n,0);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_payment_webhook_events").get().n,0);
+});
+
+test("Razorpay webhook derives a deterministic idempotency key when the event ID header is absent",async t=>{
+  const {database,request}=await setup(t);
+  const previousSecret=process.env.RAZORPAY_WEBHOOK_SECRET;
+  process.env.RAZORPAY_WEBHOOK_SECRET="fallback-webhook-secret";
+  t.after(()=>{if(previousSecret===undefined)delete process.env.RAZORPAY_WEBHOOK_SECRET;else process.env.RAZORPAY_WEBHOOK_SECRET=previousSecret;});
+  const ts=new Date().toISOString();
+  database.prepare("INSERT INTO institution_fee_invoices(id,institution_id,student_user_id,fee_head,amount_paise,status,created_by,created_at,updated_at) VALUES('invoice-fallback','college-a','student','Tuition',50000,'unpaid','college-admin',?,?)").run(ts,ts);
+  database.prepare("INSERT INTO institution_fee_payment_links(id,institution_id,invoice_id,student_user_id,provider_link_id,amount_paise,short_url,created_by,created_at) VALUES('fee-link-fallback','college-a','invoice-fallback','student','plink_fallback',50000,'https://rzp.io/fallback','college-admin',?)").run(ts);
+  const raw=JSON.stringify({event:"payment_link.paid",payload:{payment_link:{entity:{id:"plink_fallback",amount_paid:50000,currency:"INR"}},payment:{entity:{id:"pay_fallback"}}}});
+  const signature=(await import("node:crypto")).createHmac("sha256","fallback-webhook-secret").update(raw).digest("hex");
+  const send=()=>request("/api/webhooks/razorpay",{method:"POST",body:raw,headers:{"x-razorpay-signature":signature}});
+  let response=await send();assert.equal(response.status,200);
+  response=await send();assert.equal(response.status,200);assert.equal((await response.json()).duplicate,true);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_fee_payments WHERE invoice_id='invoice-fallback'").get().n,1);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_payment_webhook_events").get().n,1);
+});
