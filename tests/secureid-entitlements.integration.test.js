@@ -23,8 +23,8 @@ test("institution storage quotas are metered and admission approval creates inst
     INSERT INTO institution_memberships VALUES('membership-a','college-a','student','student','active','2026-01-01','2026-01-01');
     INSERT INTO institution_subscriptions(institution_id,plan_key,status,features_json,updated_at) VALUES('college-a','starter','active','[]','2026-01-01');
     INSERT INTO secure_documents VALUES('doc-a','student',400,NULL);
-    INSERT INTO institution_admission_requests VALUES('request-a','college-a','student','submitted','2026-12-01');
-    INSERT INTO institution_admission_requests VALUES('request-b','college-b','student','submitted','2026-12-01');
+    INSERT INTO institution_admission_requests(id,institution_id,student_user_id,status,reviewed_by,updated_at) VALUES('request-a','college-a','student','submitted',NULL,'2026-12-01');
+    INSERT INTO institution_admission_requests(id,institution_id,student_user_id,status,reviewed_by,updated_at) VALUES('request-b','college-b','student','submitted',NULL,'2026-12-01');
   `);
 
   const app = express();
