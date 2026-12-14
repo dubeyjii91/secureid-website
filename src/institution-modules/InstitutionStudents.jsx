@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import api from "../api.js";
 
 const emptyGuardian={fullName:"",relationship:"parent",email:"",phone:"",isPrimary:false};
@@ -19,6 +19,9 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
  const [enrollmentDepartment,setEnrollmentDepartment]=useState("");
  const [enrollmentYear,setEnrollmentYear]=useState(new Date().getFullYear()+"-"+(new Date().getFullYear()+1));
  const [enrolling,setEnrolling]=useState(false);
+ const [academicCourses,setAcademicCourses]=useState([]);
+ const [selectedCourseId,setSelectedCourseId]=useState("");
+ useEffect(()=>{let active=true;api(`/api/institutions/${encodeURIComponent(institutionId)}/courses`,{cache:"no-store"}).then(result=>{if(active)setAcademicCourses(result.courses||[]);}).catch(()=>{if(active)setAcademicCourses([]);});return()=>{active=false;};},[institutionId]);
 
 
  async function loadDetails(userId){
@@ -65,7 +68,7 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
    if(!emails.length){setError("Enter at least one existing SecureID account email.");return;}
    setEnrolling(true);
    try{
-    const result=await api("/api/institutions/"+encodeURIComponent(institutionId)+"/students/enroll",{method:"POST",body:JSON.stringify({emails,program:enrollmentProgram,department:enrollmentDepartment,academicYear:enrollmentYear})});
+    const result=await api("/api/institutions/"+encodeURIComponent(institutionId)+"/students/enroll",{method:"POST",body:JSON.stringify({emails,program:enrollmentProgram,department:enrollmentDepartment,academicYear:enrollmentYear,...(selectedCourseId?{courseId:selectedCourseId}:{})})});
     setEnrollmentEmails("");setNotice(result.enrolledCount+" existing SecureID student account(s) enrolled successfully.");
     await refreshStudents?.();
    }catch(err){setError(err.message||"Student enrollment failed.");}
@@ -77,6 +80,8 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
    <label>Class / grade or program<input required maxLength="120" placeholder="Class 3 or B.Tech" value={enrollmentProgram} onChange={event=>setEnrollmentProgram(event.target.value)}/></label>
    <label>Section / department<input maxLength="100" placeholder="Section A or AIML" value={enrollmentDepartment} onChange={event=>setEnrollmentDepartment(event.target.value)}/></label>
    <label>Academic year<input required pattern="20[0-9]{2}-20[0-9]{2}" placeholder="2026-2027" value={enrollmentYear} onChange={event=>setEnrollmentYear(event.target.value)}/></label>
+   <label>Link to class / course (optional)<select value={selectedCourseId} onChange={event=>setSelectedCourseId(event.target.value)}><option value="">Create student record only</option>{academicCourses.filter(course=>course.academicYear===enrollmentYear).map(course=><option key={course.id} value={course.id}>{course.title} · {course.courseCode}{course.department?" · "+course.department:""}</option>)}</select></label>
+   <p className="collegePrivacyNote">Selecting a class/course also enrolls every listed student in it, so they can access the correct timetable, attendance and assessments. Only courses for the selected academic year are shown.</p>
    <button className="primary" disabled={enrolling||busy}>{enrolling?"Enrolling…":"Enroll student account(s)"}</button>
   </form>}
   {students.length===0?<p>No student memberships found.</p>:<div className="collegeRequestList">{students.map(s=><article className="collegeRequest" key={s.userId}>
