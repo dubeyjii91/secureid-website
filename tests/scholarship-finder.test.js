@@ -18,16 +18,24 @@ test("Scholarship Finder is available as a first-class authenticated workspace",
 test("government scholarship discovery links point only to official portals", () => {
   const portalUrls = Array.from(finder.matchAll(/^\s*(?:url|secondaryUrl):\s*"([^"]+)"/gm), match => match[1]);
   assert.deepEqual(portalUrls, [
-    "https://pmsonline.bihar.gov.in/",
+    "https://pmsonline.bihar.gov.in/2026-27/pms/pms_online/Default.aspx",
+    "https://scstpmsonline.bihar.gov.in/2026-27/pms/pms_online/",
     "https://ekalyan.cgg.gov.in/",
-    "https://scholarships.gov.in/",
+    "https://scholarships.gov.in/Students",
     "https://scholarships.gov.in/All-Scholarships"
   ]);
   assert.match(finder, /Check current notice/);
   assert.match(finder, /not a government eligibility decision/);
   assert.match(finder, /does not collect your portal password or OTP/);
   assert.match(finder, /does not guarantee selection, award or payment/);
-  assert.doesNotMatch(finder, /30 November 2026|Applications reopened|26 November 2026/);
+  assert.match(finder, /30 November 2026/);
+  assert.match(finder, /2026–27 window closed/);
+  assert.match(finder, /No reliable closing date confirmed/);
+  assert.match(finder, /NATIONAL_SCHEMES/);
+  assert.match(finder, /schemeMatches/);
+  assert.match(finder, /PM-USP Central Sector Scheme/);
+  assert.match(finder, /PM YASASVI/);
+  assert.match(finder, /official scheme guidelines/);
 });
 
 test("Scholarship Finder supports discovery answers and a non-submitting preparation checklist", () => {
