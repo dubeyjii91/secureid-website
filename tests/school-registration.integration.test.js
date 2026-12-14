@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import {DatabaseSync} from "node:sqlite";
+import {registerSchoolRegistration} from "../server/school-registration.js";
+test("school registration is encrypted, owner-approved and provisions only its requester",async t=>{
+ const db=new DatabaseSync(":memory:");db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE);CREATE TABLE institutions(id TEXT PRIMARY KEY,name TEXT NOT NULL,created_at TEXT NOT NULL);CREATE TABLE institution_subscriptions(institution_id TEXT PRIMARY KEY,plan_key TEXT,status TEXT,features_json TEXT,starts_at TEXT,ends_at TEXT,updated_by TEXT,updated_at TEXT);CREATE TABLE institution_memberships(id TEXT PRIMARY KEY,institution_id TEXT,user_id TEXT,role TEXT,status TEXT,created_at TEXT,updated_at TEXT);CREATE TABLE institution_membership_audit(id TEXT PRIMARY KEY,institution_id TEXT,membership_id TEXT,actor_user_id TEXT,target_user_id TEXT,action TEXT,to_role TEXT,to_status TEXT,created_at TEXT);INSERT INTO users VALUES('principal','principal@test.local'),('owner','owner@test.local'),('other','other@test.local');`);
+ const app=express();app.use(express.json());app.use((req,res,next)=>{const u=req.get("x-user");if(!u)return res.sendStatus(401);req.user={id:u,role:req.get("x-role")||"user",mfaVerified:req.get("x-mfa")!=="false"};next();});
+ const pass=(q,s,n)=>n(),encrypt=v=>({data:Buffer.from(JSON.stringify(v)).toString("base64")}),decrypt=v=>JSON.parse(Buffer.from(v.data,"base64").toString());
+ registerSchoolRegistration({app,database:db,requireAuth:pass,requireMfaProduction:pass,enforceSameOrigin:pass,encrypt,decrypt});app.use((e,q,s,n)=>s.status(500).json({message:e.message}));
+ const server=app.listen(0,"127.0.0.1");await new Promise(r=>server.once("listening",r));t.after(async()=>{await new Promise(r=>server.close(r));db.close();});
+ const base="http://127.0.0.1:"+server.address().port,headers=(u,role="user",mfa="true")=>({"x-user":u,"x-role":role,"x-mfa":mfa,"content-type":"application/json"});
+ const payload={schoolName:"Test School",schoolType:"school",udiseCode:"12345678901",address:"Patna",principalName:"Principal",principalEmail:"principal@test.local",principalPhone:"9999999999",classes:"1–7",studentCount:"150"};
+ let r=await fetch(base+"/api/school-registration/requests",{method:"POST",headers:headers("principal"),body:JSON.stringify(payload)});assert.equal(r.status,201);const request=(await r.json()).request;
+ assert.equal(db.prepare("SELECT encrypted_data FROM school_registration_requests WHERE id=?").get(request.id).encrypted_data.includes("Test School"),false);
+ r=await fetch(base+"/api/admin/school-registration/requests",{headers:headers("other")});assert.equal(r.status,403);
+ r=await fetch(base+"/api/admin/school-registration/requests",{headers:headers("owner","owner","false")});assert.equal(r.status,403);
+ r=await fetch(base+"/api/admin/school-registration/requests",{headers:headers("owner","owner")});assert.equal((await r.json()).requests.length,1);
+ r=await fetch(base+"/api/admin/school-registration/requests/"+request.id+"/approve",{method:"POST",headers:headers("owner","owner"),body:"{}"});assert.equal(r.status,200);const out=await r.json();
+ assert.equal(out.principal.userId,"principal");assert.equal(db.prepare("SELECT role FROM institution_memberships WHERE institution_id=?").get(out.institution.id).role,"institution_admin");assert.equal(db.prepare("SELECT status FROM institution_subscriptions WHERE institution_id=?").get(out.institution.id).status,"pilot");
+ r=await fetch(base+"/api/admin/school-registration/requests/"+request.id+"/approve",{method:"POST",headers:headers("owner","owner"),body:"{}"});assert.equal(r.status,409);
+});
+test("school registration rejects principal email mismatch and invalid UDISE",async t=>{
+ const db=new DatabaseSync(":memory:");db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT);CREATE TABLE institutions(id TEXT PRIMARY KEY,name TEXT,created_at TEXT);CREATE TABLE institution_subscriptions(institution_id TEXT PRIMARY KEY,plan_key TEXT,status TEXT,features_json TEXT,starts_at TEXT,ends_at TEXT,updated_by TEXT,updated_at TEXT);CREATE TABLE institution_memberships(id TEXT PRIMARY KEY,institution_id TEXT,user_id TEXT,role TEXT,status TEXT,created_at TEXT,updated_at TEXT);CREATE TABLE institution_membership_audit(id TEXT PRIMARY KEY,institution_id TEXT,membership_id TEXT,actor_user_id TEXT,target_user_id TEXT,action TEXT,to_role TEXT,to_status TEXT,created_at TEXT);INSERT INTO users VALUES('p','principal@test.local');`);
+ const app=express();app.use(express.json());app.use((q,s,n)=>{q.user={id:"p",role:"user",mfaVerified:true};n();});const pass=(q,s,n)=>n(),encrypt=v=>({data:Buffer.from(JSON.stringify(v)).toString("base64")}),decrypt=v=>JSON.parse(Buffer.from(v.data,"base64").toString());
+ registerSchoolRegistration({app,database:db,requireAuth:pass,requireMfaProduction:pass,enforceSameOrigin:pass,encrypt,decrypt});const server=app.listen(0,"127.0.0.1");await new Promise(r=>server.once("listening",r));t.after(async()=>{await new Promise(r=>server.close(r));db.close();});
+ const base="http://127.0.0.1:"+server.address().port,p={schoolName:"Test",address:"Patna",principalName:"P",principalEmail:"principal@test.local",principalPhone:"9999999999",classes:"1-7",studentCount:"150"};
+ let r=await fetch(base+"/api/school-registration/requests",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...p,principalEmail:"other@test.local"})});assert.equal(r.status,400);
+ r=await fetch(base+"/api/school-registration/requests",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...p,udiseCode:"123"})});assert.equal(r.status,400);
+});
