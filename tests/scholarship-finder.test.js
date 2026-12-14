@@ -51,7 +51,8 @@ test("scheme pre-check uses explicit three-state conditions and published thresh
   assert.match(finder, /Top Class Schools list/);
   assert.match(finder, /Check live NSP notice · state-specific/);
   assert.match(finder, /Rajasthan, Keralam and Karnataka/);
-  assert.match(finder, /Number\.isFinite/);\n  assert.match(finder, /not percentage marks/);
+  assert.match(finder, /Number\.isFinite/);
+  assert.match(finder, /not percentage marks/);
   assert.match(finder, /does not save income or academic answers/);
   assert.match(finder, /PM_USP_CSSS_guidelines_updated\.pdf/);
   assert.match(finder, /pm-yasasvi/);
