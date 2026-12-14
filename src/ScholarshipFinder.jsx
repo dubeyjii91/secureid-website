@@ -80,6 +80,53 @@ const LEVELS = [
   ["technical", "Technical / Professional"]
 ];
 
+const NATIONAL_SCHEMES = [
+  {
+    id: "pm-usp-csss",
+    title: "PM-USP Central Sector Scheme of Scholarship for College and University Students",
+    audience: "College / university · merit-based",
+    levels: ["undergraduate"],
+    categories: ["all"],
+    deadline: "31 December 2026",
+    status: "Fresh applications listed open",
+    rule: "Merit-based. Check the official guidelines for qualifying examination, merit position, family-income ceiling, course and renewal conditions.",
+    source: "NSP scheme listing and student announcements · November 2026"
+  },
+  {
+    id: "pm-yasasvi-school",
+    title: "PM YASASVI · Top Class Education in Schools",
+    audience: "School · OBC / EBC / DNT",
+    levels: ["school", "11-12"],
+    categories: ["bc"],
+    deadline: "31 December 2026",
+    status: "Fresh applications listed open",
+    rule: "For OBC, EBC and DNT students. Confirm class, school, family-income and other conditions in the current official guidelines.",
+    source: "NSP scheme listing · November 2026"
+  },
+  {
+    id: "aicte-pragati",
+    title: "AICTE Pragati Scholarship · Technical Degree",
+    audience: "Girl students · AICTE technical degree",
+    levels: ["undergraduate", "technical"],
+    categories: ["all"],
+    deadline: "31 December 2026",
+    status: "Fresh applications listed open",
+    rule: "Check the official guidelines for admission year, AICTE-approved institution, family-income and eligible girl-student limits.",
+    source: "NSP scheme listing · November 2026"
+  },
+  {
+    id: "aicte-saksham",
+    title: "AICTE Saksham Scholarship · Technical Degree",
+    audience: "Students with disabilities · AICTE technical degree",
+    levels: ["undergraduate", "technical"],
+    categories: ["all"],
+    deadline: "31 December 2026",
+    status: "Fresh applications listed open",
+    rule: "Check the official guidelines for disability certification, admission year, AICTE-approved institution and family-income conditions.",
+    source: "NSP scheme listing · November 2026"
+  }
+];
+
 const CHECKLIST = [
   { id: "profile", title: "Personal and academic details", note: "Name, date of birth, course, year and institution must match official records." },
   { id: "registration", title: "Portal registration / OTR", note: "Create or retrieve the registration or NSP OTR only where the selected scheme requires it." },
@@ -108,6 +155,12 @@ export default function ScholarshipFinder() {
       return domicileMatch && levelMatch && textMatch;
     });
   }, [domicile, level, query]);
+
+  const schemeMatches = useMemo(() => NATIONAL_SCHEMES.filter((scheme) => {
+    const levelMatch = level === "all" || scheme.levels.includes(level);
+    const categoryMatch = category === "unsure" || scheme.categories.includes("all") || scheme.categories.includes(category);
+    return levelMatch && categoryMatch;
+  }), [level, category]);
 
   const readiness = Math.round((checked.length / CHECKLIST.length) * 100);
   const categoryLabel = {
@@ -231,8 +284,35 @@ export default function ScholarshipFinder() {
         )}
       </section>
 
+      <section className="panel scholarshipSchemeMatches">
+        <div className="scholarshipSectionHead">
+          <div>
+            <div className="eyebrow">STEP 2 · SCHEME-LEVEL DISCOVERY</div>
+            <h2>National schemes to review</h2>
+            <p className="lead">Suggestions are filtered by study level and category context. They are not an eligibility decision; confirm every condition in the official scheme guidelines.</p>
+          </div>
+          <span className="scholarshipResultCount">{schemeMatches.length} scheme suggestions</span>
+        </div>
+        <div className="scholarshipSchemeGrid">
+          {schemeMatches.map((scheme) => (
+            <article className="scholarshipSchemeCard" key={scheme.id}>
+              <div className="scholarshipPortalTopline">
+                <span className="scholarshipCategory">{scheme.audience}</span>
+                <span className="scholarshipStatus scholarshipStatus-open">{scheme.status}</span>
+              </div>
+              <h3>{scheme.title}</h3>
+              <div className="scholarshipDeadline"><span>Student application deadline</span><strong>{scheme.deadline}</strong></div>
+              <p>{scheme.rule}</p>
+              <small className="scholarshipSourceNote">{scheme.source}</small>
+              <a className="scholarshipSecondaryLink" href="https://scholarships.gov.in/All-Scholarships" target="_blank" rel="noopener noreferrer">Read official scheme details ↗</a>
+            </article>
+          ))}
+          {schemeMatches.length === 0 && <p>No suggestion matches these filters. This does not mean you are ineligible; review the full official list.</p>}
+        </div>
+      </section>
+
       <section className="panel scholarshipHowItWorks">
-        <div className="eyebrow">STEP 2 · UNDERSTAND THE PROCESS</div>
+        <div className="eyebrow">STEP 3 · UNDERSTAND THE PROCESS</div>
         <h2>How SecureID helps beyond a list of links</h2>
         <div className="scholarshipRoleGrid">
           <article>
@@ -257,7 +337,7 @@ export default function ScholarshipFinder() {
       <section className="panel scholarshipChecklist">
         <div className="scholarshipSectionHead">
           <div>
-            <div className="eyebrow">STEP 3 · GET APPLICATION-READY</div>
+            <div className="eyebrow">STEP 4 · GET APPLICATION-READY</div>
             <h2>Document readiness checklist</h2>
             <p className="lead">Tick items as you prepare them. This checklist stays only in this open page and is not submitted anywhere.</p>
           </div>
@@ -285,7 +365,7 @@ export default function ScholarshipFinder() {
       </section>
 
       <section className="panel scholarshipPartnerNote">
-        <div className="eyebrow">STEP 4 · OTHER OPPORTUNITIES</div>
+        <div className="eyebrow">STEP 5 · OTHER OPPORTUNITIES</div>
         <h2>Institution and private scholarships</h2>
         <p>Schools, colleges, verified trusts, NGOs and companies can publish their own funded scholarships on SecureID after a real partnership is established. These are separate from government schemes and can be applied for inside the institution workspace.</p>
         <p className="scholarshipLimitNote">Do not pay an agent or share OTPs to get a scholarship. SecureID never guarantees selection, award or payment.</p>
