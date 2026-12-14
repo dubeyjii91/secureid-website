@@ -299,7 +299,14 @@ export function registerInstitutionModules({
       if(emails.some(email=>!/^\S+@\S+\.\S+$/.test(email))) return fail(res,400,"Every student email must be valid.");
       if(new Set(emails).size!==emails.length) return fail(res,400,"Remove duplicate email addresses before enrolling students.");
       const department=safeText(req.body?.department,100),program=safeText(req.body?.program,120),academicYear=safeText(req.body?.academicYear,20);
-      if(!program||!/^20\d{2}-20\d{2}$/.test(academicYear)) return fail(res,400,"Class / program and a valid academic year are required.");
+      const courseId=safeText(req.body?.courseId,128),sectionId=safeText(req.body?.sectionId,128);
+      if(!program||!/^20\d{2}-\d{2}$/.test(academicYear)) return fail(res,400,"Class / program and a valid academic year are required.");
+      let course=null;
+      if(courseId){
+        course=database.prepare("SELECT id,academic_year AS academicYear FROM institution_courses WHERE id=? AND institution_id=?").get(courseId,institutionId);
+        if(!course||course.academicYear!==academicYear)return fail(res,400,"Choose a course from this institution for the selected academic year.");
+        if(sectionId&&!database.prepare("SELECT id FROM institution_course_sections WHERE id=? AND institution_id=? AND course_id=? AND status='active'").get(sectionId,institutionId,courseId))return fail(res,400,"Choose an active section belonging to the selected course.");
+      }else if(sectionId)return fail(res,400,"A course is required when selecting a section.");
       const users=emails.map(email=>database.prepare("SELECT id,email FROM users WHERE lower(email)=?").get(email));
       const missing=emails.filter((email,index)=>!users[index]);
       if(missing.length) return res.status(404).json({success:false,message:"Some email addresses do not have SecureID accounts yet. No students were enrolled.",unknownEmails:missing});
@@ -314,13 +321,20 @@ export function registerInstitutionModules({
             .run(membershipId,institutionId,user.id,timestamp,timestamp);
           database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,NULL,?,?,?,'active',?,?)")
             .run(institutionId,user.id,department||null,program,academicYear,timestamp,timestamp);
-          audit(institutionId,req.user.id,"student_enrolled","student",user.id,{email:user.email,program,department,academicYear,source:"institution_admin_enrollment"});
-          enrolled.push({userId:user.id,email:user.email});
+          let courseEnrollmentId=null;
+          if(course){
+            courseEnrollmentId=id();
+            database.prepare("INSERT INTO institution_course_enrollments(id,institution_id,course_id,student_user_id,section_id,status,enrolled_at,created_by,updated_at) VALUES(?,?,?,?,?,'enrolled',?,?,?)")
+              .run(courseEnrollmentId,institutionId,course.id,user.id,sectionId||null,timestamp,req.user.id,timestamp);
+            audit(institutionId,req.user.id,"course_student_enrolled","course_enrollment",courseEnrollmentId,{courseId:course.id,studentUserId:user.id,sectionId:sectionId||null,source:"institution_admin_enrollment"});
+          }
+          audit(institutionId,req.user.id,"student_enrolled","student",user.id,{email:user.email,program,department,academicYear,source:"institution_admin_enrollment",courseId:course?.id||null});
+          enrolled.push({userId:user.id,email:user.email,courseEnrollmentId});
         }
         database.exec("COMMIT");
       } catch(error) { try{database.exec("ROLLBACK");}catch{} throw error; }
       res.setHeader("Cache-Control","private, no-store");
-      return res.status(201).json({success:true,enrolledCount:enrolled.length,students:enrolled});
+      return res.status(201).json({success:true,enrolledCount:enrolled.length,courseEnrollmentCount:course?enrolled.length:0,students:enrolled});
     } catch(error){next(error);}
   });
 
