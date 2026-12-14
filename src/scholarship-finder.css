@@ -102,3 +102,24 @@
 #root .scholarshipSchemeCard > p { margin: 0; color: #52677c !important; font-size: 13px; line-height: 1.65; }
 #root .scholarshipSchemeCard .scholarshipDeadline { width: 100%; }
 @media (max-width: 760px) { #root .scholarshipSchemeGrid { grid-template-columns: minmax(0,1fr); } }
+
+#root .scholarshipEligibility { display: grid; gap: 18px; }
+#root .scholarshipEligibilityForm { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; }
+#root .scholarshipEligibilityForm label { display: flex; flex-direction: column; gap: 7px; min-width: 0; color: #344b62; font-size: 13px; font-weight: 700; line-height: 1.45; }
+#root .scholarshipEligibilityForm input, #root .scholarshipEligibilityForm select { width: 100%; min-height: 43px; padding: 9px 11px; border: 1px solid #cbd6e2; border-radius: 9px; color: #25374b; background: #fff; font-size: 14px; }
+#root .scholarshipEligibilityResults { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 15px; }
+#root .scholarshipEligibilityResult { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; min-width: 0; padding: 17px; border: 1px solid #dfe7ef; border-radius: 12px; background: #fbfcfe; }
+#root .scholarshipEligibilityResult h3 { margin: 0; color: #20364d; font-size: 16px; }
+#root .scholarshipEligibilityResult p { margin: 0; color: #53687d; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+#root .scholarshipEligibilityResult small { margin-top: auto; padding-top: 8px; color: #718195; font-size: 11px; line-height: 1.5; }
+#root .scholarshipEligibilityResult small a { color: #08728c; font-weight: 700; }
+#root .scholarshipEligibilityStatus { display: inline-flex; padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.45; }
+#root .scholarshipEligibilityStatus.possible { color: #185b42; background: #eaf6ef; }
+#root .scholarshipEligibilityStatus.verify { color: #80560b; background: #fff5df; }
+#root .scholarshipEligibilityStatus.not-match { color: #8a3434; background: #fff0ef; }
+@media (max-width: 1050px) {
+  #root .scholarshipEligibilityForm { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 680px) {
+  #root .scholarshipEligibilityForm, #root .scholarshipEligibilityResults { grid-template-columns: minmax(0,1fr); }
+}
