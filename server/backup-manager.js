@@ -165,7 +165,7 @@ export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
   const backupDir=process.env.BACKUP_DIR || (process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH,"secureid-backups") : "./data/backups");
   if(!backupPathOverride && !existsSync(backupDir)) throw new Error("Encrypted backup directory does not exist.");
   const candidates=existsSync(backupDir) ? readdirSync(backupDir)
-    .filter(name=>/^secureid-.*\\.backup\\.json$/.test(name))
+    .filter(name=>/^secureid-.*\.backup\\.json$/.test(name))
     .map(name=>({name,fullPath:path.join(backupDir,name),mtime:statSync(path.join(backupDir,name)).mtimeMs}))
     .sort((a,b)=>b.mtime-a.mtime) : [];
   if(!backupPathOverride && !candidates.length) throw new Error("No encrypted production backup is available for the restore drill.");
