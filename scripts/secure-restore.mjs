@@ -107,6 +107,53 @@ try {
     for (const item of documents) {
       writeFileSync(path.join(stageDocs, item.name), Buffer.from(item.data, "base64"), { mode: 0o600, flag: "wx" });
     }
+
+    // A restored database may have been created on a different host or volume.
+    // Validate the active record/blob bijection, then repoint every active row
+    // to the destination storage directory before installing the database.
+    const restoreDb = new DatabaseSync(tempDb);
+    try {
+      const hasDocumentsTable = restoreDb.prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='secure_documents'"
+      ).get();
+      const records = hasDocumentsTable
+        ? restoreDb.prepare("SELECT id, encrypted_path FROM secure_documents WHERE deleted_at IS NULL").all()
+        : [];
+      // Some legacy/generic backups contain opaque document payloads without
+      // the application document table. Preserve those restores; when the
+      // table exists, require an exact one-to-one mapping before relocation.
+      if (hasDocumentsTable) {
+        const blobNames = new Map(documents.map((item) => [item.name.toLowerCase(), item.name]));
+        const mappedNames = new Set();
+        for (const record of records) {
+          const id = String(record.id || "").toLowerCase();
+          const expectedName = id + ".json";
+          const storedName = String(record.encrypted_path || "").split(/[\\/]/).pop().toLowerCase();
+          if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id) ||
+              storedName !== expectedName || !blobNames.has(expectedName) || mappedNames.has(expectedName)) {
+            throw new Error("record-to-blob mapping=false: invalid document record mapping.");
+          }
+          mappedNames.add(expectedName);
+        }
+        if (mappedNames.size !== blobNames.size || [...blobNames.keys()].some((name) => !mappedNames.has(name))) {
+          throw new Error("record-to-blob mapping=false: incomplete document mapping.");
+        }
+        restoreDb.exec("BEGIN IMMEDIATE");
+        try {
+          const updatePath = restoreDb.prepare("UPDATE secure_documents SET encrypted_path=? WHERE id=? AND deleted_at IS NULL");
+          for (const record of records) {
+            const id = String(record.id).toLowerCase();
+            updatePath.run(path.join(documentDir, blobNames.get(id + ".json")), record.id);
+          }
+          restoreDb.exec("COMMIT");
+        } catch (error) {
+          restoreDb.exec("ROLLBACK");
+          throw error;
+        }
+      }
+    } finally {
+      restoreDb.close();
+    }
   }
 
   // SQLite WAL/SHM sidecars belong to the old database. Move them with its
