@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { encryptBuffer, decryptBuffer } from "../server/production-features.js";
 import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -22,13 +24,15 @@ test("encrypted backup includes document blobs and isolated restore verifies the
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
  try{
   const documentId=randomUUID();
+  const documentKey=randomBytes(32);
+  const originalDocument=Buffer.from("SecureID restored document decryption verification");
   mkdirSync(documentDir,{recursive:true});
   const documentPath=path.join(documentDir,documentId+".json");
   const db=new DatabaseSync(dbPath);
   db.exec("CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL); INSERT INTO users VALUES('owner','owner@example.test'); CREATE TABLE secure_documents(id TEXT PRIMARY KEY,user_id TEXT,deleted_at INTEGER,encrypted_path TEXT);");
   db.prepare("INSERT INTO secure_documents(id,user_id,deleted_at,encrypted_path) VALUES(?,?,NULL,?)").run(documentId,"owner",documentPath);
   db.close();
-  writeFileSync(documentPath,JSON.stringify({version:1,ciphertext:"test-encrypted-document"}),{mode:0o600});
+  writeFileSync(documentPath,JSON.stringify(encryptBuffer(originalDocument,documentKey)),{mode:0o600});
   process.env.DATABASE_PATH=dbPath;
   process.env.BACKUP_DIR=backupDir;
   process.env.DOCUMENT_STORAGE_PATH=documentDir;
@@ -53,6 +57,13 @@ test("encrypted backup includes document blobs and isolated restore verifies the
    const restoredPath=recovered.prepare("SELECT encrypted_path FROM secure_documents WHERE id=? AND deleted_at IS NULL").get(documentId).encrypted_path;
    assert.equal(restoredPath,path.join(recoveredDocuments,documentId+".json"));
    assert.equal(existsSync(restoredPath),true);
+   const restoredPayload=JSON.parse(readFileSync(restoredPath,"utf8"));
+   assert.deepEqual(decryptBuffer(restoredPayload,documentKey),originalDocument);
+   const tamperedPayload={...restoredPayload};
+   const tamperedBytes=Buffer.from(tamperedPayload.data,"base64");
+   tamperedBytes[0]^=0x01;
+   tamperedPayload.data=tamperedBytes.toString("base64");
+   assert.throws(()=>decryptBuffer(tamperedPayload,documentKey));
   }finally{recovered.close();}
   const drill=runEncryptedBackupRestoreDrill(offsiteArtifact);
   assert.equal(drill.databaseIntegrity,"ok");
