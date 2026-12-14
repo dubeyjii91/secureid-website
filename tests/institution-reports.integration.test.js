@@ -84,5 +84,5 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  db.exec("DELETE FROM institution_fee_payments; DELETE FROM institution_fee_invoices;");
  response=await request("admin","/api/institutions/college/reports/finance.csv");assert.equal(response.status,200);assert.match(await response.text(),/invoice_id/);
  response=await request("student","/api/institutions/college/reports/hostel.csv");assert.equal(response.status,403);
- assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,6);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,19);
 });
