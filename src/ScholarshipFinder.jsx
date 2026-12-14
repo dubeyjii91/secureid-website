@@ -119,16 +119,18 @@ const CHECKLIST = [
   { id: "bank", title: "Bank / DBT readiness", note: "Check account and Aadhaar seeding only as required. Never enter bank credentials, PINs or OTPs in SecureID." }
 ];
 
-const ELIGIBILITY_FIELDS = [
-  { id: "annualIncome", label: "Annual family income (₹)", type: "number", placeholder: "Enter amount" },
-  { id: "classXiiPercentile", label: "Class XII board percentile", type: "number", placeholder: "Enter percentile (0–100)" }
-];
+function numericThresholdStatus(rawValue, threshold, predicate) {
+  if (rawValue === "") return "unknown";
+  const value = Number(rawValue);
+  if (!Number.isFinite(value) || value < 0) return "unknown";
+  return predicate(value, threshold) ? "yes" : "no";
+}
 
 function evaluatePmUsp(profile) {
   const checks = [
     ["studyLevel", ["undergraduate", "technical"].includes(profile.studyLevel) ? "yes" : ["all", ""].includes(profile.studyLevel) ? "unknown" : "no", "Currently pursuing an eligible undergraduate degree"],
-    ["classXiiPercentile", profile.classXiiPercentile === "" ? "unknown" : Number(profile.classXiiPercentile) > 80 ? "yes" : "no", "Above the 80th percentile in the relevant Class XII board stream"],
-    ["annualIncome", profile.annualIncome === "" ? "unknown" : Number(profile.annualIncome) <= 450000 ? "yes" : "no", "Annual family income not more than ₹4.5 lakh"],
+    ["classXiiPercentile", numericThresholdStatus(profile.classXiiPercentile, 80, (value, threshold) => value > threshold), "Above the 80th percentile in the relevant Class XII board stream"],
+    ["annualIncome", numericThresholdStatus(profile.annualIncome, 450000, (value, threshold) => value <= threshold), "Annual family income not more than ₹4.5 lakh"],
     ["regularCourse", profile.regularCourse, "Studying in a regular (not distance/correspondence) course"],
     ["diploma", profile.diploma === "yes" ? "no" : profile.diploma === "no" ? "yes" : "unknown", "Not enrolled in a diploma course"],
     ["gapAfter12", profile.gapAfter12 === "yes" ? "no" : profile.gapAfter12 === "no" ? "yes" : "unknown", "No drop year after Class XII"],
@@ -141,7 +143,7 @@ function evaluateYasasvi(profile) {
   const checks = [
     ["class", ["9", "10", "11", "12"].includes(profile.currentClass) ? "yes" : profile.currentClass ? "no" : "unknown", "Studying in Class 9, 10, 11 or 12"],
     ["category", ["bc", "dnt"].includes(profile.category) ? "yes" : profile.category === "unsure" ? "unknown" : "no", "Belongs to OBC, EBC or DNT category"],
-    ["annualIncome", profile.annualIncome === "" ? "unknown" : Number(profile.annualIncome) <= 250000 ? "yes" : "no", "Annual family income not more than ₹2.5 lakh"],
+    ["annualIncome", numericThresholdStatus(profile.annualIncome, 250000, (value, threshold) => value <= threshold), "Annual family income not more than ₹2.5 lakh"],
     ["topClassSchool", profile.topClassSchool, "School appears on the current official Top Class Schools list"]
   ];
   return summarizeEligibility(checks, true);
