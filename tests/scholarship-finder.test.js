@@ -56,7 +56,7 @@ test("scheme pre-check uses explicit three-state conditions and published thresh
   assert.match(finder, /PM_USP_CSSS_guidelines_updated\.pdf/);
   assert.match(finder, /pm-yasasvi/);
   assert.match(finder, /needs information or official verification|More information or official verification needed/);
-  assert.match(finder, /merit ranking and official school\/institute verification still apply/);
+  assert.match(finder, /Merit ranking and official school\/institute verification still apply/);
 });
 
 test("Scholarship Finder supports discovery answers and a non-submitting preparation checklist", () => {
