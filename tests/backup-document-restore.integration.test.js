@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveDocumentStorageDirectory, runEncryptedBackup, runEncryptedBackupRestoreDrill } from "../server/backup-manager.js";
@@ -40,6 +41,19 @@ test("encrypted backup includes document blobs and isolated restore verifies the
   assert.equal(backup.documentStorageReconciled,true);
   const offsiteArtifact=path.join(root,"downloaded-offsite-artifact.backup.json");
   copyFileSync(backup.file,offsiteArtifact);
+  const recoveredDb=path.join(root,"recovered.sqlite");
+  const recoveredDocuments=path.join(root,"recovered-documents");
+  const restore=spawnSync(process.execPath,[path.resolve("scripts/secure-restore.mjs"),offsiteArtifact],{
+   encoding:"utf8",
+   env:{...process.env,DATABASE_PATH:recoveredDb,DOCUMENT_STORAGE_PATH:recoveredDocuments}
+  });
+  assert.equal(restore.status,0,restore.stderr);
+  const recovered=new DatabaseSync(recoveredDb,{readOnly:true});
+  try{
+   const restoredPath=recovered.prepare("SELECT encrypted_path FROM secure_documents WHERE id=? AND deleted_at IS NULL").get(documentId).encrypted_path;
+   assert.equal(restoredPath,path.join(recoveredDocuments,documentId+".json"));
+   assert.equal(existsSync(restoredPath),true);
+  }finally{recovered.close();}
   const drill=runEncryptedBackupRestoreDrill(offsiteArtifact);
   assert.equal(drill.databaseIntegrity,"ok");
   assert.equal(drill.sourceDatabaseDocumentRecordCount,1);
