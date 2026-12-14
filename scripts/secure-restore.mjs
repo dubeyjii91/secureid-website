@@ -127,7 +127,7 @@ try {
       for (const record of records) {
         const id = String(record.id || "").toLowerCase();
         const expectedName = id + ".json";
-        const storedName = String(record.encrypted_path || "").replaceAll("\\\\", "/").split("/").pop().toLowerCase();
+        const storedName = String(record.encrypted_path || "").split(/[\\/]/).pop().toLowerCase();
         if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id) ||
             storedName !== expectedName || !blobNames.has(expectedName) || mappedNames.has(expectedName)) {
           throw new Error("Backup document record-to-blob mapping is invalid.");
