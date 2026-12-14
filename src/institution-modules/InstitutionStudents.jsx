@@ -3,7 +3,7 @@ import api from "../api.js";
 
 const emptyGuardian={fullName:"",relationship:"parent",email:"",phone:"",isPrimary:false};
 
-export default function InstitutionStudents({institutionId,canManageStudents,students,profileDrafts,setProfileDrafts,saveStudentProfile,promoteStudent,busy}){
+export default function InstitutionStudents({institutionId,canManageStudents,students,profileDrafts,setProfileDrafts,saveStudentProfile,promoteStudent,busy,refreshStudents}){
  const [selectedStudentId,setSelectedStudentId]=useState("");
  const [guardians,setGuardians]=useState([]);
  const [canManageGuardians,setCanManageGuardians]=useState(false);
@@ -14,6 +14,12 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
  const [savingGuardian,setSavingGuardian]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
+ const [enrollmentEmails,setEnrollmentEmails]=useState("");
+ const [enrollmentProgram,setEnrollmentProgram]=useState("");
+ const [enrollmentDepartment,setEnrollmentDepartment]=useState("");
+ const [enrollmentYear,setEnrollmentYear]=useState(new Date().getFullYear()+"-"+(new Date().getFullYear()+1));
+ const [enrolling,setEnrolling]=useState(false);
+
 
  async function loadDetails(userId){
   setSelectedStudentId(userId);setLoadingDetails(true);setError("");setNotice("");
@@ -53,6 +59,26 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
  return <>
   <h3>Student directory</h3>
   <p className="collegePrivacyNote">Only students with active or institution-suspended memberships are listed. A suspended/withdrawn record blocks that student's institution access; changing status requires a reason and creates a permanent history entry.</p>
+  {canManageStudents&&<form className="collegeSubmissionForm" onSubmit={async event=>{
+   event.preventDefault();setError("");setNotice("");
+   const emails=[...new Set(enrollmentEmails.split(/[\n,;]+/).map(value=>value.trim().toLowerCase()).filter(Boolean))];
+   if(!emails.length){setError("Enter at least one existing SecureID account email.");return;}
+   setEnrolling(true);
+   try{
+    const result=await api("/api/institutions/"+encodeURIComponent(institutionId)+"/students/enroll",{method:"POST",body:JSON.stringify({emails,program:enrollmentProgram,department:enrollmentDepartment,academicYear:enrollmentYear})});
+    setEnrollmentEmails("");setNotice(result.enrolledCount+" existing SecureID student account(s) enrolled successfully.");
+    await refreshStudents?.();
+   }catch(err){setError(err.message||"Student enrollment failed.");}
+   finally{setEnrolling(false);}
+  }}>
+   <h4>Enroll existing SecureID accounts</h4>
+   <p className="collegePrivacyNote">Enter one email per line, or separate emails with commas. Only existing SecureID accounts are enrolled; this does not create accounts or send invitations.</p>
+   <label>Student account emails<textarea required rows="4" maxLength="20000" placeholder={"student1@example.com\nstudent2@example.com"} value={enrollmentEmails} onChange={event=>setEnrollmentEmails(event.target.value)}/></label>
+   <label>Class / grade or program<input required maxLength="120" placeholder="Class 3 or B.Tech" value={enrollmentProgram} onChange={event=>setEnrollmentProgram(event.target.value)}/></label>
+   <label>Section / department<input maxLength="100" placeholder="Section A or AIML" value={enrollmentDepartment} onChange={event=>setEnrollmentDepartment(event.target.value)}/></label>
+   <label>Academic year<input required pattern="20[0-9]{2}-20[0-9]{2}" placeholder="2026-2027" value={enrollmentYear} onChange={event=>setEnrollmentYear(event.target.value)}/></label>
+   <button className="primary" disabled={enrolling||busy}>{enrolling?"Enrolling…":"Enroll student account(s)"}</button>
+  </form>}
   {students.length===0?<p>No student memberships found.</p>:<div className="collegeRequestList">{students.map(s=><article className="collegeRequest" key={s.userId}>
    <strong>{s.email}</strong><small>Institution membership: {s.membershipStatus||"active"}</small>
    <div className="collegeSubmissionForm">
