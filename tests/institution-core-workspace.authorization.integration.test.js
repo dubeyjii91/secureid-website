@@ -84,6 +84,11 @@ test("principal can atomically enroll existing SecureID accounts with tenant and
   const {database,request}=await setup(t);
   database.prepare("INSERT INTO users(id,email) VALUES(?,?)").run("new-student","new.student@example.test");
   database.prepare("INSERT INTO users(id,email) VALUES(?,?)").run("new-student-2","new.student2@example.test");
+  const courseResponse=await request("admin","/api/institutions/college-a/courses",{method:"POST",body:JSON.stringify({
+    courseCode:"CLS3A",title:"Class 3",department:"Section A",academicYear:"2026-2027"
+  })});
+  assert.equal(courseResponse.status,201,await courseResponse.clone().text());
+  const courseId=(await courseResponse.json()).course.id;
   const denied=await request("reviewer","/api/institutions/college-a/students/enroll",{method:"POST",body:JSON.stringify({
     emails:["new.student@example.test"],program:"Class 3",academicYear:"2026-2027"
   })});
@@ -98,13 +103,19 @@ test("principal can atomically enroll existing SecureID accounts with tenant and
   })});
   assert.equal(duplicate.status,400);
   const created=await request("admin","/api/institutions/college-a/students/enroll",{method:"POST",body:JSON.stringify({
-    emails:["NEW.STUDENT@example.test","new.student2@example.test"],program:"Class 3",department:"Section A",academicYear:"2026-2027"
+    emails:["NEW.STUDENT@example.test","new.student2@example.test"],program:"Class 3",department:"Section A",academicYear:"2026-2027",courseId
   })});
   assert.equal(created.status,201,await created.clone().text());
   assert.equal((await created.json()).enrolledCount,2);
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a' AND role='student' AND status='active'").get().n,4);
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_student_profiles WHERE institution_id='college-a' AND program='Class 3' AND academic_year='2026-2027'").get().n,2);
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='student_enrolled'").get().n,2);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_course_enrollments WHERE institution_id='college-a' AND course_id=? AND status='enrolled'").get(courseId).n,2,"bulk student enrollment must link both students to the selected class/course");
+  const visibleCourses=await request("admin","/api/institutions/college-a/courses");
+  assert.equal(visibleCourses.status,200);
+  const studentCourses=await request("student","/api/institutions/college-a/courses");
+  assert.equal(studentCourses.status,200);
+  assert.deepEqual((await studentCourses.json()).courses.map(row=>row.id),[],"pre-existing students must not gain course access through another student's enrollment");
   const crossTenant=await request("other-admin","/api/institutions/college-a/students/enroll",{method:"POST",body:JSON.stringify({
     emails:["new.student@example.test"],program:"Class 4",academicYear:"2026-2027"
   })});
