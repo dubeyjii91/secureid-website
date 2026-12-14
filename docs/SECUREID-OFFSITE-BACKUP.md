@@ -48,7 +48,7 @@ The Railway on-volume isolated restore drill associated with this 13 November ev
 - Downloaded the latest scheduled private GitHub Actions artifact `secureid-encrypted-backup-44522980025` (artifact ID `14528981106`) from the private vault repository.
 - ZIP integrity test: passed. The archive contains the encrypted backup file (3,080,487 bytes) and `secureid-backup-manifest.txt` (258 bytes).
 - Recomputed SHA-256 of the extracted encrypted backup: `89325117f76faa27353ffae77ffbf448cc72df8a1383d176628a634e13485452`; it exactly matches the manifest and the recorded 19 November export evidence.
-- This verifies artifact retrieval, archive integrity, and encrypted-file hash consistency. It does **not** decrypt the backup, validate its AES-GCM authentication tag, or prove database/document recovery. The isolated off-site restore and synthetic-document read test remain outstanding.
+- At the time of this 2026-11-20 check, this verified artifact retrieval, archive integrity, and encrypted-file hash consistency only; it did **not** decrypt the backup, validate its AES-GCM authentication tag, or prove database/document recovery. The subsequent isolated restore evidence is recorded in the 2026-12-14 section below.
 
 ## Latest off-site restore verification — 2026-12-14
 
