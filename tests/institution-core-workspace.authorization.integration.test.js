@@ -195,3 +195,29 @@ test("institution overview is restricted to its active institution administrator
   assert.equal(response.status,200);
   assert.equal(response.headers.get("cache-control"),"private, no-store");
 });
+
+test("attendance and assessment result selectors are backed by active course enrollment",async t=>{
+ const {database,request}=await setup(t);
+ const courseResponse=await request("admin","/api/institutions/college-a/courses",{method:"POST",body:JSON.stringify({courseCode:"SCI101",title:"Science",academicYear:"2026-2027"})});
+ assert.equal(courseResponse.status,201);const courseId=(await courseResponse.json()).course.id;
+ const enrolled=await request("admin","/api/institutions/college-a/enrollments",{method:"POST",body:JSON.stringify({courseId,studentUserId:"student"})});
+ assert.equal(enrolled.status,201);
+ const attendanceUrl=`/api/institutions/college-a/courses/${courseId}/attendance`;
+ const deniedAttendance=await request("admin",attendanceUrl,{method:"POST",body:JSON.stringify({studentUserId:"student2",date:"2026-12-14",status:"present"})});
+ assert.equal(deniedAttendance.status,409);
+ assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_attendance WHERE course_id=?").get(courseId).n,0);
+ const allowedAttendance=await request("admin",attendanceUrl,{method:"POST",body:JSON.stringify({studentUserId:"student",date:"2026-12-14",status:"present"})});
+ assert.equal(allowedAttendance.status,201);
+ const attendance=database.prepare("SELECT student_user_id,status FROM institution_attendance WHERE course_id=?").get(courseId);
+ assert.deepEqual({...attendance},{student_user_id:"student",status:"present"});
+ const assessmentResponse=await request("admin",`/api/institutions/college-a/courses/${courseId}/assessments`,{method:"POST",body:JSON.stringify({title:"Science Test",examDate:"2026-12-14",totalMarks:50})});
+ assert.equal(assessmentResponse.status,201);const assessment=(await assessmentResponse.json()).assessment;
+ const list=await request("admin",`/api/institutions/college-a/courses/${courseId}/assessments`);
+ assert.equal(list.status,200);const listed=(await list.json()).assessments[0];assert.equal(listed.courseId,courseId);
+ const deniedResult=await request("admin",`/api/institutions/college-a/assessments/${assessment.id}/results/student2`,{method:"PUT",body:JSON.stringify({marksObtained:25})});
+ assert.equal(deniedResult.status,409);
+ assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_assessment_results WHERE assessment_id=?").get(assessment.id).n,0);
+ const allowedResult=await request("admin",`/api/institutions/college-a/assessments/${assessment.id}/results/student`,{method:"PUT",body:JSON.stringify({marksObtained:42.5})});
+ assert.equal(allowedResult.status,200);
+ assert.equal(database.prepare("SELECT marks_hundredths FROM institution_assessment_results WHERE assessment_id=? AND student_user_id='student'").get(assessment.id).marks_hundredths,4250);
+});
