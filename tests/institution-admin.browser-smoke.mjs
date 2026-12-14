@@ -20,7 +20,10 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const pageErrors = [];
   const apiFailures = [];
+  const apiTrace = [];
   page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api/")) apiTrace.push("-> " + request.method() + " " + new URL(request.url()).pathname); });
+  page.on("response", response => { if (new URL(response.url()).pathname.startsWith("/api/")) apiTrace.push("<- " + response.status() + " " + new URL(response.url()).pathname); });
 
   await page.route("**/api/**", async route => {
     const request = route.request();
@@ -55,8 +58,12 @@ try {
   if (!response?.ok()) throw new Error("Preview homepage did not return HTTP 200.");
   await page.getByRole("button", { name: /Continue securely/i }).click();
   await page.getByRole("button", { name: "School / College Management" }).click();
-  await page.getByRole("heading", { name: "Your school / college memberships" }).waitFor();
-  await page.getByRole("heading", { name: "Institution Admin Dashboard" }).waitFor();
+  await page.getByRole("heading", { name: "Institution Admin Dashboard" }).waitFor({ timeout: 8000 }).catch(async () => {
+    throw new Error("Principal dashboard did not render. Page text: " + (await page.locator("body").innerText()).slice(0, 3500) + "\\nAPI trace: " + apiTrace.join(" | "));
+  });
+  await page.getByRole("heading", { name: "Your school / college memberships" }).waitFor({ timeout: 5000 }).catch(async () => {
+    throw new Error("Institution membership panel did not render. Page text: " + (await page.locator("body").innerText()).slice(0, 3500) + "\\nAPI trace: " + apiTrace.join(" | "));
+  });
   await page.getByText("SecureID QA School").waitFor();
 
   const modules = [
