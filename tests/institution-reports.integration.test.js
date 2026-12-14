@@ -75,7 +75,8 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  response=await request("admin","/api/institutions/college/reports/examinations.csv");assert.equal(response.status,200);let examCsv=await response.text();assert.match(examCsv,/RVS-001/);assert.match(examCsv,/78/);
  response=await request("admin","/api/institutions/college/reports/grievances.csv");assert.equal(response.status,200);assert.match(await response.text(),/Exam schedule/);
  for (const [type,table,header] of [["students","institution_memberships","student_email"],["attendance","institution_attendance","course_code"],["finance","institution_fee_invoices","invoice_id"],["library","institution_library_loans","accession_number"],["examinations","institution_exams","exam"],["grievances","institution_grievances","ticket_number"],["hostel","hostel_rooms","building"],["hr","institution_staff","employee_code"],["payroll","institution_staff_payroll","employee_code"]]) {
-  db.exec("DELETE FROM "+table);
+  if (type==="students") db.prepare("DELETE FROM institution_memberships WHERE role='student'").run();
+  else db.exec("DELETE FROM "+table);
   const empty=await request("admin","/api/institutions/college/reports/"+type+".csv");
   assert.equal(empty.status,200,type+" empty export");
   assert.ok((await empty.text()).includes(header),type+" stable empty CSV header");
