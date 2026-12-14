@@ -144,3 +144,44 @@ body,#root{font-size:15px!important;line-height:1.55;-webkit-font-smoothing:anti
  #root .content{padding:16px 12px!important}
  #root .panel{padding:16px!important}
 }
+
+/* Principal workspace: make operational pages feel like distinct, usable work areas. */
+#root .institutionDashboardShell>.eyebrow{display:inline-flex;align-items:center;padding:7px 11px;border-radius:999px;background:#eef0ff;color:#4b45c6!important}
+#root .institutionDashboardShell>h2{margin:10px 0 4px;font-size:28px!important;letter-spacing:-.04em}
+#root .institutionDashboardShell .institutionAdminOverview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px!important;margin:20px 0 24px}
+#root .institutionDashboardShell .institutionAdminOverview>.panel{min-width:0;min-height:132px;padding:21px!important;border-radius:15px!important;box-shadow:0 4px 18px rgba(28,42,75,.045)!important}
+#root .institutionDashboardShell .institutionAdminOverview>.panel h3{margin:0 0 12px;font-size:13px!important;font-weight:700;color:#68758d!important}
+#root .institutionDashboardShell .institutionAdminOverview>.panel p{margin:0;font-size:27px!important;line-height:1.2;font-weight:800;color:#202d49!important;letter-spacing:-.035em}
+#root .institutionDashboardShell .institutionAdminOverview>.panel small{display:block;margin-top:8px;font-size:12px!important;color:#7b879b!important}
+#root .institutionDashboardWelcome{display:flex;align-items:center;justify-content:space-between;gap:20px}
+#root .institutionDashboardWelcome>span{display:grid;place-items:center;flex:0 0 64px;width:64px;height:64px;border-radius:18px;background:#fff;font-size:30px;box-shadow:0 5px 18px rgba(40,50,90,.08)}
+#root .institutionModuleLauncher{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:14px;text-align:left;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+#root .institutionModuleLauncher:hover{transform:translateY(-2px);border-color:#c8cdfb!important;box-shadow:0 12px 28px rgba(40,50,90,.09)!important}
+#root .institutionModuleLauncherIcon{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:#f0f1ff;color:#4f46e5}
+#root .institutionModuleLauncherCopy{display:grid;gap:5px;min-width:0}
+#root .institutionModuleLauncherCopy small{line-height:1.45}
+#root .institutionModuleLauncherAction{white-space:nowrap;font-weight:750}
+#root .institutionWorkspaceMain>h3{margin:26px 0 9px;padding-bottom:10px;border-bottom:1px solid #e8ecf3;font-size:18px!important;letter-spacing:-.02em}
+#root .institutionWorkspaceMain>h3:first-child{margin-top:4px}
+#root .institutionWorkspaceMain>.collegePrivacyNote{margin:0 0 16px;padding:12px 15px;border-radius:10px;background:#f7f8fc;color:#66738b}
+#root .institutionWorkspaceMain>.collegeSubmissionForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px 20px!important;margin:0 0 24px;padding:22px;border:1px solid #e4e8f1;border-radius:15px;background:#fff;box-shadow:0 4px 18px rgba(28,42,75,.035)}
+#root .institutionWorkspaceMain>.collegeSubmissionForm label{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:13px!important;font-weight:700;color:#3b4860}
+#root .institutionWorkspaceMain>.collegeSubmissionForm input,#root .institutionWorkspaceMain>.collegeSubmissionForm select{width:100%;min-width:0}
+#root .institutionWorkspaceMain>.collegeSubmissionForm button{align-self:end;justify-self:start}
+#root .institutionWorkspaceMain>.institutionEnrollmentList,#root .institutionWorkspaceMain>.institutionTimetableList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 22px}
+#root .institutionWorkspaceMain>.institutionEnrollmentList .collegeRequest,#root .institutionWorkspaceMain>.institutionTimetableList .collegeRequest{min-width:0;margin:0}
+#root .institutionModuleHeader{display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid #e7ebf2}
+#root .institutionModuleHeader>span{font-weight:600}
+@media(max-width:1100px){
+ #root .institutionDashboardShell .institutionAdminOverview{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ #root .institutionDashboardShell>h2{font-size:23px!important}
+ #root .institutionDashboardShell .institutionAdminOverview{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #root .institutionWorkspaceMain>.collegeSubmissionForm{grid-template-columns:1fr}
+ #root .institutionWorkspaceMain>.institutionEnrollmentList,#root .institutionWorkspaceMain>.institutionTimetableList{grid-template-columns:1fr}
+ #root .institutionDashboardWelcome>span{display:none}
+}
+@media(max-width:420px){
+ #root .institutionDashboardShell .institutionAdminOverview{grid-template-columns:1fr}
+}
