@@ -1,6 +1,6 @@
 # SecureID production operations readiness
 
-Last reviewed: 2026-11-19
+Last reviewed: 2026-12-14
 
 This runbook records operational controls that must be evidenced before SecureID is described as production-resilient. It is not a claim that blocked items are complete.
 
@@ -17,9 +17,9 @@ This runbook records operational controls that must be evidenced before SecureID
 
 ### 1. Backup scheduling independent of API uptime
 
-The private `dubeyjii91/secureid-backup-vault` workflow is active and has completed seven scheduled encrypted exports from 13–19 November 2026. It triggers the protected Railway backup endpoint, downloads the encrypted artifact, verifies its SHA-256, and uploads it to a private GitHub Actions artifact with 30-day retention. The workflow is configured for 09:25 Asia/Kolkata (03:55 UTC), but observed run creation times were approximately 11:05–12:39 UTC. Investigate the delay; do not promise a precise completion time. The in-process API timers remain supplementary and do not run while the service is sleeping or stopped.
+The private `dubeyjii91/secureid-backup-vault` workflow is the separate off-site trigger and artifact path. Its 2026-12-14 run #39 completed the off-site export and isolated restore verification. The workflow retrieves the encrypted artifact, verifies its manifest/hash, posts the exact encrypted bytes to the token-protected Railway restore-drill endpoint, and restores into isolated temporary database/document paths. Private-vault artifacts retain for 30 days. The separate app-repository backup workflow retains artifacts for 7 days; these are distinct artifact stores. The private workflow is configured for 09:25 Asia/Kolkata, but observed run creation times on 13–19 November were later than that setting; this evidence does not establish that schedule punctuality has been fixed. Do not promise a precise completion time. The in-process API timers remain supplementary and do not run while the service is sleeping or stopped.
 
-The private artifact workflow is a temporary off-site copy, not permanent archival storage. It is subject to GitHub Actions retention, quota, and workflow-run deletion. The backup encryption key remains in Railway and must never be copied to GitHub or the artifact. The transfer is capped at 400 MiB. A successful upload does not prove recoverability; a successful isolated restore from the actual artifact is still required.
+The private artifact workflow is a temporary off-site copy, not permanent archival storage. It is subject to GitHub Actions retention, quota, and workflow-run deletion. The backup encryption key remains in Railway and must never be copied to GitHub or the artifact. The transfer is capped at 400 MiB. The actual off-site artifact has now been restored in isolation and SQLite integrity/mapping checks passed, but the source snapshot contained zero active document records and zero document blobs; real user-document recovery remains unproven.
 
 Before relying on a defined recovery-point objective:
 - Ensure only one backup job can run at a time, use bounded timeouts, and alert on missed/failed runs.
@@ -28,20 +28,19 @@ Before relying on a defined recovery-point objective:
 
 ### 2. Off-platform encrypted copy
 
-An encrypted off-platform copy now exists as a private GitHub Actions artifact. It has 30-day retention and is not a durable object-storage archive. No object-storage bucket is provisioned. Before claiming disaster recovery:
-- Restore the actual downloaded artifact in a disposable isolated environment using the approved key-recovery process.
-- Verify SQLite integrity and decrypt/read a synthetic document.
+An encrypted off-platform copy exists as a private GitHub Actions artifact with 30-day retention; it is not a durable object-storage archive. A Railway bucket named `secureid-documents-prod` exists, but the app's current document storage path is not integrated with that bucket/R2. The 2026-12-14 private vault run #39 completed an isolated restore of the actual encrypted artifact and verified SQLite integrity (126 tables) and record-to-blob mapping checks. The source artifact contained zero active document records and zero document blobs. PR #261 separately verifies synthetic AES-256-GCM document restoration/decryption using the application's actual decryption helper and rejection of tampered ciphertext. Therefore real user-document recovery is still unproven. Before making a stronger recovery claim:
+- Run the same end-to-end off-site restore against an approved non-production artifact containing an active synthetic encrypted document.
+- Verify that the restored document decrypts using the application's actual document helper.
 - Keep the backup encryption key separately, with restricted access and a documented recovery owner. Never store the key beside the backup artifact.
 - Document provider, region, retention, expected cost, RPO, and RTO.
-- Consider durable object storage only after an explicit budget and provider approval.
+- Consider integrating durable object storage only after explicit budget and provider approval.
 
 ### 3. Restore-drill evidence
 
-A successful CI test against a synthetic fixture is not a successful production backup restore drill. Before recording the production control as passed:
-- Select the newest encrypted backup without exposing its contents.
-- Restore only into a disposable isolated environment using the matching key.
-- Check SQLite `PRAGMA integrity_check`, expected table presence, and a synthetic or approved non-sensitive sample record.
-- Verify document count and decrypt/read one approved test document.
+The 2026-12-14 off-site drill is a successful restore of the actual encrypted production artifact into isolated temporary storage, not a restore over the live database. It verified artifact integrity, SQLite `PRAGMA integrity_check`, 126 tables, and document record-to-blob mapping checks. The source artifact had zero active document records and zero document blobs, so it did not verify document decryption. PR #261's synthetic CI test separately verifies application-level AES-256-GCM decryption and tamper rejection. To complete the document recovery control:
+- Use an isolated non-production artifact containing an active synthetic encrypted document.
+- Restore only into disposable isolated storage using the matching key.
+- Verify the restored database path maps to the expected blob and decrypt/read the synthetic document with the application's actual helper.
 - Record backup timestamp, artifact hash, restore timestamp, result, and operator. Never log document contents, personal identifiers, OTPs, or encryption keys.
 - Never run a restore against the live production database as a test.
 
@@ -65,13 +64,23 @@ The privacy notice remains a draft. The service operator must supply and verify:
 
 Do not invent these values or publish the draft with placeholders. A technical code change cannot replace legal review or the operator's factual confirmation.
 
-### Production runtime observation — 2026-11-20
+### Historical production runtime observation — 2026-11-20
 
 - Railway runtime logs show repeated container starts during 17–20 November while the service is configured to sleep when idle. The sampled log window contains 107 deploy entries; it does not include a reliable application-ready event for measuring exact cold-start duration.
 - At `2026-11-20T12:21:16Z`, the backup trigger request returned HTTP 200 after proxy-level upstream connection-refused retries during container wake-up. The subsequent encrypted-backup download returned HTTP 200 at `12:21:19Z`.
 - The sampled 211 HTTP log entries contain one HTTP 500: `POST /api/institutions/hostel-rooms` at `2026-11-18T12:49:28Z`. This matches the duplicate-room SQLite conflict reported in the production runbook and targeted by draft PR #208. The sampled window contains no later HTTP 500, but PR #208 remains undeployed, so the bug must not be marked fixed in production.
 - These observations confirm transient wake-up connection retries and the historical duplicate-room failure. They do not establish an uptime percentage, exact cold-start SLO, or successful post-fix production behavior. Continue monitoring and verify after an approved deployment.
 - Railway's seven-day HTTP metrics sample reports 1,194 requests: 962 2xx, 230 4xx, and 2 5xx (0.1675% 5xx). The 24-hour sample reports 35 requests and zero 5xx. The retrievable seven-day HTTP log sample exposes only one 500 event, so one metric-counted 5xx is not individually identified in the returned logs. Traffic volume is small and the service sleeps when idle; these figures are not an uptime/SLA claim.
+
+### Production verification record — 2026-12-14
+
+- Source commit: `abe23322f7e0eb1883abf8ad45890c746bd9097c` (documentation refresh PR #262); application code baseline remains PR #261 commit `65b6cba247673d0e55e7c983cd624cacde05fcf5`.
+- Railway deployment: `b0574288-5dd0-4e0b-9753-75dd602932c2` reached SUCCESS; service reported Online with 1/1 replica, no recent failures/warnings/criticals, and no pending deployment work.
+- Runtime startup logs recorded `server_started` in production using SQLite and reported the encrypted backup completed. That backup reported zero active document records and zero document blobs with document-storage reconciliation true.
+- Railway HTTP metrics for the preceding 24 hours: 438 requests, 335 2xx, 103 4xx, and zero 5xx. These are request counts, not an uptime/SLA claim.
+- Railway HTTP request records show repeated `GET /api/health/ready` HTTP 200 responses earlier on 2026-12-14. No new public GET response was captured after the documentation-only deployment; deployment success and 1/1 online status were confirmed separately.
+- Passive OWASP ZAP report: 0 High, 0 Medium, 0 Low alerts and 4 informational alerts. This is passive scanning, not an independent penetration test.
+- The private backup-vault workflow run #39 passed the isolated restore; the source artifact contained no active document records/blobs. Real user-document recovery remains unproven.
 
 ## Scale and security gates
 
@@ -122,7 +131,7 @@ This verifies a restore from the current Railway-volume backup after the snapsho
 - No paid hosting or storage resources were provisioned. The GitHub Actions artifact retention and shared-quota limitations remain applicable once the private destination is configured.
 
 
-### Production verification record — 2026-11-19
+### Historical production verification record — 2026-11-19
 
 - Production source commit: `0890eb75fb7d5731bd4f043378ef921341fc11b9`; Railway deployment `65a1731b-a4a9-4408-a486-0443e7df181c` is currently `SLEEPING`, with the 500 MiB persistent volume still attached at `/data`.
 - Private off-site vault: `dubeyjii91/secureid-backup-vault` (repository visibility verified `private`).
