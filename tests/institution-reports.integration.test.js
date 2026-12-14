@@ -15,7 +15,7 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  CREATE TABLE institution_library_books(id TEXT PRIMARY KEY,institution_id TEXT,accession_number TEXT,title TEXT);
  CREATE TABLE institution_library_loans(id TEXT PRIMARY KEY,institution_id TEXT,book_id TEXT,student_user_id TEXT,issued_at TEXT,due_at TEXT,status TEXT,fine_paise INTEGER,fine_status TEXT);
  CREATE TABLE institution_exams(id TEXT PRIMARY KEY,institution_id TEXT,title TEXT,academic_year TEXT,starts_at TEXT,status TEXT);
- CREATE TABLE institution_exam_subjects(id TEXT PRIMARY KEY,institution_id TEXT,exam_id TEXT,subject_code TEXT,title TEXT,total_marks_hundredths INTEGER);
+ CREATE TABLE institution_exam_subjects(id TEXT PRIMARY KEY,institution_id TEXT,exam_id TEXT,subject_code TEXT,title TEXT,total_marks_hundredths INTEGER,exam_date TEXT);
  CREATE TABLE institution_exam_registrations(id TEXT PRIMARY KEY,institution_id TEXT,exam_id TEXT,student_user_id TEXT,roll_number TEXT);
  CREATE TABLE institution_exam_marks(id TEXT PRIMARY KEY,institution_id TEXT,exam_id TEXT,subject_id TEXT,student_user_id TEXT,marks_hundredths INTEGER);
  CREATE TABLE institution_grievances(id TEXT PRIMARY KEY,institution_id TEXT,ticket_number INTEGER,student_user_id TEXT,category TEXT,subject TEXT,priority TEXT,status TEXT,sla_due_at TEXT,created_at TEXT,updated_at TEXT,resolution TEXT);
@@ -39,7 +39,7 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  INSERT INTO institution_library_books VALUES('book','college','LIB-001','Database Systems');
  INSERT INTO institution_library_loans VALUES('loan','college','book','student','2026-11-01','2026-11-15','issued',0,'none');
  INSERT INTO institution_exams VALUES('exam','college','Semester 1','2026-27','2026-11-20','published');
- INSERT INTO institution_exam_subjects VALUES('subject','college','exam','CS101','Programming',10000);
+ INSERT INTO institution_exam_subjects VALUES('subject','college','exam','CS101','Programming',10000,'2026-11-19');
  INSERT INTO institution_exam_registrations VALUES('registration','college','exam','student','RVS-001');
  INSERT INTO institution_exam_marks VALUES('mark','college','exam','subject','student',7800);
  INSERT INTO institution_grievances VALUES('grievance','college',1,'student','Academic','Exam schedule','normal','open','2026-12-20','2026-11-14','2026-11-14','');
