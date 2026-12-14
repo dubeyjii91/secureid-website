@@ -90,18 +90,20 @@ const NATIONAL_SCHEMES = [
     deadline: "31 December 2026",
     status: "Fresh applications listed open",
     rule: "Merit-based. Check the official guidelines for qualifying examination, merit position, family-income ceiling, course and renewal conditions.",
-    source: "NSP scheme listing and student announcements · November 2026"
+    source: "NSP scheme listing and student announcements · November 2026",
+    sourceUrl: "https://www.education.gov.in/sites/upload_files/mhrd/files/upload_document/PM_USP_CSSS_guidelines_updated.pdf"
   },
   {
     id: "pm-yasasvi-school",
     title: "PM YASASVI · Top Class Education in Schools",
     audience: "School · OBC / EBC / DNT",
     levels: ["school", "11-12"],
-    categories: ["bc"],
+    categories: ["bc", "dnt"],
     deadline: "31 December 2026",
     status: "Fresh applications listed open",
     rule: "For OBC, EBC and DNT students. Confirm class, school, family-income and other conditions in the current official guidelines.",
-    source: "NSP scheme listing · November 2026"
+    source: "NSP scheme listing · November 2026",
+    sourceUrl: "https://devmosje.negd.in/schemes-and-services/pm-young-achievers-scholarship-award-scheme-for-vibrant-india-for-obcs-and-others-pm-yasasvi/"
   },
 
 ];
@@ -117,10 +119,62 @@ const CHECKLIST = [
   { id: "bank", title: "Bank / DBT readiness", note: "Check account and Aadhaar seeding only as required. Never enter bank credentials, PINs or OTPs in SecureID." }
 ];
 
+const ELIGIBILITY_FIELDS = [
+  { id: "annualIncome", label: "Annual family income (₹)", type: "number", placeholder: "Enter amount" },
+  { id: "classXiiPercentile", label: "Class XII board percentile", type: "number", placeholder: "Enter percentile (0–100)" }
+];
+
+function evaluatePmUsp(profile) {
+  const checks = [
+    ["studyLevel", profile.studyLevel === "undergraduate" ? "yes" : profile.studyLevel ? "no" : "unknown", "Currently pursuing an eligible undergraduate degree"],
+    ["classXiiPercentile", profile.classXiiPercentile === "" ? "unknown" : Number(profile.classXiiPercentile) > 80 ? "yes" : "no", "Above the 80th percentile in the relevant Class XII board stream"],
+    ["annualIncome", profile.annualIncome === "" ? "unknown" : Number(profile.annualIncome) <= 450000 ? "yes" : "no", "Annual family income not more than ₹4.5 lakh"],
+    ["regularCourse", profile.regularCourse, "Studying in a regular (not distance/correspondence) course"],
+    ["diploma", profile.diploma, "Not enrolled in a diploma course"],
+    ["gapAfter12", profile.gapAfter12, "No drop year after Class XII"],
+    ["otherScholarship", profile.otherScholarship, "Not receiving another scholarship or fee reimbursement"]
+  ];
+  return summarizeEligibility(checks);
+}
+
+function evaluateYasasvi(profile) {
+  const checks = [
+    ["class", ["9", "10", "11", "12"].includes(profile.currentClass) ? "yes" : profile.currentClass ? "no" : "unknown", "Studying in Class 9, 10, 11 or 12"],
+    ["category", ["bc", "dnt"].includes(profile.category) ? "yes" : profile.category === "unsure" ? "unknown" : "no", "Belongs to OBC, EBC or DNT category"],
+    ["annualIncome", profile.annualIncome === "" ? "unknown" : Number(profile.annualIncome) <= 250000 ? "yes" : "no", "Annual family income not more than ₹2.5 lakh"],
+    ["topClassSchool", profile.topClassSchool, "School appears on the current official Top Class Schools list"]
+  ];
+  return summarizeEligibility(checks, true);
+}
+
+function summarizeEligibility(checks, meritBased = false) {
+  const failed = checks.filter(([, status]) => status === "no");
+  const unknown = checks.filter(([, status]) => status === "unknown");
+  const passed = checks.filter(([, status]) => status === "yes");
+  const status = failed.length ? "not-match" : unknown.length ? "verify" : "possible";
+  return {
+    status,
+    heading: status === "not-match" ? "At least one stated condition is not met" : status === "possible" ? "Stated basic conditions appear to match" : "More information or official verification needed",
+    detail: status === "not-match"
+      ? "Review the unmet condition below. This is not a government rejection."
+      : status === "possible"
+        ? (meritBased ? "A match does not guarantee a slot or award. Merit ranking and official school/institute verification still apply." : "A match does not guarantee selection. The scheme authority verifies the application and available slots.")
+        : "Complete the missing checks or confirm them with the official guidelines before applying.",
+    passed: passed.map(([, , label]) => label),
+    failed: failed.map(([, , label]) => label),
+    unknown: unknown.map(([, , label]) => label)
+  };
+}
+
 export default function ScholarshipFinder() {
   const [domicile, setDomicile] = useState("Bihar");
   const [level, setLevel] = useState("all");
   const [category, setCategory] = useState("unsure");
+  const [eligibilityProfile, setEligibilityProfile] = useState({
+    annualIncome: "", classXiiPercentile: "", currentClass: "", studyLevel: "",
+    regularCourse: "unknown", diploma: "unknown", gapAfter12: "unknown",
+    otherScholarship: "unknown", topClassSchool: "unknown", category: "unsure"
+  });
   const [query, setQuery] = useState("");
   const [checked, setChecked] = useState([]);
   const [showChecklist, setShowChecklist] = useState(true);
@@ -142,6 +196,8 @@ export default function ScholarshipFinder() {
   }), [level, category]);
 
   const readiness = Math.round((checked.length / CHECKLIST.length) * 100);
+  const pmUspResult = evaluatePmUsp({ ...eligibilityProfile, studyLevel: level });
+  const yasasviResult = evaluateYasasvi({ ...eligibilityProfile, category });
   const categoryLabel = {
     unsure: "Not selected",
     sc: "SC",
@@ -210,7 +266,7 @@ export default function ScholarshipFinder() {
               <option value="unsure">Not sure / prefer not to say</option>
               <option value="sc">SC</option>
               <option value="st">ST</option>
-              <option value="bc">BC / EBC / OBC</option>
+              <option value="bc">BC / EBC / OBC</option>\n              <option value="dnt">DNT</option>
               <option value="minority">Minority</option>
               <option value="general">General / other</option>
             </select>
@@ -288,6 +344,73 @@ export default function ScholarshipFinder() {
           ))}
           {schemeMatches.length === 0 && <p>No suggestion matches these filters. This does not mean you are ineligible; review the full official list.</p>}
         </div>
+      </section>
+
+      <section className="panel scholarshipEligibility">
+        <div className="scholarshipSectionHead">
+          <div>
+            <div className="eyebrow">STEP 2 · RULE-BASED PRE-CHECK</div>
+            <h2>Check basic scheme conditions</h2>
+            <p className="lead">Optional answers are evaluated against published rule summaries. SecureID does not verify certificates, board percentile, school lists or government records.</p>
+          </div>
+        </div>
+        <div className="scholarshipEligibilityForm">
+          <label>Annual family income (₹)
+            <input type="number" min="0" value={eligibilityProfile.annualIncome} onChange={e => setEligibilityProfile(p => ({ ...p, annualIncome: e.target.value }))} placeholder="Enter annual amount" />
+          </label>
+          <label>Class XII board percentile
+            <input type="number" min="0" max="100" value={eligibilityProfile.classXiiPercentile} onChange={e => setEligibilityProfile(p => ({ ...p, classXiiPercentile: e.target.value }))} placeholder="Required for PM-USP" />
+          </label>
+          <label>Current class (PM YASASVI school scheme)
+            <select value={eligibilityProfile.currentClass} onChange={e => setEligibilityProfile(p => ({ ...p, currentClass: e.target.value }))}>
+              <option value="">Not provided</option><option value="9">Class 9</option><option value="10">Class 10</option><option value="11">Class 11</option><option value="12">Class 12</option><option value="other">Other</option>
+            </select>
+          </label>
+          <label>Regular course (PM-USP)
+            <select value={eligibilityProfile.regularCourse} onChange={e => setEligibilityProfile(p => ({ ...p, regularCourse: e.target.value }))}>
+              <option value="unknown">Not provided</option><option value="yes">Yes</option><option value="no">No</option>
+            </select>
+          </label>
+          <label>Diploma course (PM-USP)
+            <select value={eligibilityProfile.diploma} onChange={e => setEligibilityProfile(p => ({ ...p, diploma: e.target.value }))}>
+              <option value="unknown">Not provided</option><option value="yes">Yes</option><option value="no">No</option>
+            </select>
+          </label>
+          <label>Drop year after Class XII (PM-USP)
+            <select value={eligibilityProfile.gapAfter12} onChange={e => setEligibilityProfile(p => ({ ...p, gapAfter12: e.target.value }))}>
+              <option value="unknown">Not provided</option><option value="yes">Yes</option><option value="no">No</option>
+            </select>
+          </label>
+          <label>Receiving another scholarship / fee reimbursement (PM-USP)
+            <select value={eligibilityProfile.otherScholarship} onChange={e => setEligibilityProfile(p => ({ ...p, otherScholarship: e.target.value }))}>
+              <option value="unknown">Not provided</option><option value="yes">Yes</option><option value="no">No</option>
+            </select>
+          </label>
+          <label>School on current PM YASASVI Top Class list?
+            <select value={eligibilityProfile.topClassSchool} onChange={e => setEligibilityProfile(p => ({ ...p, topClassSchool: e.target.value }))}>
+              <option value="unknown">Not verified</option><option value="yes">Yes, verified on official list</option><option value="no">No</option>
+            </select>
+          </label>
+        </div>
+        <div className="scholarshipEligibilityResults">
+          <article className="scholarshipEligibilityResult">
+            <h3>PM-USP · College / University</h3>
+            <strong className={"scholarshipEligibilityStatus " + pmUspResult.status}>{pmUspResult.heading}</strong>
+            <p>{pmUspResult.detail}</p>
+            {pmUspResult.failed.length > 0 && <p><b>Review:</b> {pmUspResult.failed.join("; ")}</p>}
+            {pmUspResult.unknown.length > 0 && <p><b>Still to check:</b> {pmUspResult.unknown.join("; ")}</p>}
+            <small>Rule basis: official PM-USP CSSS guidelines. <a href="https://www.education.gov.in/sites/upload_files/mhrd/files/upload_document/PM_USP_CSSS_guidelines_updated.pdf" target="_blank" rel="noopener noreferrer">Read guidelines</a></small>
+          </article>
+          <article className="scholarshipEligibilityResult">
+            <h3>PM YASASVI · Top Class Schools</h3>
+            <strong className={"scholarshipEligibilityStatus " + yasasviResult.status}>{yasasviResult.heading}</strong>
+            <p>{yasasviResult.detail}</p>
+            {yasasviResult.failed.length > 0 && <p><b>Review:</b> {yasasviResult.failed.join("; ")}</p>}
+            {yasasviResult.unknown.length > 0 && <p><b>Still to check:</b> {yasasviResult.unknown.join("; ")}</p>}
+            <small>Rule basis: official PM YASASVI scheme guidance. <a href="https://devmosje.negd.in/schemes-and-services/pm-young-achievers-scholarship-award-scheme-for-vibrant-india-for-obcs-and-others-pm-yasasvi/" target="_blank" rel="noopener noreferrer">Read scheme details</a></small>
+          </article>
+        </div>
+        <p className="scholarshipLimitNote">This pre-check runs only in this page session. It does not save income or academic answers, access government databases, verify documents or submit an application. Final eligibility is decided by the scheme authority.</p>
       </section>
 
       <section className="panel scholarshipHowItWorks">
