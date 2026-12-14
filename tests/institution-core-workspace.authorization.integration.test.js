@@ -98,9 +98,18 @@ test("staff directory is read-only for reviewers while staff creation and status
   assert.equal(crossTenant.status,404);
   const reviewerUpdate=await request("reviewer","/api/institutions/college-a/staff/"+staff.id,{method:"PATCH",body:JSON.stringify({status:"inactive"})});
   assert.equal(reviewerUpdate.status,403);
+  const profileUpdate=await request("admin","/api/institutions/college-a/staff/"+staff.id,{method:"PATCH",body:JSON.stringify({
+    fullName:"Updated Staff Name",email:"updated.staff@example.test",employeeCode:"EMP-002",department:"Science",designation:"Senior Teacher"
+  })});
+  assert.equal(profileUpdate.status,200,await profileUpdate.clone().text());
+  const updatedProfile=database.prepare("SELECT full_name,email,employee_code,department,designation FROM institution_staff WHERE id=?").get(staff.id);
+  assert.deepEqual({...updatedProfile},{full_name:"Updated Staff Name",email:"updated.staff@example.test",employee_code:"EMP-002",department:"Science",designation:"Senior Teacher"});
+  const invalidEmail=await request("admin","/api/institutions/college-a/staff/"+staff.id,{method:"PATCH",body:JSON.stringify({email:"not-an-email"})});
+  assert.equal(invalidEmail.status,400);
   const adminUpdate=await request("admin","/api/institutions/college-a/staff/"+staff.id,{method:"PATCH",body:JSON.stringify({status:"inactive"})});
   assert.equal(adminUpdate.status,200);
   assert.equal(database.prepare("SELECT status FROM institution_staff WHERE id=?").get(staff.id).status,"inactive");
+  assert.ok(database.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE entity_type='staff' AND entity_id=?").get(staff.id).n>=3);
 });
 
 test("student academic reads expose only enrolled courses and academic writes are admin-only",async t=>{
