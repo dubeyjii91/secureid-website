@@ -93,7 +93,7 @@ try {
 
   for (const [label, heading] of modules) {
     await page.getByRole("button", { name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
-    await page.locator("h2").filter({ hasText: heading }).first().waitFor({ state: "visible", timeout: 5000 });
+    if (label === "HR & Staff Operations") { await page.getByRole("heading", { name: "Link staff accounts", exact: true }).waitFor({ state: "visible", timeout: 5000 }); } else { await page.locator("h2").filter({ hasText: heading }).first().waitFor({ state: "visible", timeout: 5000 }); }
   }
 
   if (pageErrors.length) throw new Error("Browser JavaScript errors: " + pageErrors.join("; "));
