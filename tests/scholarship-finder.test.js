@@ -15,28 +15,57 @@ test("Scholarship Finder is available as a first-class authenticated workspace",
   assert.ok(main.includes('import "./secureid-global-product-ui.css"'));
 });
 
-test("government scholarship applications use only the exact official portal URLs", () => {
+test("government scholarship discovery links point only to official portals", () => {
   const portalUrls = Array.from(finder.matchAll(/^\s*(?:url|secondaryUrl):\s*"([^"]+)"/gm), match => match[1]);
   assert.deepEqual(portalUrls, [
     "https://pmsonline.bihar.gov.in/2026-27/pms/pms_online/Default.aspx",
-    "https://pmsonline.bihar.gov.in/",
+    "https://scstpmsonline.bihar.gov.in/2026-27/pms/pms_online/",
     "https://ekalyan.cgg.gov.in/",
-    "https://www.cgg.gov.in/it_project/e-kalyan-government-of-jharkhand/",
-    "https://scholarships.gov.in/All-Scholarships",
-    "https://scholarships.gov.in/Students"
+    "https://scholarships.gov.in/Students",
+    "https://scholarships.gov.in/All-Scholarships"
   ]);
-  assert.ok(finder.includes("Applications reopened"));
-  assert.ok(finder.includes("30 November 2026"));
-  assert.match(finder, /Government applications are submitted on their official websites/);
-  assert.match(finder, /does not submit the external form/);
-  assert.match(finder, /does not guarantee scholarship eligibility or payment/);
+  assert.match(finder, /Check current notice/);
+  assert.match(finder, /not a government eligibility decision/);
+  assert.match(finder, /does not collect your portal password or OTP/);
+  assert.match(finder, /never guarantees selection, award or payment/);
+  assert.match(finder, /30 November 2026/);
+  assert.match(finder, /2026–27 window closed/);
+  assert.match(finder, /No reliable closing date confirmed/);
+  assert.match(finder, /NATIONAL_SCHEMES/);
+  assert.match(finder, /schemeMatches/);
+  assert.match(finder, /PM-USP Central Sector Scheme/);
+  assert.match(finder, /PM YASASVI/);
+  assert.match(finder, /official scheme guidelines/);
 });
 
-test("Scholarship Finder provides local filters and a non-submitting document checklist", () => {
+test("scheme pre-check uses explicit three-state conditions and published thresholds", () => {
+  assert.match(finder, /function evaluatePmUsp/);
+  assert.match(finder, /function evaluateYasasvi/);
+  assert.match(finder, /function summarizeEligibility/);
+  assert.match(finder, /numericThresholdStatus\(profile\.annualIncome, 450000/);
+  assert.match(finder, /numericThresholdStatus\(profile\.annualIncome, 250000, \(value, threshold\) => value < threshold\)/);
+  assert.match(finder, /numericThresholdStatus\(profile\.classXiiPercentile, 80/);
+  assert.match(finder, /Not enrolled in a diploma course/);
+  assert.match(finder, /No drop year after Class XII/);
+  assert.match(finder, /Not receiving another scholarship or fee reimbursement/);
+  assert.match(finder, /Top Class Schools list/);
+  assert.match(finder, /Check live NSP notice · state-specific/);
+  assert.match(finder, /Rajasthan, Keralam and Karnataka/);
+  assert.match(finder, /Number\.isFinite/);
+  assert.match(finder, /not percentage marks/);
+  assert.match(finder, /does not save income or academic answers/);
+  assert.match(finder, /PM_USP_CSSS_guidelines_updated\.pdf/);
+  assert.match(finder, /pm-yasasvi/);
+  assert.match(finder, /needs information or official verification|More information or official verification needed/);
+  assert.match(finder, /Merit ranking and official school\/institute verification still apply/);
+});
+
+test("Scholarship Finder supports discovery answers and a non-submitting preparation checklist", () => {
   assert.match(finder, /useMemo/);
-  assert.match(finder, /setState/);
+  assert.match(finder, /setDomicile/);
   assert.match(finder, /setLevel/);
-  assert.match(finder, /checklistItems/);
+  assert.match(finder, /setCategory/);
+  assert.match(finder, /CHECKLIST/);
   assert.match(finder, /stays only in this open page/);
   assert.ok(finder.includes('new CustomEvent("secureid:navigate", { detail: "documents" })'));
   assert.doesNotMatch(finder, /\bfetch\s*\(|\bapi\s*\(/);
