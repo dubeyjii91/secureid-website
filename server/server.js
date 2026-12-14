@@ -17,7 +17,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { database } from "./database.js";
-import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, getLatestEncryptedBackup } from "./backup-manager.js";
+import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
 
 const envFile = path.resolve(process.cwd(), ".env");
@@ -857,7 +857,7 @@ registerProductionFeatures({
 registerSecureCloudControlPlane({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin });
 registerOwnerDeletion({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin, logEvent, runEncryptedBackup });
 registerTestInstitutionCleanup({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin, runEncryptedBackup });
-registerBackupTrigger({ app, runBackup: runEncryptedBackup, getBackupFile: getLatestEncryptedBackup });
+registerBackupTrigger({ app, runBackup: runEncryptedBackup, getBackupFile: getLatestEncryptedBackup, runRestoreDrill: runEncryptedBackupRestoreDrill });
 startAutomaticBackup();
 // Optional live URL reputation lookup. Keep the API key server-side only.
 const googleSafeBrowsingApiKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY || "";
