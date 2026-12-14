@@ -99,10 +99,10 @@ const NATIONAL_SCHEMES = [
     audience: "School · OBC / EBC / DNT",
     levels: ["school", "11-12"],
     categories: ["bc", "dnt"],
-    deadline: "31 December 2026",
-    status: "Fresh applications listed open",
-    rule: "For OBC, EBC and DNT students. Confirm class, school, family-income and other conditions in the current official guidelines.",
-    source: "NSP scheme listing · November 2026",
+    deadline: "Check live NSP notice · state-specific",
+    status: "Fresh applications listed open · state exclusions apply",
+    rule: "For OBC, EBC and DNT students in Classes 9–12 at a school on the current Top Class Schools list, with annual family income not above ₹2.5 lakh. Merit and available slots apply. NSP currently excludes fresh applications from Rajasthan, Keralam and Karnataka; confirm the latest notice.",
+    source: "NSP 2026–27 live announcement and official PM YASASVI scheme guidance",
     sourceUrl: "https://devmosje.negd.in/schemes-and-services/pm-young-achievers-scholarship-award-scheme-for-vibrant-india-for-obcs-and-others-pm-yasasvi/"
   },
 
