@@ -143,7 +143,7 @@ function evaluateYasasvi(profile) {
   const checks = [
     ["class", ["9", "10", "11", "12"].includes(profile.currentClass) ? "yes" : profile.currentClass ? "no" : "unknown", "Studying in Class 9, 10, 11 or 12"],
     ["category", ["bc", "dnt"].includes(profile.category) ? "yes" : profile.category === "unsure" ? "unknown" : "no", "Belongs to OBC, EBC or DNT category"],
-    ["annualIncome", numericThresholdStatus(profile.annualIncome, 250000, (value, threshold) => value <= threshold), "Annual family income not more than ₹2.5 lakh"],
+    ["annualIncome", numericThresholdStatus(profile.annualIncome, 250000, (value, threshold) => value < threshold), "Annual family income below ₹2.5 lakh"],
     ["topClassSchool", profile.topClassSchool, "School appears on the current official Top Class Schools list"]
   ];
   return summarizeEligibility(checks, true);
