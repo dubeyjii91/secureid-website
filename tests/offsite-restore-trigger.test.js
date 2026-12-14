@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { registerBackupTrigger } from "../server/backup-trigger.js";
 
@@ -38,7 +39,7 @@ test("off-site restore verification authenticates and returns only isolated inte
   const url = await startServer(t, {
     runRestoreDrill: (file) => {
       assert.match(file, /secureid-offsite-restore/);
-      receivedBytes = file;
+      receivedBytes = readFileSync(file);
       return restoreSummary;
     }
   });
@@ -60,6 +61,7 @@ test("off-site restore verification authenticates and returns only isolated inte
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store, private");
   const payload = await response.json();
+  assert.deepEqual(receivedBytes, body);
   assert.deepEqual(payload, {
     success: true,
     databaseIntegrity: "ok",
@@ -105,6 +107,6 @@ test("off-site restore verification rejects empty or untyped uploads", async (t)
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ backup: "not-raw-bytes" })
   });
-  assert.equal(untyped.status, 400);
+  assert.equal(untyped.status, 415);
   await untyped.arrayBuffer();
 });
