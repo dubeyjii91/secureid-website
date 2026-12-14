@@ -116,6 +116,9 @@ test("principal can atomically enroll existing SecureID accounts with tenant and
   const studentCourses=await request("student","/api/institutions/college-a/courses");
   assert.equal(studentCourses.status,200);
   assert.deepEqual((await studentCourses.json()).courses.map(row=>row.id),[],"pre-existing students must not gain course access through another student's enrollment");
+  const newlyEnrolledCourses=await request("new-student","/api/institutions/college-a/courses");
+  assert.equal(newlyEnrolledCourses.status,200);
+  assert.deepEqual((await newlyEnrolledCourses.json()).courses.map(row=>row.id),[courseId],"newly enrolled student can see the linked class/course");
   const crossTenant=await request("other-admin","/api/institutions/college-a/students/enroll",{method:"POST",body:JSON.stringify({
     emails:["new.student@example.test"],program:"Class 4",academicYear:"2026-2027"
   })});
