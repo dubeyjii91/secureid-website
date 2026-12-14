@@ -10,7 +10,8 @@ async function setup(t){
  CREATE TABLE institutions(id TEXT PRIMARY KEY,name TEXT);
  CREATE TABLE institution_subscriptions(institution_id TEXT PRIMARY KEY,features_json TEXT,status TEXT);
  CREATE TABLE institution_memberships(id TEXT PRIMARY KEY,institution_id TEXT,user_id TEXT,role TEXT,status TEXT);
- CREATE TABLE institution_courses(id TEXT PRIMARY KEY,institution_id TEXT,course_code TEXT,title TEXT);
+ CREATE TABLE institution_courses(id TEXT PRIMARY KEY,institution_id TEXT,course_code TEXT,title TEXT,academic_year TEXT);
+ CREATE TABLE institution_course_enrollments(id TEXT PRIMARY KEY,institution_id TEXT,course_id TEXT,student_user_id TEXT,status TEXT);
  CREATE TABLE institution_fee_invoices(id TEXT PRIMARY KEY,institution_id TEXT,student_user_id TEXT,status TEXT,amount_paise INTEGER);
  CREATE TABLE institution_fee_payments(id TEXT PRIMARY KEY,invoice_id TEXT,amount_paise INTEGER);
  INSERT INTO users VALUES('admin','admin@test'),('faculty','faculty@test'),('student','student@test'),('other','other@test');
@@ -110,4 +111,24 @@ test("published examination result statement is student-private and printable",a
  r=await request("other",path);assert.equal(r.status,403);
  r=await request("student",path);assert.equal(r.status,200);const body=await r.json();assert.equal(body.resultStatement.obtainedMarksHundredths,8250);assert.equal(body.resultStatement.percentage,82.5);assert.equal(body.resultStatement.result,"PASS");
  r=await request("student",path+"?format=print");assert.equal(r.status,200);assert.match(r.headers.get("content-type"),/text\/html/);const html=await r.text();assert.match(html,/Examination result statement/);assert.match(html,/R-RESULT-1/);assert.match(html,/82.50%/);assert.match(html,/not a university-issued consolidated transcript/i);
+});
+
+test("course-linked exam registration and marks require active course enrollment",async t=>{
+ const {db,request}=await setup(t);
+ db.prepare("INSERT INTO institution_courses VALUES('course-ai','college','AI101','Artificial Intelligence','2026-2027')").run();
+ let r=await request("admin","/api/institutions/college/examinations",{method:"POST",body:JSON.stringify({title:"Course Final",academicYear:"2026-27",startsAt:"2026-12-01T09:00:00Z",endsAt:"2026-12-10T17:00:00Z",feeClearanceRequired:false})});
+ assert.equal(r.status,201);const exam=(await r.json()).exam;
+ r=await request("admin",`/api/institutions/college/examinations/${exam.id}/subjects`,{method:"POST",body:JSON.stringify({courseId:"course-ai",subjectCode:"AI101",title:"Artificial Intelligence",examDate:"2026-12-01",startsAt:"2026-12-01T09:00:00Z",endsAt:"2026-12-01T12:00:00Z",totalMarks:100,passingMarks:40})});
+ assert.equal(r.status,201);const subject=(await r.json()).subject;
+ r=await request("admin",`/api/institutions/college/examinations/${exam.id}/status`,{method:"PATCH",body:JSON.stringify({status:"registration_open"})});assert.equal(r.status,200);
+ r=await request("student",`/api/institutions/college/examinations/${exam.id}/register`,{method:"POST",body:"{}"});assert.equal(r.status,409);
+ db.prepare("INSERT INTO institution_course_enrollments VALUES('ce-1','college','course-ai','student','enrolled')").run();
+ r=await request("student",`/api/institutions/college/examinations/${exam.id}/register`,{method:"POST",body:"{}"});assert.equal(r.status,201);
+ const registration=db.prepare("SELECT id FROM institution_exam_registrations WHERE exam_id=? AND student_user_id='student'").get(exam.id);
+ r=await request("admin",`/api/institutions/college/examinations/${exam.id}/registrations/${registration.id}`,{method:"PATCH",body:JSON.stringify({status:"approved",rollNumber:"AI-001"})});assert.equal(r.status,200);
+ r=await request("admin",`/api/institutions/college/examinations/${exam.id}/status`,{method:"PATCH",body:JSON.stringify({status:"scheduled"})});assert.equal(r.status,200);
+ r=await request("admin",`/api/institutions/college/examinations/${exam.id}/status`,{method:"PATCH",body:JSON.stringify({status:"marks_entry"})});assert.equal(r.status,200);
+ db.prepare("INSERT INTO institution_exam_registrations(id,institution_id,exam_id,student_user_id,registered_at,updated_at) VALUES('legacy-reg','college',?,'other','2026-11-01','2026-11-01')").run(exam.id);
+ r=await request("faculty",`/api/institutions/college/examinations/${exam.id}/subjects/${subject.id}/marks/other`,{method:"PUT",body:JSON.stringify({marks:70})});assert.equal(r.status,409);
+ r=await request("faculty",`/api/institutions/college/examinations/${exam.id}/subjects/${subject.id}/marks/student`,{method:"PUT",body:JSON.stringify({marks:78})});assert.equal(r.status,200);
 });
