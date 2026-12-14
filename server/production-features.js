@@ -63,7 +63,7 @@ function createCryptoKey(isProduction){
   }
 }
 
-function encryptBuffer(buffer,key){
+export function encryptBuffer(buffer,key){
   const iv=crypto.randomBytes(12);
   const cipher=crypto.createCipheriv("aes-256-gcm",key,iv);
   const ciphertext=Buffer.concat([cipher.update(buffer),cipher.final()]);
@@ -75,7 +75,7 @@ function encryptBuffer(buffer,key){
   };
 }
 
-function decryptBuffer(payload,key){
+export function decryptBuffer(payload,key){
   const iv=Buffer.from(payload.iv,"base64");
   const tag=Buffer.from(payload.tag,"base64");
   const data=Buffer.from(payload.data,"base64");
