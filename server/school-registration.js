@@ -1,0 +1,46 @@
+import crypto from "node:crypto";
+const id=()=>crypto.randomUUID(), now=()=>new Date().toISOString(), clean=(v,n=240)=>String(v??"").trim().slice(0,n);
+const fail=(res,status,message,code)=>res.status(status).json({success:false,message,...(code?{code}:{})});
+const FEATURES=["academics","student_management","staff_management","students","staff","finance","admissions","homework","notices","calendar","examinations","timetable","reports","hr","certificates","grievances","queue"];
+export function registerSchoolRegistration({app,database,requireAuth,requireMfaProduction,enforceSameOrigin,encrypt,decrypt,logEvent}){
+ database.exec(`CREATE TABLE IF NOT EXISTS school_registration_requests(id TEXT PRIMARY KEY,requester_user_id TEXT NOT NULL REFERENCES users(id),encrypted_data TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),institution_id TEXT REFERENCES institutions(id),decision_note TEXT,decided_by TEXT REFERENCES users(id),decided_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS idx_school_registration_status_created ON school_registration_requests(status,created_at DESC);
+ CREATE INDEX IF NOT EXISTS idx_school_registration_requester ON school_registration_requests(requester_user_id,created_at DESC);`);
+ const owner=(req,res,next)=>{if(req.user?.role!=="owner")return fail(res,403,"SecureID Owner access is required.","OWNER_REQUIRED");if(!req.user?.mfaVerified)return fail(res,403,"MFA verification is required.","MFA_REQUIRED");next();};
+ const decode=row=>{let data={};try{data=decrypt(JSON.parse(row.encrypted_data));}catch{}return{id:row.id,...data,status:row.status,institutionId:row.institution_id||null,decisionNote:row.decision_note||"",createdAt:row.created_at,updatedAt:row.updated_at,decidedAt:row.decided_at||null};};
+ app.post("/api/school-registration/requests",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{try{
+  const b=req.body||{},account=database.prepare("SELECT email FROM users WHERE id=?").get(req.user.id);
+  const data={schoolName:clean(b.schoolName,140),schoolType:clean(b.schoolType||"school",30),udiseCode:clean(b.udiseCode,20),affiliation:clean(b.affiliation,180),address:clean(b.address,500),principalName:clean(b.principalName,140),principalEmail:clean(b.principalEmail,254).toLowerCase(),principalPhone:clean(b.principalPhone,24),classes:clean(b.classes,120),studentCount:clean(b.studentCount,40),notes:clean(b.notes,600)};
+  if(!data.schoolName||!data.principalName||!data.principalEmail||!data.principalPhone||!data.address||!data.classes||!data.studentCount)return fail(res,400,"School name, address, principal name, email, phone, classes and student count are required.");
+  if(!account||data.principalEmail!==String(account.email||"").trim().toLowerCase())return fail(res,400,"Sign in with the SecureID account registered to the principal email entered on this form.");
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.principalEmail))return fail(res,400,"Enter a valid principal email.");
+  if(!/^[+0-9()\-\s]{7,24}$/.test(data.principalPhone))return fail(res,400,"Enter a valid principal phone number.");
+  if(!["school","college"].includes(data.schoolType))return fail(res,400,"Choose school or college.");
+  if(data.udiseCode&&!/^[0-9]{11}$/.test(data.udiseCode))return fail(res,400,"UDISE+ code must contain 11 digits.");
+  if(database.prepare("SELECT id FROM school_registration_requests WHERE requester_user_id=? AND status='pending'").get(req.user.id))return fail(res,409,"You already have a school registration request awaiting review.","PENDING_REQUEST_EXISTS");
+  const ts=now(),requestId=id();database.prepare("INSERT INTO school_registration_requests(id,requester_user_id,encrypted_data,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").run(requestId,req.user.id,JSON.stringify(encrypt(data)),ts,ts);
+  if(logEvent)logEvent(req.user.id,"SCHOOL_REGISTRATION_REQUESTED",req);res.setHeader("Cache-Control","private, no-store");return res.status(201).json({success:true,request:{id:requestId,...data,status:"pending",createdAt:ts}});
+ }catch(e){next(e);}});
+ app.get("/api/school-registration/my-requests",requireAuth,requireMfaProduction,(req,res,next)=>{try{const rows=database.prepare("SELECT * FROM school_registration_requests WHERE requester_user_id=? ORDER BY created_at DESC LIMIT 20").all(req.user.id);res.setHeader("Cache-Control","private, no-store");res.json({success:true,requests:rows.map(decode)});}catch(e){next(e);}});
+ app.get("/api/admin/school-registration/requests",requireAuth,owner,(req,res,next)=>{try{const status=clean(req.query.status||"pending",20);if(!["pending","approved","rejected","all"].includes(status))return fail(res,400,"Choose a valid request status.");const rows=database.prepare("SELECT * FROM school_registration_requests "+(status==="all"?"":"WHERE status=? ")+"ORDER BY created_at DESC LIMIT 100").all(...(status==="all"?[]:[status]));res.setHeader("Cache-Control","private, no-store");res.json({success:true,requests:rows.map(row=>({...decode(row),requesterUserId:row.requester_user_id}))});}catch(e){next(e);}});
+ app.post("/api/admin/school-registration/requests/:requestId/approve",enforceSameOrigin,requireAuth,owner,(req,res,next)=>{try{
+  const rid=clean(req.params.requestId,128),row=database.prepare("SELECT * FROM school_registration_requests WHERE id=?").get(rid);if(!row)return fail(res,404,"School registration request was not found.");if(row.status!=="pending")return fail(res,409,"This request has already been decided.");
+  const data=decode(row),principal=database.prepare("SELECT id,email FROM users WHERE id=?").get(row.requester_user_id);if(!principal)return fail(res,409,"The requesting account no longer exists.");
+  const ownerEmail=String(process.env.OWNER_EMAIL||"").trim().toLowerCase();if(principal.id===req.user.id||(ownerEmail&&String(principal.email||"").trim().toLowerCase()===ownerEmail))return fail(res,403,"The SecureID Platform Owner account cannot be provisioned as an institution administrator.","PLATFORM_OWNER_ISOLATED");
+  const institutionId=id(),membershipId=id(),ts=now();
+  try{database.exec("BEGIN IMMEDIATE");
+   if(database.prepare("SELECT id FROM institutions WHERE lower(name)=lower(?) LIMIT 1").get(data.schoolName)) {
+    database.exec("ROLLBACK");
+    return fail(res,409,"An institution with this name already exists. Review the existing institution before approving.");
+   }
+   database.prepare("INSERT INTO institutions(id,name,created_at) VALUES(?,?,?)").run(institutionId,data.schoolName,ts);
+   database.prepare("INSERT INTO institution_subscriptions(institution_id,plan_key,status,features_json,starts_at,ends_at,updated_by,updated_at) VALUES(?, 'school-pilot', 'pilot', ?, ?, NULL, ?, ?)").run(institutionId,JSON.stringify(FEATURES),ts,req.user.id,ts);
+   database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,'institution_admin','active',?,?)").run(membershipId,institutionId,principal.id,ts,ts);
+   const changed=database.prepare("UPDATE school_registration_requests SET status='approved',institution_id=?,decided_by=?,decided_at=?,updated_at=? WHERE id=? AND status='pending'").run(institutionId,req.user.id,ts,ts,rid).changes;if(changed!==1)throw new Error("Registration request was already decided.");
+   database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,to_role,to_status,created_at) VALUES(?,?,?, ?,?,'school_registration_approved','institution_admin','active',?)").run(id(),institutionId,membershipId,req.user.id,principal.id,ts);
+   database.exec("COMMIT");
+  }catch(e){try{database.exec("ROLLBACK");}catch{}throw e;}
+  if(logEvent)logEvent(req.user.id,"SCHOOL_REGISTRATION_APPROVED",req);res.setHeader("Cache-Control","private, no-store");res.json({success:true,requestId:rid,institution:{id:institutionId,name:data.schoolName},principal:{userId:principal.id,email:principal.email,role:"institution_admin"},subscription:{planKey:"school-pilot",status:"pilot",features:FEATURES}});
+ }catch(e){next(e);}});
+ app.post("/api/admin/school-registration/requests/:requestId/reject",enforceSameOrigin,requireAuth,owner,(req,res,next)=>{try{const rid=clean(req.params.requestId,128),note=clean(req.body?.note,500),row=database.prepare("SELECT id,status FROM school_registration_requests WHERE id=?").get(rid);if(!row)return fail(res,404,"School registration request was not found.");if(row.status!=="pending")return fail(res,409,"This request has already been decided.");const ts=now();const changed=database.prepare("UPDATE school_registration_requests SET status='rejected',decision_note=?,decided_by=?,decided_at=?,updated_at=? WHERE id=? AND status='pending'").run(note||null,req.user.id,ts,ts,rid).changes;if(changed!==1)return fail(res,409,"This request has already been decided.");if(logEvent)logEvent(req.user.id,"SCHOOL_REGISTRATION_REJECTED",req);res.setHeader("Cache-Control","private, no-store");res.json({success:true,requestId:rid,status:"rejected"});}catch(e){next(e);}});
+}
