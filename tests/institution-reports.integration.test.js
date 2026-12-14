@@ -31,7 +31,7 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  CREATE TABLE institution_staff_payroll(id TEXT PRIMARY KEY,institution_id TEXT,staff_id TEXT,period_start TEXT,period_end TEXT,gross_paise INTEGER,deductions_paise INTEGER,net_paise INTEGER,status TEXT,payment_method TEXT,payment_reference TEXT,paid_at TEXT);
  INSERT INTO users VALUES('admin','admin@test'),('student','student@test'),('other','other@test');
  INSERT INTO institutions VALUES('college','College');
- INSERT INTO institution_subscriptions VALUES('college','["student_management","hostel","staff_management","finance"]','active');
+ INSERT INTO institution_subscriptions VALUES('college','["student_management","hostel","staff_management","finance","academics","library"]','active');
  INSERT INTO institution_memberships VALUES('a','college','admin','institution_admin','active'),('s','college','student','student','active');
  INSERT INTO institution_student_profiles VALUES('college','student','=2+2','Computer Science','B.Tech','2026-27','active');
  INSERT INTO institution_courses VALUES('course','college','CS101','Computer Science','AIML','2026-27','admin','2026-01-01','2026-01-01');
