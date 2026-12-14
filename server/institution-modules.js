@@ -346,7 +346,7 @@ export function registerInstitutionModules({
       const staffId=safeText(req.params.staffId,128),row=database.prepare("SELECT id,full_name AS fullName,email,employee_code AS employeeCode,department,designation,status FROM institution_staff WHERE id=? AND institution_id=?").get(staffId,institutionId);
       if(!row)return fail(res,404,"Staff record was not found.");
       const fullName=safeText(req.body?.fullName??row.fullName,120),email=safeText(req.body?.email??row.email,254).toLowerCase(),employeeCode=safeText(req.body?.employeeCode??row.employeeCode,60),department=safeText(req.body?.department??row.department,100),designation=safeText(req.body?.designation??row.designation,100),status=req.body?.status===undefined?null:safeText(req.body.status,20);
-      if(fullName.length<2||email&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return fail(res,400,"Enter a valid staff name and email.");
+      if(fullName.length<2||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return fail(res,400,"Enter a valid staff name and email.");
       if(status!==null&&!["active","inactive"].includes(status))return fail(res,400,"Choose active or inactive status.");
       const timestamp=iso();
       database.prepare("UPDATE institution_staff SET full_name=?,email=?,employee_code=?,department=?,designation=?,status=COALESCE(?,status),updated_at=? WHERE id=? AND institution_id=?")
