@@ -10,6 +10,15 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  CREATE TABLE institution_subscriptions(institution_id TEXT PRIMARY KEY,features_json TEXT,status TEXT);
  CREATE TABLE institution_memberships(id TEXT PRIMARY KEY,institution_id TEXT,user_id TEXT,role TEXT,status TEXT);
  CREATE TABLE institution_student_profiles(institution_id TEXT,user_id TEXT,student_number TEXT,department TEXT,program TEXT,academic_year TEXT,status TEXT);
+ CREATE TABLE institution_courses(id TEXT PRIMARY KEY,institution_id TEXT,course_code TEXT,title TEXT,department TEXT,academic_year TEXT,created_by TEXT,created_at TEXT,updated_at TEXT);
+ CREATE TABLE institution_attendance(id TEXT PRIMARY KEY,institution_id TEXT,course_id TEXT,student_user_id TEXT,attendance_date TEXT,status TEXT);
+ CREATE TABLE institution_library_books(id TEXT PRIMARY KEY,institution_id TEXT,accession_number TEXT,title TEXT);
+ CREATE TABLE institution_library_loans(id TEXT PRIMARY KEY,institution_id TEXT,book_id TEXT,student_user_id TEXT,issued_at TEXT,due_at TEXT,status TEXT,fine_paise INTEGER,fine_status TEXT);
+ CREATE TABLE institution_exams(id TEXT PRIMARY KEY,institution_id TEXT,title TEXT,academic_year TEXT,starts_at TEXT,status TEXT);
+ CREATE TABLE institution_exam_subjects(id TEXT PRIMARY KEY,institution_id TEXT,exam_id TEXT,subject_code TEXT,title TEXT,total_marks_hundredths INTEGER,exam_date TEXT);
+ CREATE TABLE institution_exam_registrations(id TEXT PRIMARY KEY,institution_id TEXT,exam_id TEXT,student_user_id TEXT,roll_number TEXT);
+ CREATE TABLE institution_exam_marks(id TEXT PRIMARY KEY,institution_id TEXT,exam_id TEXT,subject_id TEXT,student_user_id TEXT,marks_hundredths INTEGER);
+ CREATE TABLE institution_grievances(id TEXT PRIMARY KEY,institution_id TEXT,ticket_number INTEGER,student_user_id TEXT,category TEXT,subject TEXT,priority TEXT,status TEXT,sla_due_at TEXT,created_at TEXT,updated_at TEXT,resolution TEXT);
  CREATE TABLE institution_fee_invoices(id TEXT PRIMARY KEY,institution_id TEXT,student_user_id TEXT,fee_head TEXT,amount_paise INTEGER,due_date TEXT,status TEXT,created_at TEXT);
  CREATE TABLE institution_fee_payments(id TEXT PRIMARY KEY,institution_id TEXT,invoice_id TEXT,student_user_id TEXT,amount_paise INTEGER);
  CREATE TABLE institution_operations_audit(id TEXT PRIMARY KEY,institution_id TEXT,actor_user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,details_json TEXT,created_at TEXT);
@@ -22,9 +31,18 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  CREATE TABLE institution_staff_payroll(id TEXT PRIMARY KEY,institution_id TEXT,staff_id TEXT,period_start TEXT,period_end TEXT,gross_paise INTEGER,deductions_paise INTEGER,net_paise INTEGER,status TEXT,payment_method TEXT,payment_reference TEXT,paid_at TEXT);
  INSERT INTO users VALUES('admin','admin@test'),('student','student@test'),('other','other@test');
  INSERT INTO institutions VALUES('college','College');
- INSERT INTO institution_subscriptions VALUES('college','["student_management","hostel","staff_management","finance"]','active');
+ INSERT INTO institution_subscriptions VALUES('college','["student_management","hostel","staff_management","finance","academics","library"]','active');
  INSERT INTO institution_memberships VALUES('a','college','admin','institution_admin','active'),('s','college','student','student','active');
  INSERT INTO institution_student_profiles VALUES('college','student','=2+2','Computer Science','B.Tech','2026-27','active');
+ INSERT INTO institution_courses VALUES('course','college','CS101','Computer Science','AIML','2026-27','admin','2026-01-01','2026-01-01');
+ INSERT INTO institution_attendance VALUES('attendance','college','course','student','2026-11-14','present');
+ INSERT INTO institution_library_books VALUES('book','college','LIB-001','Database Systems');
+ INSERT INTO institution_library_loans VALUES('loan','college','book','student','2026-11-01','2026-11-15','issued',0,'none');
+ INSERT INTO institution_exams VALUES('exam','college','Semester 1','2026-27','2026-11-20','published');
+ INSERT INTO institution_exam_subjects VALUES('subject','college','exam','CS101','Programming',10000,'2026-11-19');
+ INSERT INTO institution_exam_registrations VALUES('registration','college','exam','student','RVS-001');
+ INSERT INTO institution_exam_marks VALUES('mark','college','exam','subject','student',7800);
+ INSERT INTO institution_grievances VALUES('grievance','college',1,'student','Academic','Exam schedule','normal','open','2026-12-20','2026-11-14','2026-11-14','');
  INSERT INTO institution_fee_invoices VALUES('invoice-1','college','student','Tuition',2000,'2026-12-31','partial','2026-12-01');
  INSERT INTO institution_fee_payments VALUES('payment-good','college','invoice-1','student',500),('payment-other-tenant','other-college','invoice-1','student',900),('payment-other-student','college','invoice-1','other',1200);
  INSERT INTO hostel_buildings VALUES('building','college','North Block');
@@ -52,8 +70,19 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  response=await request("admin","/api/institutions/college/reports/hostel.csv");assert.equal(response.status,200);assert.match(await response.text(),/North Block/);
  response=await request("admin","/api/institutions/college/reports/hr.csv");assert.equal(response.status,200);const hrCsv=await response.text();assert.match(hrCsv,/EMP-01/);assert.match(hrCsv,/present/);
  response=await request("admin","/api/institutions/college/reports/payroll.csv");assert.equal(response.status,200);assert.match(await response.text(),/UTR-001/);
+ response=await request("admin","/api/institutions/college/reports/attendance.csv");assert.equal(response.status,200);let attendanceCsv=await response.text();assert.match(attendanceCsv,/CS101/);assert.match(attendanceCsv,/present/);
+ response=await request("admin","/api/institutions/college/reports/library.csv");assert.equal(response.status,200);assert.match(await response.text(),/LIB-001/);
+ response=await request("admin","/api/institutions/college/reports/examinations.csv");assert.equal(response.status,200);let examCsv=await response.text();assert.match(examCsv,/RVS-001/);assert.match(examCsv,/78/);
+ response=await request("admin","/api/institutions/college/reports/grievances.csv");assert.equal(response.status,200);assert.match(await response.text(),/Exam schedule/);
+ for (const [type,table,header] of [["students","institution_memberships","student_email"],["attendance","institution_attendance","course_code"],["finance","institution_fee_invoices","invoice_id"],["library","institution_library_loans","accession_number"],["examinations","institution_exams","exam"],["grievances","institution_grievances","ticket_number"],["hostel","hostel_rooms","building"],["hr","institution_staff","employee_code"],["payroll","institution_staff_payroll","employee_code"]]) {
+  if (type==="students") db.prepare("DELETE FROM institution_memberships WHERE role='student'").run();
+  else db.exec("DELETE FROM "+table);
+  const empty=await request("admin","/api/institutions/college/reports/"+type+".csv");
+  assert.equal(empty.status,200,type+" empty export");
+  assert.ok((await empty.text()).includes(header),type+" stable empty CSV header");
+ }
  db.exec("DELETE FROM institution_fee_payments; DELETE FROM institution_fee_invoices;");
  response=await request("admin","/api/institutions/college/reports/finance.csv");assert.equal(response.status,200);assert.match(await response.text(),/invoice_id/);
  response=await request("student","/api/institutions/college/reports/hostel.csv");assert.equal(response.status,403);
- assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,6);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,19);
 });
