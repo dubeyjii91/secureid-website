@@ -14,9 +14,11 @@ import InstitutionReports from "./institution-modules/InstitutionReports.jsx";
 import InstitutionHR from "./institution-modules/InstitutionHR.jsx";
 import InstitutionCalendar from "./institution-modules/InstitutionCalendar.jsx";
 import InstitutionSchoolPosts from "./institution-modules/InstitutionSchoolPosts.jsx";
+import InstitutionAdmissions from "./institution-modules/InstitutionAdmissions.jsx";
 
 const moduleCards = [
   { key:"Students", title:"Student Management", description:"Student profiles, guardian contacts, status history and enrollment.", icon:"graduation" },
+  { key:"Admissions", title:"Admission Review", description:"Review student applications, request corrections and approve or reject admissions.", icon:"file-check" }, 
   { key:"Staff", title:"Staff Management", description:"Employee directory, departments, designations and staff status.", icon:"users" },
   { key:"Academics", title:"Academics", description:"Classes, subjects, sections, attendance, timetable and results.", icon:"book" },
   { key:"Homework", title:"Homework & Assignments", description:"Class-wise homework, subject instructions and due dates.", icon:"book-open" },
@@ -36,6 +38,8 @@ const money = paise => "₹" + (Number(paise || 0) / 100).toLocaleString("en-IN"
 export default function InstitutionModules({ institutionId }) {
   const [tab,setTab]=useState("Overview");
   const [students,setStudents]=useState([]);
+  const [admissionApplications,setAdmissionApplications]=useState([]);
+  const [canReviewAdmissions,setCanReviewAdmissions]=useState(false);
   const [canManageStudents,setCanManageStudents]=useState(false);
   const [staff,setStaff]=useState([]);
   const [invoices,setInvoices]=useState([]);
@@ -68,7 +72,7 @@ export default function InstitutionModules({ institutionId }) {
     if(!institutionId)return;
     setBusy(true);setError("");
     try {
-      const [s,st,f,c,e,o,t,sec,refundData]=await Promise.all([
+      const [s,st,f,c,e,o,t,sec,refundData,admissionData]=await Promise.all([
         api(`/api/institutions/${encodeURIComponent(institutionId)}/students`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/staff`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/finance`,{cache:"no-store"}),
@@ -77,9 +81,10 @@ export default function InstitutionModules({ institutionId }) {
         api(`/api/institutions/${encodeURIComponent(institutionId)}/operations/overview`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/timetable`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/sections`,{cache:"no-store"}),
-        api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/refunds`,{cache:"no-store"}).catch(()=>({payments:[],refunds:[],canRequest:false,canReview:false}))
+        api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/refunds`,{cache:"no-store"}).catch(()=>({payments:[],refunds:[],canRequest:false,canReview:false})),
+        api(`/api/institutions/${encodeURIComponent(institutionId)}/admission-requests`,{cache:"no-store"}).catch(()=>({applications:[]}))
       ]);
-      setStudents(s.students||[]);setCanManageStudents(!!s.canManage);setProfileDrafts(Object.fromEntries((s.students||[]).map(item=>[item.userId,{studentNumber:item.studentNumber||"",department:item.department||"",program:item.program||"",academicYear:item.academicYear||"",status:item.status||"active",statusReason:""}])));setStaff(st.staff||[]);setInvoices(f.invoices||[]);setRefundPayments(refundData.payments||[]);setRefundRequests(refundData.refunds||[]);setCanRequestRefund(!!refundData.canRequest);setCanReviewRefunds(!!refundData.canReview);setCourses(c.courses||[]);setEnrollments(e.enrollments||[]);setSections(sec.sections||[]);setOverview(o.overview||null);setTimetable(t.entries||[]);
+      setStudents(s.students||[]);setCanManageStudents(!!s.canManage);setAdmissionApplications(admissionData.applications||[]);setCanReviewAdmissions(admissionData.success!==false&&Array.isArray(admissionData.applications));setProfileDrafts(Object.fromEntries((s.students||[]).map(item=>[item.userId,{studentNumber:item.studentNumber||"",department:item.department||"",program:item.program||"",academicYear:item.academicYear||"",status:item.status||"active",statusReason:""}])));setStaff(st.staff||[]);setInvoices(f.invoices||[]);setRefundPayments(refundData.payments||[]);setRefundRequests(refundData.refunds||[]);setCanRequestRefund(!!refundData.canRequest);setCanReviewRefunds(!!refundData.canReview);setCourses(c.courses||[]);setEnrollments(e.enrollments||[]);setSections(sec.sections||[]);setOverview(o.overview||null);setTimetable(t.entries||[]);
       const firstCourse=(c.courses||[])[0];
       if(firstCourse){setAssessmentForm(v=>({...v,courseId:v.courseId||firstCourse.id}));const a=await api(`/api/institutions/${encodeURIComponent(institutionId)}/courses/${encodeURIComponent(firstCourse.id)}/assessments`,{cache:"no-store"});setAssessments(a.assessments||[]);}else setAssessments([]);
     } catch(err){setError(err.message||"Institution modules could not be loaded.");}
@@ -115,6 +120,7 @@ export default function InstitutionModules({ institutionId }) {
     await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/refunds/${encodeURIComponent(refund.id)}`,{method:"PATCH",body:JSON.stringify({decision,reviewNote,externalReference})}),decision==="record"?"External refund recorded in the fee ledger.":`Refund request ${decision}d.`);
   }
   async function createOnlinePaymentLink(invoiceId){setBusy(true);setError("");setMessage("");try{const result=await api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/invoices/${encodeURIComponent(invoiceId)}/payment-link`,{method:"POST",body:JSON.stringify({})});setMessage("Secure payment link created. Payment will be recorded only after verified provider confirmation.");await load();return result.paymentLink||null;}catch(err){setError(err.message||"Online payment link could not be created.");return null;}finally{setBusy(false);}}
+  async function reviewAdmission(requestId,status,reviewNote){await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/admission-requests/${encodeURIComponent(requestId)}`,{method:"PATCH",body:JSON.stringify({status,reviewNote})}),status==="approved"?"Admission approved; student membership created.":status==="rejected"?"Admission rejected.":"Correction requested from student.");}
   async function saveStudentProfile(userId){const draft=profileDrafts[userId]||{};await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/students/${encodeURIComponent(userId)}`,{method:"PUT",body:JSON.stringify(draft)}),"Student profile updated.");}
   async function promoteStudent(userId,nextProgram){const draft=profileDrafts[userId]||{};await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/students/${encodeURIComponent(userId)}`,{method:"PUT",body:JSON.stringify({...draft,program:nextProgram})}),"Student promoted to "+nextProgram+".");}
   async function loadAssessments(courseId){setAssessmentForm(v=>({...v,courseId}));try{const a=await api(`/api/institutions/${encodeURIComponent(institutionId)}/courses/${encodeURIComponent(courseId)}/assessments`,{cache:"no-store"});setAssessments(a.assessments||[]);}catch(err){setError(err.message||"Assessments could not be loaded.");}}
@@ -124,7 +130,7 @@ export default function InstitutionModules({ institutionId }) {
   if(!institutionId)return <section className="panel"><h3>Institution modules</h3><p>Select an active institution administrator membership to manage its modules.</p></section>;
   const navGroups = [
     { title:"ACADEMIC", items:[["Academics","Academics"],["Homework","Homework & Assignments"],["Notices","Notices & Circulars"],["Examinations","Examinations"],["Calendar","Academic Calendar"],["Library","Library"],["Reports","Reports & Exports"]] },
-    { title:"ADMINISTRATION", items:[["Students","Student Management"],["Staff","Staff Management"],["HR","HR & Staff Operations"],["Finance","Finance & Fees"],["Queue","Service Queue"],["Grievances","Grievances & Helpdesk"],["Certificates","Certificates"]] }
+    { title:"ADMINISTRATION", items:[["Students","Student Management"],["Admissions","Admission Review"],["Staff","Staff Management"],["HR","HR & Staff Operations"],["Finance","Finance & Fees"],["Queue","Service Queue"],["Grievances","Grievances & Helpdesk"],["Certificates","Certificates"]] }
   ];
   return <section className="panel institutionModules institutionDashboardShell">
     <div className="eyebrow dark">SECUREID · SCHOOL MANAGEMENT</div>
@@ -158,6 +164,7 @@ export default function InstitutionModules({ institutionId }) {
       <span>Separate workspace · Institution-scoped access</span>
     </div>}
     {busy&&<p>Loading / saving securely…</p>}
+    {tab==="Admissions"&&<InstitutionAdmissions applications={admissionApplications} canReview={canReviewAdmissions} reviewAdmission={reviewAdmission} busy={busy}/>}
     {tab==="Students"&&<InstitutionStudents institutionId={institutionId} canManageStudents={canManageStudents} students={students} profileDrafts={profileDrafts} setProfileDrafts={setProfileDrafts} saveStudentProfile={saveStudentProfile} promoteStudent={promoteStudent} busy={busy}/>}
     {tab==="Staff"&&<InstitutionStaff institutionId={institutionId} staff={staff} staffForm={staffForm} setStaffForm={setStaffForm} saveStaff={saveStaff} busy={busy} run={run}/>}
     {tab==="Finance"&&<InstitutionFinance students={students} invoiceForm={invoiceForm} setInvoiceForm={setInvoiceForm} saveInvoice={saveInvoice} invoices={invoices} money={money} paymentForm={paymentForm} setPaymentForm={setPaymentForm} receivePayment={receivePayment} createOnlinePaymentLink={createOnlinePaymentLink} refundPayments={refundPayments} refundRequests={refundRequests} canRequestRefund={canRequestRefund} canReviewRefunds={canReviewRefunds} requestRefund={requestRefund} reviewRefund={reviewRefund} busy={busy}/>}

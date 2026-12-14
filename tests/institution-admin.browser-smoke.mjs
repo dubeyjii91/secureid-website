@@ -42,6 +42,7 @@ try {
       return route.fulfill(json({ memberships: [{ institutionId: "qa-school-150", institutionName: "SecureID QA School", role: "institution_admin", status: "active", joinedAt: now }] }));
     }
     if (path === "/api/institutions/review-queue" && method === "GET") return route.fulfill(json({ submissions: [] }));
+    if (path === "/api/institutions/qa-school-150/admission-requests" && method === "GET") return route.fulfill(json({success:true,applications:[{id:"synthetic-admission-1",institutionId:"qa-school-150",studentUserId:"synthetic-student",studentEmail:"applicant@secureid.test",fullName:"Synthetic Applicant",course:"Class 3",department:"Primary",academicYear:"2026-2027",admissionYear:"2026",studentNumber:"QA-003",message:"Synthetic browser test",status:"submitted",consentVersion:"admissions-v1",consentedAt:now,createdAt:now,updatedAt:now}]}));
     if (path === "/api/institutions/qa-school-150/partnership-status" && method === "GET") return route.fulfill(json({
       institution: { id: "qa-school-150", name: "SecureID QA School" },
       profile: { identityStatus: "pending", representativeStatus: "pending", agreementStatus: "draft", paymentStatus: "not_required", connectionMode: "dashboard", connectionStatus: "not_connected", notes: "" },
@@ -76,6 +77,7 @@ try {
 
   const modules = [
     ["Student Management", "Student Management"],
+    ["Admission Review", "Admission applications"],
     ["Staff Management", "Staff Management"],
     ["Academics", "Academics"],
     ["Homework & Assignments", "Homework & Assignments"],
@@ -93,12 +95,12 @@ try {
 
   for (const [label, heading] of modules) {
     await page.getByRole("button", { name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
-    if (label === "HR & Staff Operations") { await page.getByRole("heading", { name: "Link staff accounts", exact: true }).waitFor({ state: "visible", timeout: 5000 }); } else { await page.locator("h2").filter({ hasText: heading }).first().waitFor({ state: "visible", timeout: 5000 }); }
+    if (label === "HR & Staff Operations") { await page.getByRole("heading", { name: "Link staff accounts", exact: true }).waitFor({ state: "visible", timeout: 5000 }); } else if (label === "Admission Review") { await page.getByRole("heading", { name: "Admission applications", exact: true }).waitFor({ state: "visible", timeout: 5000 }); } else { await page.locator("h2").filter({ hasText: heading }).first().waitFor({ state: "visible", timeout: 5000 }); }
   }
 
   if (pageErrors.length) throw new Error("Browser JavaScript errors: " + pageErrors.join("; "));
   if (apiFailures.length) throw new Error("Unexpected API writes: " + apiFailures.join("; "));
-  console.log("PASS synthetic Institution Admin school-module acceptance smoke: principal dashboard, institution membership, and all 14 academic/administrative module workspaces opened without browser errors. Read-only synthetic data only; not a live institution acceptance test.");
+  console.log("PASS synthetic Institution Admin school-module acceptance smoke: principal dashboard, institution membership, and all 15 academic/administrative module workspaces opened without browser errors. Read-only synthetic data only; not a live institution acceptance test.");
 } finally {
   await browser.close();
 }
