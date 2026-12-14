@@ -35,7 +35,7 @@ The server is configured to encrypt document content at rest using an operator-m
 
 ## 5. Service providers and disclosures
 
-Production provider evidence last reviewed on 2026-12-14; provider contracts, account entities, subprocessors and exact processing locations still require operator confirmation:
+Provider inventory (engineering reference only; not a verified contract inventory). Exact production provider selections, legal entities, subprocessors, contracts and processing locations require operator confirmation before publication:
 
 - **Railway** for the API, SQLite database, and encrypted document storage. The production service and its persistent volume are configured in Railway's SFO region in the United States. Railway's current privacy notice is available at https://railway.com/legal/privacy. Confirm the applicable Railway contracting entity, service terms, data-processing agreement, and any subprocessors before publication.
 - **Brevo** for transactional email delivery. Production startup logs report Brevo as the selected email provider. Email addresses, verification/MFA/recovery/security message content, and delivery metadata may be processed to send those messages. Brevo's privacy notice is https://www.brevo.com/legal/privacypolicy/ and its DPA is included in its terms at https://www.brevo.com/legal/termsofuse/#appendix-3-data-processing-agreement-dpa. Confirm the active Brevo account entity, processing region, enabled features, and signed DPA before publication.
