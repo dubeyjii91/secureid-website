@@ -122,7 +122,7 @@ try {
       if (!hasDocumentsTable && documents.length > 0) {
         throw new Error("Backup contains document blobs but no secure_documents table.");
       }
-      const blobNames = new Set(documents.map((item) => item.name.toLowerCase()));
+      const blobNames = new Map(documents.map((item) => [item.name.toLowerCase(), item.name]));
       const mappedNames = new Set();
       for (const record of records) {
         const id = String(record.id || "").toLowerCase();
@@ -134,7 +134,7 @@ try {
         }
         mappedNames.add(expectedName);
       }
-      if (mappedNames.size !== blobNames.size || [...blobNames].some((name) => !mappedNames.has(name))) {
+      if (mappedNames.size !== blobNames.size || [...blobNames.keys()].some((name) => !mappedNames.has(name))) {
         throw new Error("Backup document record-to-blob mapping is incomplete.");
       }
       restoreDb.exec("BEGIN IMMEDIATE");
@@ -142,7 +142,7 @@ try {
         const updatePath = restoreDb.prepare("UPDATE secure_documents SET encrypted_path=? WHERE id=? AND deleted_at IS NULL");
         for (const record of records) {
           const id = String(record.id).toLowerCase();
-          updatePath.run(path.join(documentDir, id + ".json"), record.id);
+          updatePath.run(path.join(documentDir, blobNames.get(id + ".json")), record.id);
         }
         restoreDb.exec("COMMIT");
       } catch (error) {
