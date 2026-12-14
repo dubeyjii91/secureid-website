@@ -45,13 +45,15 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  t.after(async()=>{await new Promise(r=>server.close(r));db.close();});
  let response=await request("student","/api/institutions/college/reports/students.csv");assert.equal(response.status,403);
  response=await request("admin","/api/institutions/college/reports/students.csv");assert.equal(response.status,200);
- const csv=await response.text();assert.match(csv,/student_email/);assert.match(csv,/'=2\+2/);
+ const csv=await response.text();assert.match(csv,/student_email/);assert.match(csv,/membership_status/);assert.match(csv,/'=2\+2/);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,1);
  response=await request("admin","/api/institutions/college/reports/unknown.csv");assert.equal(response.status,404);
  response=await request("admin","/api/institutions/college/reports/finance.csv");assert.equal(response.status,200);const financeCsv=await response.text();assert.match(financeCsv,/500/);assert.match(financeCsv,/1500/);assert.doesNotMatch(financeCsv,/2600/);
  response=await request("admin","/api/institutions/college/reports/hostel.csv");assert.equal(response.status,200);assert.match(await response.text(),/North Block/);
  response=await request("admin","/api/institutions/college/reports/hr.csv");assert.equal(response.status,200);const hrCsv=await response.text();assert.match(hrCsv,/EMP-01/);assert.match(hrCsv,/present/);
  response=await request("admin","/api/institutions/college/reports/payroll.csv");assert.equal(response.status,200);assert.match(await response.text(),/UTR-001/);
+ db.exec("DELETE FROM institution_fee_payments; DELETE FROM institution_fee_invoices;");
+ response=await request("admin","/api/institutions/college/reports/finance.csv");assert.equal(response.status,200);assert.match(await response.text(),/invoice_id/);
  response=await request("student","/api/institutions/college/reports/hostel.csv");assert.equal(response.status,403);
- assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,5);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,6);
 });
