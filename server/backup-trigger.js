@@ -1,5 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import express from "express";
 import { rateLimit } from "express-rate-limit";
 
 const MINIMUM_TOKEN_LENGTH = 32;
@@ -19,7 +22,7 @@ function setPrivateHeaders(response) {
   response.setHeader("X-Content-Type-Options", "nosniff");
 }
 
-export function registerBackupTrigger({ app, runBackup, getBackupFile, env = process.env, now = () => new Date() }) {
+export function registerBackupTrigger({ app, runBackup, getBackupFile, runRestoreDrill = null, env = process.env, now = () => new Date() }) {
   if (!app || typeof app.post !== "function" || typeof app.get !== "function") throw new TypeError("An Express-compatible app is required.");
   if (typeof runBackup !== "function") throw new TypeError("A backup function is required.");
   if (typeof getBackupFile !== "function") throw new TypeError("A backup file provider is required.");
@@ -30,6 +33,13 @@ export function registerBackupTrigger({ app, runBackup, getBackupFile, env = pro
     standardHeaders: true,
     legacyHeaders: false,
     message: { success: false, message: "Too many backup requests. Try again later." },
+  });
+  const backupRestoreDrillRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 2,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: "Too many restore verification requests. Try again later." },
   });
   const backupDownloadRateLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -75,6 +85,44 @@ export function registerBackupTrigger({ app, runBackup, getBackupFile, env = pro
       return res.status(500).json({ success: false, message: "Encrypted backup failed." });
     } finally {
       running = false;
+    }
+  });
+
+  app.post("/api/internal/backup/restore-drill", backupRestoreDrillRateLimit, express.raw({ type: "application/octet-stream", limit: MAX_OFFSITE_BACKUP_BYTES }), async (req, res) => {
+    setPrivateHeaders(res);
+    const configuredToken = String(env.BACKUP_TRIGGER_TOKEN || "");
+    if (configuredToken.length < MINIMUM_TOKEN_LENGTH) return res.status(404).json({ success: false, message: "Backup restore verification is not enabled." });
+    if (!authorized(req, configuredToken)) return res.status(401).json({ success: false, message: "Unauthorized." });
+    if (typeof runRestoreDrill !== "function") return res.status(404).json({ success: false, message: "Backup restore verification is not enabled." });
+    const bytes = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!bytes || bytes.length < 1) return res.status(400).json({ success: false, message: "Provide an encrypted backup artifact." });
+    if (bytes.length > MAX_OFFSITE_BACKUP_BYTES) return res.status(413).json({ success: false, message: "Encrypted backup exceeds the restore verification limit." });
+
+    const tempRoot = mkdtempSync(path.join(os.tmpdir(), "secureid-offsite-restore-"));
+    const tempBackup = path.join(tempRoot, "offsite-artifact.backup.json");
+    try {
+      writeFileSync(tempBackup, bytes, { mode: 0o600, flag: "wx" });
+      const result = await Promise.resolve().then(() => runRestoreDrill(tempBackup));
+      if (!result?.success || result.databaseIntegrity !== "ok" || result.documentStorageReconciled !== true || result.isolated !== true) {
+        throw new Error("Isolated off-site restore verification did not meet its integrity checks.");
+      }
+      return res.status(200).json({
+        success: true,
+        databaseIntegrity: result.databaseIntegrity,
+        tableCount: result.tableCount,
+        sourceDatabaseDocumentRecordCount: result.sourceDatabaseDocumentRecordCount,
+        sourceDocumentCount: result.sourceDocumentCount,
+        restoredDatabaseDocumentRecordCount: result.restoredDatabaseDocumentRecordCount,
+        restoredDocumentCount: result.restoredDocumentCount,
+        documentStorageReconciled: result.documentStorageReconciled,
+        documentRestoreVerified: result.documentRestoreVerified,
+        isolated: true
+      });
+    } catch (error) {
+      console.error(JSON.stringify({ level: "error", event: "offsite_backup_restore_verification_failed", errorType: error?.name || "Error" }));
+      return res.status(500).json({ success: false, message: "Off-site backup restore verification failed." });
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
     }
   });
 
