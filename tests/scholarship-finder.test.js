@@ -15,28 +15,27 @@ test("Scholarship Finder is available as a first-class authenticated workspace",
   assert.ok(main.includes('import "./secureid-global-product-ui.css"'));
 });
 
-test("government scholarship applications use only the exact official portal URLs", () => {
+test("government scholarship discovery links point only to official portals", () => {
   const portalUrls = Array.from(finder.matchAll(/^\s*(?:url|secondaryUrl):\s*"([^"]+)"/gm), match => match[1]);
   assert.deepEqual(portalUrls, [
-    "https://pmsonline.bihar.gov.in/2026-27/pms/pms_online/Default.aspx",
     "https://pmsonline.bihar.gov.in/",
     "https://ekalyan.cgg.gov.in/",
-    "https://www.cgg.gov.in/it_project/e-kalyan-government-of-jharkhand/",
-    "https://scholarships.gov.in/All-Scholarships",
-    "https://scholarships.gov.in/Students"
+    "https://scholarships.gov.in/",
+    "https://scholarships.gov.in/All-Scholarships"
   ]);
-  assert.ok(finder.includes("Applications reopened"));
-  assert.ok(finder.includes("30 November 2026"));
-  assert.match(finder, /Government applications are submitted on their official websites/);
-  assert.match(finder, /does not submit the external form/);
-  assert.match(finder, /does not guarantee scholarship eligibility or payment/);
+  assert.match(finder, /Check current notice/);
+  assert.match(finder, /not a government eligibility decision/);
+  assert.match(finder, /does not collect your portal password or OTP/);
+  assert.match(finder, /does not guarantee selection, award or payment/);
+  assert.doesNotMatch(finder, /30 November 2026|Applications reopened|26 November 2026/);
 });
 
-test("Scholarship Finder provides local filters and a non-submitting document checklist", () => {
+test("Scholarship Finder supports discovery answers and a non-submitting preparation checklist", () => {
   assert.match(finder, /useMemo/);
-  assert.match(finder, /setState/);
+  assert.match(finder, /setDomicile/);
   assert.match(finder, /setLevel/);
-  assert.match(finder, /checklistItems/);
+  assert.match(finder, /setCategory/);
+  assert.match(finder, /CHECKLIST/);
   assert.match(finder, /stays only in this open page/);
   assert.ok(finder.includes('new CustomEvent("secureid:navigate", { detail: "documents" })'));
   assert.doesNotMatch(finder, /\bfetch\s*\(|\bapi\s*\(/);
