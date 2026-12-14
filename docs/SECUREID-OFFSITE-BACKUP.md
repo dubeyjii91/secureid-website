@@ -6,7 +6,7 @@ SecureID keeps its primary encrypted backup on the Railway volume. A separate **
 
 The private vault repository is the **single daily backup scheduler**:
 
-1. The SecureID off-site encrypted backup vault workflow is configured to schedule daily at 09:25 Asia/Kolkata (03:55 UTC) and verifies that its destination repository is private before handling backup data. Observed scheduled run creation times on 13–19 November were approximately 11:05–12:39 UTC; investigate this delay and do not promise completion at 09:25.
+1. The SecureID off-site encrypted backup vault workflow is configured to schedule daily at 09:25 Asia/Kolkata (03:55 UTC) and verifies that its destination repository is private before handling backup data. Observed scheduled run creation times on 13–19 November were approximately 11:05–12:39 UTC; the 2026-12-14 successful run does not by itself prove schedule punctuality has been fixed, so do not promise completion at 09:25.
 2. It calls the token-protected Railway backup endpoint (/api/internal/backup/run) to create a fresh AES-256-GCM encrypted on-volume backup. The step retries while Railway wakes or the API becomes ready.
 3. It downloads the encrypted backup from /api/internal/backup/download, verifies the SHA-256 against both the backup-trigger response and the download response, validates the filename and size, and requires the creation timestamp to be no older than 30 minutes.
 4. It uploads the encrypted backup and a non-secret manifest as a GitHub Actions artifact with 30-day retention.
@@ -33,7 +33,7 @@ The Railway on-volume isolated restore drill associated with this 13 November ev
 
 
 
-### Latest scheduled backup evidence — 2026-11-19
+### Historical scheduled backup evidence — 2026-11-19
 
 - The last seven scheduled workflow runs (13–19 November) completed successfully.
 - Latest run: [44522980025](https://github.com/dubeyjii91/secureid-backup-vault/actions/runs/44522980025), completed at `2026-11-19T12:20:44Z`.
@@ -43,7 +43,18 @@ The Railway on-volume isolated restore drill associated with this 13 November ev
 - **Not yet verified:** restoring the actual off-site GitHub artifact into a disposable isolated environment and decrypting/reading a synthetic document. The latest drill does not prove recovery of a real student document.
 - Keep the artifact as a temporary additional copy only. Its 30-day retention, shared Actions quota and workflow-run deletion risk remain.
 
-### Independent artifact retrieval check — 2026-11-20
+### Latest off-site restore verification — 2026-12-14
+
+- Private vault workflow run: [49298397823 (run #39)](https://github.com/dubeyjii91/secureid-backup-vault/actions/runs/49298397823), completed successfully.
+- The workflow downloaded the encrypted artifact from private GitHub Actions storage, checked the manifest/hash, and posted the exact encrypted bytes to the token-protected Railway restore-drill endpoint.
+- Railway decrypted the artifact with its server-held backup key and restored it into isolated temporary database/document paths.
+- Result: SQLite `integrity_check = ok`; 126 tables; document record-to-blob mapping checks passed. The source artifact contained zero active document records and zero document blobs; restored document records/blobs were therefore also zero.
+- **What this proves:** retrieval of the actual off-site artifact, manifest/hash integrity, authenticated decryption, isolated database restore, SQLite integrity, and empty document-store reconciliation.
+- **What it does not prove:** recovery of a real user document. The source artifact contained no active document records or blobs.
+- PR #261 separately verifies a synthetic AES-256-GCM document can be restored and decrypted with the application's actual helper, and that tampered ciphertext is rejected. This is synthetic CI evidence, not a real-user recovery result.
+- The private vault workflow's artifact retention is 30 days; the separate app-repository backup workflow retains its artifacts for 7 days.
+
+### Historical independent artifact retrieval check — 2026-11-20
 
 - Downloaded the latest scheduled private GitHub Actions artifact `secureid-encrypted-backup-44522980025` (artifact ID `14528981106`) from the private vault repository.
 - ZIP integrity test: passed. The archive contains the encrypted backup file (3,080,487 bytes) and `secureid-backup-manifest.txt` (258 bytes).
@@ -59,7 +70,7 @@ The Railway on-volume isolated restore drill associated with this 13 November ev
 - **What it does not prove:** the production snapshot contained no active document records or blobs. Therefore real user-document/blob recovery is still unproven. The synthetic document restore integration test passes in SecureID CI, but it is not a substitute for a non-production end-to-end test using a real encrypted document fixture.
 - Application restore endpoint was deployed from SecureID commit `646af667c7ebf34bd0353c90030e7d41412a60b0` (Railway deployment `4f02481b-cd34-47c0-8199-60c1e6fcda0d`, SUCCESS).
 - The private vault workflow retains artifacts for 30 days. This is a temporary GitHub Actions artifact, not permanent archival storage. The separate public-app repository workflow `.github/workflows/scheduled-encrypted-backup.yml` is configured for 7 days and is not the private vault's 30-day retention policy.
-- The independent live HTTP `/api/health/ready` response was not obtained during this verification session; do not infer it from the restore drill or CI smoke test.
+- Railway HTTP request records show repeated `/api/health/ready` HTTP 200 responses on 2026-12-14 before the documentation-only deployment. The later deployment reached SUCCESS and Railway reported Online 1/1, but no new public GET response was captured after that deployment; do not infer an exact post-deploy HTTP response from the earlier records.
 
 ## Security and retention
 
@@ -93,6 +104,6 @@ The restore script validates the AES-256-GCM authentication tag and snapshot dig
 - HTTP 401/404 indicates a token or endpoint configuration problem. Do not print or paste the secret to troubleshoot.
 - HTTP 413 or a file above 400 MiB means no off-site artifact was stored.
 - An upload quota failure means the off-site copy was not stored; the Railway-volume backup remains the confirmed recovery copy until a later successful vault run.
-- Verify the first successful scheduled run of the self-contained private workflow, including whether retries were needed to wake Railway.
-- A successful artifact upload does not prove that the artifact can be restored. Full off-site restore verification still requires the matching Railway encryption key to be handled securely in an isolated environment.
+- Run #39 of the private vault workflow completed successfully on 2026-12-14. Continue verifying scheduled cadence and wake-up retry timing; this run alone does not prove that the configured 09:25 Asia/Kolkata schedule is met.
+- The actual off-site artifact was restored in isolation in run #39, with SQLite integrity and document mapping checks passing. Because the source artifact had zero active document records and zero blobs, real user-document recovery remains unproven. A separate non-production active-synthetic-document artifact is still required to prove document recovery end-to-end.
 - Recheck artifact expiry and retention regularly. Do not treat the 30-day artifact as a permanent backup.
