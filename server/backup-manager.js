@@ -221,13 +221,17 @@ export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
     const restored=new DatabaseSync(restoredDb,{readOnly:true});
     let tableCount=0;
     let restoredDatabaseDocumentRecordCount=0;
+    let restoredDocumentRecords=[];
     try{
       const integrity=restored.prepare("PRAGMA integrity_check").all();
       if(integrity.length!==1 || integrity[0].integrity_check!=="ok") throw new Error("Restored database failed SQLite integrity_check.");
       const tables=restored.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row=>row.name);
       if(!tables.includes("users")) throw new Error("Restored database is missing the users table.");
       tableCount=tables.length;
-      if(tables.includes("secure_documents"))restoredDatabaseDocumentRecordCount=Number(restored.prepare("SELECT COUNT(*) AS n FROM secure_documents WHERE deleted_at IS NULL").get().n);
+      if(tables.includes("secure_documents")){
+        restoredDocumentRecords=restored.prepare("SELECT id,encrypted_path FROM secure_documents WHERE deleted_at IS NULL").all();
+        restoredDatabaseDocumentRecordCount=restoredDocumentRecords.length;
+      }
     }finally{ restored.close(); }
     const restoredDocumentNames=existsSync(restoredDocuments)
       ? readdirSync(restoredDocuments).filter(name=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/i.test(name))
@@ -236,12 +240,28 @@ export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
     const restoredDocumentBytesMatch=sourceCounts.documents.every(({name,sha256})=>{
       return restoredDocumentMatches(restoredDocuments,name,sha256);
     });
+    // Counts alone can hide a swapped/orphaned file. Prove a one-to-one mapping:
+    // each active secure_documents.id must resolve to its exact <id>.json blob,
+    // and every restored blob must be referenced by exactly one active row.
+    const sourceDigestNames=new Set(sourceCounts.documents.map(({name})=>name.toLowerCase()));
+    const mappedNames=new Set();
+    const recordToBlobMappingVerified=restoredDocumentRecords.length===restoredDocumentCount &&
+      restoredDocumentRecords.every(record=>{
+        const id=String(record.id||"").toLowerCase();
+        const expectedName=id+".json";
+        const storedName=path.basename(String(record.encrypted_path||"")).toLowerCase();
+        if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id) ||
+           storedName!==expectedName || !sourceDigestNames.has(expectedName) || mappedNames.has(expectedName)) return false;
+        mappedNames.add(expectedName);
+        return true;
+      }) && sourceDigestNames.size===mappedNames.size &&
+      [...sourceDigestNames].every(name=>mappedNames.has(name));
     const documentStorageReconciled=sourceDatabaseDocumentRecordCount===sourceDocumentCount &&
       restoredDatabaseDocumentRecordCount===restoredDocumentCount &&
-      restoredDocumentCount===sourceDocumentCount && restoredDocumentBytesMatch;
+      restoredDocumentCount===sourceDocumentCount && restoredDocumentBytesMatch && recordToBlobMappingVerified;
     const documentRestoreVerified=sourceDocumentCount>0 && documentStorageReconciled && restoredDocumentCount===sourceDocumentCount;
-    if(!documentStorageReconciled)throw new Error("Document storage reconciliation failed: backup DB records="+sourceDatabaseDocumentRecordCount+", backup blobs="+sourceDocumentCount+", restored DB records="+restoredDatabaseDocumentRecordCount+", restored blobs="+restoredDocumentCount+".");
-    const resultSummary={success:true,backup:path.basename(backup.fullPath),databaseIntegrity:"ok",tableCount,sourceDatabaseDocumentRecordCount,sourceDocumentCount,restoredDatabaseDocumentRecordCount,restoredDocumentCount,documentStorageReconciled,documentRestoreVerified,isolated:true};
+    if(!documentStorageReconciled)throw new Error("Document storage reconciliation failed: backup DB records="+sourceDatabaseDocumentRecordCount+", backup blobs="+sourceDocumentCount+", restored DB records="+restoredDatabaseDocumentRecordCount+", restored blobs="+restoredDocumentCount+", record-to-blob mapping="+recordToBlobMappingVerified+".");
+    const resultSummary={success:true,backup:path.basename(backup.fullPath),databaseIntegrity:"ok",tableCount,sourceDatabaseDocumentRecordCount,sourceDocumentCount,restoredDatabaseDocumentRecordCount,restoredDocumentCount,documentStorageReconciled,recordToBlobMappingVerified,documentRestoreVerified,isolated:true};
     console.log(JSON.stringify({level:"info",event:"encrypted_backup_restore_drill_completed",...resultSummary}));
     return resultSummary;
   }finally{
