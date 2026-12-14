@@ -34,6 +34,11 @@ const moduleCards = [
   { key:"HR", title:"HR & Staff Operations", description:"Staff account mapping, leave approvals and daily attendance.", icon:"users" }
 ];
 const money = paise => "₹" + (Number(paise || 0) / 100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const moduleGroups = [
+  { title:"People & admissions", description:"Manage your school community and student lifecycle.", keys:["Students","Admissions","Staff","HR"] },
+  { title:"Teaching & learning", description:"Organise classes, learning activities and academic schedules.", keys:["Academics","Homework","Notices","Examinations","Calendar","Library"] },
+  { title:"Finance & school operations", description:"Handle collections, services, student support and records.", keys:["Finance","Queue","Grievances","Certificates","Reports"] }
+];
 
 export default function InstitutionModules({ institutionId }) {
   const [tab,setTab]=useState("Overview");
@@ -149,13 +154,25 @@ export default function InstitutionModules({ institutionId }) {
         <article className="panel"><h3>Courses</h3><p>{overview.courses}</p></article>
         <article className="panel"><h3>Fees collected</h3><p>{money(overview.collectedPaise)}</p></article>
       </div>}
-      <div className="institutionDashboardWelcome"><div><strong>Welcome to your school workspace</strong><p>Use the left navigation to manage academic activities, students, staff, fees and school operations. Each section opens in this workspace.</p></div><span>🏫</span></div>
-      <div className="institutionModuleLauncherGrid" aria-label="School management modules">
-        {moduleCards.map(item=><button type="button" className="institutionModuleLauncher" key={item.key} onClick={()=>{setMessage("");setError("");setTab(item.key);}}>
-          <span className="institutionModuleLauncherIcon"><SecureIcon name={item.icon} size={23} /></span>
-          <span className="institutionModuleLauncherCopy"><strong>{item.title}</strong><small>{item.description}</small></span>
-          <span className="institutionModuleLauncherAction">Open <span aria-hidden="true">→</span></span>
-        </button>)}
+      <section className="institutionDashboardWelcome" aria-label="School dashboard introduction">
+        <div className="institutionDashboardWelcomeCopy">
+          <span className="institutionDashboardEyebrow">SCHOOL OVERVIEW</span>
+          <strong>Your school, all in one place</strong>
+          <p>Monitor key figures, open the right workspace and manage daily school operations from one organised dashboard.</p>
+        </div>
+        <div className="institutionDashboardWelcomeMark" aria-hidden="true"><span>🏫</span><small>SecureID School Workspace</small></div>
+      </section>
+      <div className="institutionModuleGroups" aria-label="School management modules">
+        {moduleGroups.map(group=><section className="institutionModuleGroup" key={group.title}>
+          <div className="institutionModuleGroupHeading"><div><h3>{group.title}</h3><p>{group.description}</p></div><span>{group.keys.length} workspaces</span></div>
+          <div className="institutionModuleLauncherGrid">
+            {group.keys.map(key=>moduleCards.find(item=>item.key===key)).filter(Boolean).map(item=><button type="button" className="institutionModuleLauncher" key={item.key} onClick={()=>{setMessage("");setError("");setTab(item.key);}}>
+              <span className="institutionModuleLauncherIcon"><SecureIcon name={item.icon} size={25} /></span>
+              <span className="institutionModuleLauncherCopy"><strong>{item.title}</strong><small>{item.description}</small></span>
+              <span className="institutionModuleLauncherAction">Open <span aria-hidden="true">→</span></span>
+            </button>)}
+          </div>
+        </section>)}
       </div>
       <p className="collegePrivacyNote">Staff account linking requires an exact matching email and active institution membership; linking does not grant additional permissions. Online fee links require configured Razorpay credentials and are settled only by signed webhooks. All writes remain institution-scoped and audited.</p>
     </>}
