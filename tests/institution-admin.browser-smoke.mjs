@@ -93,7 +93,7 @@ try {
 
   for (const [label, heading] of modules) {
     await page.getByRole("button", { name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
-    await page.getByRole("heading", { name: heading, exact: true }).waitFor({ timeout: 5000 });
+    await page.locator("h2").filter({ hasText: heading }).first().waitFor({ state: "visible", timeout: 5000 });
   }
 
   if (pageErrors.length) throw new Error("Browser JavaScript errors: " + pageErrors.join("; "));
