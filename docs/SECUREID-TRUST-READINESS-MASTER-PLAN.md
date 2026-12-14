@@ -1,7 +1,7 @@
 # SecureID trust-readiness master plan
 
-Last audited: 2026-11-21
-Production baseline commit: 4f4beb41a02cb48576b2cf7e2df6e550aacab46d
+Last audited: 2026-12-14
+Production baseline commit: abe23322f7e0eb1883abf8ad45890c746bd9097c
 Status: implementation roadmap and evidence register; not a launch approval.
 
 This document is deliberately evidence-led. A feature is not marked complete merely because a screen, API route, CI test, or successful deployment exists. Production claims require the relevant runtime, device, security, legal, or operational evidence.
@@ -31,21 +31,23 @@ This document is deliberately evidence-led. A feature is not marked complete mer
 - SQLite and encrypted document files are stored on that volume.
 - AES-256-GCM encrypted backups include a database snapshot and encrypted document blobs.
 - Restore validates the authenticated backup, checks SQLite integrity, stages restored documents, and retains a pre-restore database copy.
-- An isolated on-volume restore drill on 2026-11-19 passed SQLite integrity and restored 109 tables, but reported zero active document records and zero document blobs; document recovery was not verified.
+- The 2026-12-14 private vault workflow run #39 retrieved the actual encrypted off-site artifact, verified its manifest/hash, and restored it into isolated temporary database/document paths.
+- The isolated restore verified SQLite integrity (`ok`), 126 tables, and document record-to-blob mapping checks. The source artifact contained zero active document records and zero document blobs.
+- PR #261 separately added an isolated integration test that restores a synthetic AES-256-GCM document, decrypts it using the application's actual document decryption helper, and rejects tampered ciphertext.
 
 **Blocking gaps**
-- A separate private GitHub repository now receives encrypted GitHub Actions backup artifacts with 30-day retention; the last seven scheduled runs (13–19 November) succeeded.
-- The private artifact upload is verified, but no isolated restore from the actual off-platform artifact has been completed.
-- The latest production drill found zero active document records and zero document blobs, so recovery of an actual student document is not proven.
-- The private workflow is configured for 09:25 Asia/Kolkata, but observed runs were delayed; do not promise a completion time until investigated.
-- No object-storage bucket is provisioned. GitHub Actions artifacts are temporary and do not replace a durable archival/recovery service.
+- Recovery of a real user document remains unproven because the actual production artifact used for the off-site drill contained no active document records or document blobs.
+- The connected Railway project currently has only its production environment. A non-production restore drill with an active synthetic encrypted document remains required; do not insert synthetic records into production to satisfy this.
+- The private vault artifacts retain for 30 days; the separate app-repository workflow artifacts retain for 7 days. Both are temporary GitHub Actions artifacts subject to quota, expiry and workflow-run deletion; they are not permanent archival storage.
+- Observed scheduled run creation times on 13–19 November were later than the configured 09:25 Asia/Kolkata schedule. The latest successful run does not establish that schedule punctuality is fixed.
+- A Railway bucket exists, but the app's document storage path is not integrated with it. No durable archival/recovery service is currently evidenced.
 - No formally agreed RPO/RTO or verified stale-backup alert is recorded.
 
 **Required implementation sequence**
 1. Keep single replica while SQLite and process-local rate limits remain.
 2. Do not enable a paid bucket, cron service, database, or storage plan without explicit budget approval.
 3. Keep the private GitHub Actions artifact as a temporary zero-budget off-platform copy, while treating its 30-day expiry/quota limits as residual risk.
-4. Restore the actual encrypted artifact into a disposable isolated environment using the approved key-recovery process; verify SQLite integrity and a synthetic document before claiming disaster recovery. Consider durable object storage only after cost/budget approval.
+4. Run an isolated non-production restore from an approved artifact containing an active synthetic encrypted document; verify the database/blob mapping and decrypt it with the application's actual document helper. Consider durable object storage only after cost/budget approval.
 5. Record RPO/RTO only after repeated timed restore drills.
 
 ### 3. Can SecureID verify that an identity document is genuine?
