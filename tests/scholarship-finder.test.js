@@ -43,7 +43,7 @@ test("scheme pre-check uses explicit three-state conditions and published thresh
   assert.match(finder, /function evaluateYasasvi/);
   assert.match(finder, /function summarizeEligibility/);
   assert.match(finder, /numericThresholdStatus\(profile\.annualIncome, 450000/);
-  assert.match(finder, /numericThresholdStatus\(profile\.annualIncome, 250000/);
+  assert.match(finder, /numericThresholdStatus\(profile\.annualIncome, 250000, \(value, threshold\) => value < threshold\)/);
   assert.match(finder, /numericThresholdStatus\(profile\.classXiiPercentile, 80/);
   assert.match(finder, /Not enrolled in a diploma course/);
   assert.match(finder, /No drop year after Class XII/);
@@ -51,7 +51,7 @@ test("scheme pre-check uses explicit three-state conditions and published thresh
   assert.match(finder, /Top Class Schools list/);
   assert.match(finder, /Check live NSP notice · state-specific/);
   assert.match(finder, /Rajasthan, Keralam and Karnataka/);
-  assert.match(finder, /Number\.isFinite/);
+  assert.match(finder, /Number\.isFinite/);\n  assert.match(finder, /not percentage marks/);
   assert.match(finder, /does not save income or academic answers/);
   assert.match(finder, /PM_USP_CSSS_guidelines_updated\.pdf/);
   assert.match(finder, /pm-yasasvi/);
