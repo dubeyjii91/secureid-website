@@ -43,3 +43,5 @@ jobs:
         run: node tests/owner-console.browser-smoke.mjs
       - name: Test student and reviewer workflow with synthetic accounts and documents
         run: node tests/college-workspace.browser-smoke.mjs
+      - name: Test principal school dashboard and all management modules with synthetic data
+        run: node tests/institution-admin.browser-smoke.mjs
