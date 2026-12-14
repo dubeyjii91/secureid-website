@@ -199,15 +199,15 @@ export default function ScholarshipFinder() {
           <article className="panel scholarshipPortalCard" key={portal.id}>
             <div className="scholarshipPortalTopline">
               <span className="scholarshipCategory">{portal.category}</span>
-              <span className="scholarshipStatus scholarshipStatus-notice">Check current notice</span>
+              <span className={"scholarshipStatus " + (portal.status === "closed" ? "scholarshipStatus-closed" : "scholarshipStatus-notice")}>{portal.statusLabel || "Check current notice"}</span>
             </div>
             <div className="eyebrow">{portal.scope === "All India" ? "NATIONAL SCHEME GATEWAY" : portal.scope.toUpperCase() + " STATE PORTAL"}</div>
             <h3>{portal.title}</h3>
             <p className="scholarshipAuthority">{portal.authority}</p>
             <p>{portal.description}</p>
             <div className="scholarshipDeadline">
-              <span>Opening / closing dates</span>
-              <strong>Check the current scheme notice</strong>
+              <span>Application window</span>
+              <strong>{portal.deadline || "Check the current scheme notice"}</strong>
             </div>
             <div className="scholarshipWorkflow">
               <strong>What to do on this portal</strong>
@@ -219,7 +219,7 @@ export default function ScholarshipFinder() {
               </a>
               {portal.secondaryUrl && <a className="scholarshipSecondaryLink" href={portal.secondaryUrl} target="_blank" rel="noopener noreferrer">{portal.secondaryLabel}</a>}
             </div>
-            <small className="scholarshipSourceNote">{portal.sourceLabel} · Confirm scheme, academic year, eligibility and dates before applying.</small>
+            <small className="scholarshipSourceNote">{portal.sourceLabel} · Confirm scheme, academic year, eligibility and dates before applying. {portal.sourceUrl ? <a href={portal.sourceUrl} target="_blank" rel="noopener noreferrer">Portal home</a> : null}</small>
           </article>
         ))}
         {matches.length === 0 && (
