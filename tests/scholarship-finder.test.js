@@ -38,6 +38,24 @@ test("government scholarship discovery links point only to official portals", ()
   assert.match(finder, /official scheme guidelines/);
 });
 
+test("scheme pre-check uses explicit three-state conditions and published thresholds", () => {
+  assert.match(finder, /function evaluatePmUsp/);
+  assert.match(finder, /function evaluateYasasvi/);
+  assert.match(finder, /function summarizeEligibility/);
+  assert.match(finder, /Number\(profile\.annualIncome\) <= 450000/);
+  assert.match(finder, /Number\(profile\.annualIncome\) <= 250000/);
+  assert.match(finder, /Number\(profile\.classXiiPercentile\) > 80/);
+  assert.match(finder, /Not enrolled in a diploma course/);
+  assert.match(finder, /No drop year after Class XII/);
+  assert.match(finder, /Not receiving another scholarship or fee reimbursement/);
+  assert.match(finder, /Top Class Schools list/);
+  assert.match(finder, /does not save income or academic answers/);
+  assert.match(finder, /PM_USP_CSSS_guidelines_updated\.pdf/);
+  assert.match(finder, /pm-yasasvi/);
+  assert.match(finder, /needs information or official verification|More information or official verification needed/);
+  assert.match(finder, /merit ranking and official school\/institute verification still apply/);
+});
+
 test("Scholarship Finder supports discovery answers and a non-submitting preparation checklist", () => {
   assert.match(finder, /useMemo/);
   assert.match(finder, /setDomicile/);
