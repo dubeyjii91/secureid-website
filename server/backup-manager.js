@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from "node:crypto";
-import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, createReadStream, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 function backupAlertConfiguration(){
@@ -24,6 +24,21 @@ export function resolveDocumentStorageDirectory(env=process.env){
   const volume=String(env.RAILWAY_VOLUME_MOUNT_PATH||"").trim();
   if(volume)return path.join(volume,"secureid-documents");
   return env.NODE_ENV==="production" ? "/data/secureid-documents" : "./data/secureid-documents";
+}
+
+function restoredDocumentMatches(directory,name,expectedSha256){
+  // Open once, then validate and read through the same descriptor. This avoids
+  // a path-based stat/read TOCTOU window if the directory entry is replaced.
+  let descriptor;
+  try{
+    descriptor=openSync(path.join(directory,name),"r");
+    if(!fstatSync(descriptor).isFile())return false;
+    return createHash("sha256").update(readFileSync(descriptor)).digest("hex")===expectedSha256;
+  }catch{
+    return false;
+  }finally{
+    if(descriptor!==undefined)closeSync(descriptor);
+  }
 }
 
 function countBackupDocuments(filename){
@@ -219,9 +234,7 @@ export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
       : [];
     const restoredDocumentCount=restoredDocumentNames.length;
     const restoredDocumentBytesMatch=sourceCounts.documents.every(({name,sha256})=>{
-      const restoredPath=path.join(restoredDocuments,name);
-      return existsSync(restoredPath) && statSync(restoredPath).isFile() &&
-        createHash("sha256").update(readFileSync(restoredPath)).digest("hex")===sha256;
+      return restoredDocumentMatches(restoredDocuments,name,sha256);
     });
     const documentStorageReconciled=sourceDatabaseDocumentRecordCount===sourceDocumentCount &&
       restoredDatabaseDocumentRecordCount===restoredDocumentCount &&
