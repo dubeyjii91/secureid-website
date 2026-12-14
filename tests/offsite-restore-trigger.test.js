@@ -15,6 +15,7 @@ const restoreSummary = {
   restoredDatabaseDocumentRecordCount: 0,
   restoredDocumentCount: 0,
   documentStorageReconciled: true,
+  recordToBlobMappingVerified: true,
   documentRestoreVerified: false,
   isolated: true
 };
@@ -71,6 +72,7 @@ test("off-site restore verification authenticates and returns only isolated inte
     restoredDatabaseDocumentRecordCount: 0,
     restoredDocumentCount: 0,
     documentStorageReconciled: true,
+    recordToBlobMappingVerified: true,
     documentRestoreVerified: false,
     isolated: true
   });
