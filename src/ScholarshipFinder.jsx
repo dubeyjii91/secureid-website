@@ -109,7 +109,7 @@ export default function ScholarshipFinder() {
         <div className="scholarshipHeroCopy">
           <div className="eyebrow">STUDENT SUPPORT · SCHOLARSHIP ASSISTANT</div>
           <h2>Find the right scheme before you apply.</h2>
-          <p>Tell SecureID where you study, your study level and category. We will narrow the official portals to check, explain your preparation steps and keep you from starting on the wrong website.</p>
+          <p>Choose your domicile and study level to narrow the official portals. Category is optional context for the scheme-guideline checks; it does not determine eligibility here.</p>
           <span className="scholarshipTrustLabel">SecureID guides and prepares. Final eligibility and submission stay with the official scheme portal.</span>
         </div>
         <aside className="scholarshipHeroAside">
