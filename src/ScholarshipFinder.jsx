@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const PORTALS = [
   {
@@ -180,6 +180,68 @@ export default function ScholarshipFinder() {
   const [query, setQuery] = useState("");
   const [checked, setChecked] = useState([]);
   const [showChecklist, setShowChecklist] = useState(true);
+  const [trackerApplications, setTrackerApplications] = useState([]);
+  const [trackerLoading, setTrackerLoading] = useState(true);
+  const [trackerSaving, setTrackerSaving] = useState(false);
+  const [trackerConsent, setTrackerConsent] = useState(false);
+  const [trackerError, setTrackerError] = useState("");
+  const [trackerNotice, setTrackerNotice] = useState("");
+  const [trackerForm, setTrackerForm] = useState({
+    scheme: "", portalUrl: "", academicYear: "2026-2027",
+    applicationReference: "", submittedAt: "", status: "submitted", notes: ""
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/scholarships/applications", { credentials: "same-origin" })
+      .then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.message || (response.status === 401 || response.status === 403 ? "Sign in and complete MFA to use your private tracker." : "Could not load saved applications."));
+        if (active) setTrackerApplications(payload.applications || []);
+      })
+      .catch(error => { if (active) setTrackerError(error.message); })
+      .finally(() => { if (active) setTrackerLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  async function saveScholarshipApplication(event) {
+    event.preventDefault();
+    setTrackerSaving(true); setTrackerError(""); setTrackerNotice("");
+    try {
+      const response = await fetch("/api/scholarships/applications", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...trackerForm, consent: trackerConsent })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || "Could not save this application.");
+      setTrackerApplications(current => [payload.application, ...current]);
+      setTrackerForm({ scheme: "", portalUrl: "", academicYear: "2026-2027", applicationReference: "", submittedAt: "", status: "submitted", notes: "" });
+      setTrackerConsent(false);
+      setTrackerNotice("Application record saved. Its status is reported by you, not synced with the government portal.");
+    } catch (error) { setTrackerError(error.message); }
+    finally { setTrackerSaving(false); }
+  }
+
+  async function updateScholarshipStatus(applicationId, status) {
+    setTrackerError(""); setTrackerNotice("");
+    try {
+      const response = await fetch("/api/scholarships/applications/" + encodeURIComponent(applicationId), {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || "Could not update the application status.");
+      setTrackerApplications(current => current.map(item => item.id === applicationId ? { ...item, ...payload.application } : item));
+      setTrackerNotice("Status updated as reported by you.");
+    } catch (error) { setTrackerError(error.message); }
+  }
+
+  const trackerStatusLabels = {
+    draft: "Draft", submitted: "Submitted", under_review: "Under review",
+    correction_required: "Correction required", approved: "Approved",
+    rejected: "Rejected", disbursed: "Disbursed", withdrawn: "Withdrawn"
+  };
 
   const matches = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -467,6 +529,71 @@ export default function ScholarshipFinder() {
           <button type="button" className="secondary" onClick={() => setChecked([])} disabled={checked.length === 0}>Clear checklist</button>
           <span>Never share documents unless the official scheme or a trusted institution requires them.</span>
         </div>
+      </section>
+
+      <section className="panel scholarshipTracker" aria-labelledby="scholarship-tracker-title">
+        <div className="scholarshipSectionHead">
+          <div>
+            <div className="eyebrow">STEP 5 · YOUR PRIVATE RECORD</div>
+            <h2 id="scholarship-tracker-title">Scholarship application tracker</h2>
+            <p className="lead">Save the acknowledgement and follow-up details after submitting on the official portal. Every status is self-reported by you.</p>
+          </div>
+          <span className="scholarshipResultCount">{trackerApplications.length} saved records</span>
+        </div>
+        {trackerError && <p className="scholarshipTrackerMessage isError" role="alert">{trackerError}</p>}
+        {trackerNotice && <p className="scholarshipTrackerMessage" role="status">{trackerNotice}</p>}
+        <form className="scholarshipTrackerForm" onSubmit={saveScholarshipApplication}>
+          <label>Scheme / scholarship name
+            <input required maxLength="160" value={trackerForm.scheme} onChange={e => setTrackerForm(p => ({ ...p, scheme: e.target.value }))} placeholder="e.g. PM-USP CSSS" />
+          </label>
+          <label>Official portal HTTPS link
+            <input type="url" maxLength="500" value={trackerForm.portalUrl} onChange={e => setTrackerForm(p => ({ ...p, portalUrl: e.target.value }))} placeholder="https://…" />
+          </label>
+          <label>Academic year
+            <input required maxLength="32" value={trackerForm.academicYear} onChange={e => setTrackerForm(p => ({ ...p, academicYear: e.target.value }))} />
+          </label>
+          <label>Application / acknowledgement number
+            <input maxLength="120" value={trackerForm.applicationReference} onChange={e => setTrackerForm(p => ({ ...p, applicationReference: e.target.value }))} placeholder="Optional · encrypted when saved" />
+          </label>
+          <label>Date submitted
+            <input type="date" value={trackerForm.submittedAt} onChange={e => setTrackerForm(p => ({ ...p, submittedAt: e.target.value }))} />
+          </label>
+          <label>Status (your report)
+            <select value={trackerForm.status} onChange={e => setTrackerForm(p => ({ ...p, status: e.target.value }))}>
+              {Object.entries(trackerStatusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label className="scholarshipTrackerNotes">Notes (optional)
+            <textarea maxLength="500" rows="2" value={trackerForm.notes} onChange={e => setTrackerForm(p => ({ ...p, notes: e.target.value }))} placeholder="Next follow-up date or reminder details" />
+          </label>
+          <label className="scholarshipTrackerConsent">
+            <input type="checkbox" checked={trackerConsent} onChange={e => setTrackerConsent(e.target.checked)} />
+            <span>I agree to save these details in my SecureID account. The acknowledgement number and notes are encrypted at rest. I will not enter portal passwords, OTPs, Aadhaar numbers, bank details or PINs.</span>
+          </label>
+          <button type="submit" disabled={trackerSaving || !trackerConsent}>{trackerSaving ? "Saving…" : "Save application record"}</button>
+        </form>
+        <div className="scholarshipTrackerList">
+          {trackerLoading && <p>Loading your saved applications…</p>}
+          {!trackerLoading && trackerApplications.length === 0 && <p>No application records saved yet. Add one after submitting on an official portal.</p>}
+          {trackerApplications.map(application => (
+            <article className="scholarshipTrackerItem" key={application.id}>
+              <div className="scholarshipTrackerItemHead">
+                <div><h3>{application.scheme}</h3><p>{application.academicYear}{application.submittedAt ? " · Submitted " + application.submittedAt : ""}</p></div>
+                <span className={"scholarshipTrackerStatus status-" + application.status}>{trackerStatusLabels[application.status] || application.status}</span>
+              </div>
+              {application.applicationReference && <p><strong>Acknowledgement:</strong> <code>{application.applicationReference}</code></p>}
+              {application.portalUrl && <a href={application.portalUrl} target="_blank" rel="noopener noreferrer">Open official portal ↗</a>}
+              {application.notes && <p>{application.notes}</p>}
+              <label>Update your reported status
+                <select value={application.status} onChange={e => updateScholarshipStatus(application.id,e.target.value)}>
+                  {Object.entries(trackerStatusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <small>Last saved {application.updated_at || application.updatedAt || ""} · Reported by you, not verified or synced by SecureID.</small>
+            </article>
+          ))}
+        </div>
+        <p className="scholarshipLimitNote">SecureID does not log in to government portals, submit applications, read live portal status or verify awards. Never store passwords, OTPs, Aadhaar numbers, bank details or PINs here. You can remove a record by changing its status to Withdrawn.</p>
       </section>
 
       <section className="panel scholarshipPartnerNote">
