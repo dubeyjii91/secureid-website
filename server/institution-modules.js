@@ -289,6 +289,41 @@ export function registerInstitutionModules({
     } catch(error){next(error);}
   });
 
+  app.post("/api/institutions/:institutionId/students/enroll", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=safeText(req.params.institutionId,128);
+      if(!access(req,res,institutionId,"student_management")) return;
+      const rawEmails=Array.isArray(req.body?.emails)?req.body.emails:[];
+      if(rawEmails.length<1||rawEmails.length>100) return fail(res,400,"Provide between 1 and 100 existing student account emails.");
+      const emails=rawEmails.map(value=>safeText(value,254).toLowerCase());
+      if(emails.some(email=>!/^\S+@\S+\.\S+$/.test(email))) return fail(res,400,"Every student email must be valid.");
+      if(new Set(emails).size!==emails.length) return fail(res,400,"Remove duplicate email addresses before enrolling students.");
+      const department=safeText(req.body?.department,100),program=safeText(req.body?.program,120),academicYear=safeText(req.body?.academicYear,20);
+      if(!program||!/^20\d{2}-20\d{2}$/.test(academicYear)) return fail(res,400,"Class / program and a valid academic year are required.");
+      const users=emails.map(email=>database.prepare("SELECT id,email FROM users WHERE lower(email)=?").get(email));
+      const missing=emails.filter((email,index)=>!users[index]);
+      if(missing.length) return res.status(404).json({success:false,message:"Some email addresses do not have SecureID accounts yet. No students were enrolled.",unknownEmails:missing});
+      const existing=users.filter(user=>database.prepare("SELECT 1 FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,user.id));
+      if(existing.length) return res.status(409).json({success:false,message:"Some accounts already have a membership at this institution. No students were enrolled.",alreadyLinked:existing.map(user=>user.email)});
+      const timestamp=iso(),enrolled=[];
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        for(const user of users){
+          const membershipId=id();
+          database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,'student','active',?,?)")
+            .run(membershipId,institutionId,user.id,timestamp,timestamp);
+          database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,NULL,?,?,?,'active',?,?)")
+            .run(institutionId,user.id,department||null,program,academicYear,timestamp,timestamp);
+          audit(institutionId,req.user.id,"student_enrolled","student",user.id,{email:user.email,program,department,academicYear,source:"institution_admin_enrollment"});
+          enrolled.push({userId:user.id,email:user.email});
+        }
+        database.exec("COMMIT");
+      } catch(error) { try{database.exec("ROLLBACK");}catch{} throw error; }
+      res.setHeader("Cache-Control","private, no-store");
+      return res.status(201).json({success:true,enrolledCount:enrolled.length,students:enrolled});
+    } catch(error){next(error);}
+  });
+
   app.put("/api/institutions/:institutionId/students/:userId", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const institutionId=safeText(req.params.institutionId,128), userId=safeText(req.params.userId,128);

@@ -80,6 +80,37 @@ test("student directory is tenant-scoped and read-only roles cannot mutate stude
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE entity_type='student'").get().n,1);
 });
 
+test("principal can atomically enroll existing SecureID accounts with tenant and role guards",async t=>{
+  const {database,request}=await setup(t);
+  database.prepare("INSERT INTO users(id,email) VALUES(?,?)").run("new-student","new.student@example.test");
+  database.prepare("INSERT INTO users(id,email) VALUES(?,?)").run("new-student-2","new.student2@example.test");
+  const denied=await request("reviewer","/api/institutions/college-a/students/enroll",{method:"POST",body:JSON.stringify({
+    emails:["new.student@example.test"],program:"Class 3",academicYear:"2026-2027"
+  })});
+  assert.equal(denied.status,403);
+  const unknown=await request("admin","/api/institutions/college-a/students/enroll",{method:"POST",body:JSON.stringify({
+    emails:["new.student@example.test","missing@example.test"],program:"Class 3",academicYear:"2026-2027"
+  })});
+  assert.equal(unknown.status,404);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE user_id='new-student' AND institution_id='college-a'").get().n,0,"unknown email must not partially enroll known users");
+  const duplicate=await request("admin","/api/institutions/college-a/students/enroll",{method:"POST",body:JSON.stringify({
+    emails:["new.student@example.test","new.student@example.test"],program:"Class 3",academicYear:"2026-2027"
+  })});
+  assert.equal(duplicate.status,400);
+  const created=await request("admin","/api/institutions/college-a/students/enroll",{method:"POST",body:JSON.stringify({
+    emails:["NEW.STUDENT@example.test","new.student2@example.test"],program:"Class 3",department:"Section A",academicYear:"2026-2027"
+  })});
+  assert.equal(created.status,201,await created.clone().text());
+  assert.equal((await created.json()).enrolledCount,2);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a' AND role='student' AND status='active'").get().n,4);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_student_profiles WHERE institution_id='college-a' AND program='Class 3' AND academic_year='2026-2027'").get().n,2);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='student_enrolled'").get().n,2);
+  const crossTenant=await request("other-admin","/api/institutions/college-a/students/enroll",{method:"POST",body:JSON.stringify({
+    emails:["new.student@example.test"],program:"Class 4",academicYear:"2026-2027"
+  })});
+  assert.equal(crossTenant.status,403);
+});
+
 test("staff directory is read-only for reviewers while staff creation and status changes remain admin-only",async t=>{
   const {database,request}=await setup(t);
   for(const user of ["admin","reviewer","reader"]){
