@@ -27,7 +27,7 @@ test("government scholarship discovery links point only to official portals", ()
   assert.match(finder, /Check current notice/);
   assert.match(finder, /not a government eligibility decision/);
   assert.match(finder, /does not collect your portal password or OTP/);
-  assert.match(finder, /does not guarantee selection, award or payment/);
+  assert.match(finder, /never guarantees selection, award or payment/);
   assert.match(finder, /30 November 2026/);
   assert.match(finder, /2026–27 window closed/);
   assert.match(finder, /No reliable closing date confirmed/);
