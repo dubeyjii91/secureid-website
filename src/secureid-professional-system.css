@@ -1,0 +1,146 @@
+/* SecureID professional UI system — light, spacious, responsive, role-safe.
+   Layout-only and visual overrides; application behavior and API contracts remain untouched. */
+:root{
+  color-scheme:light!important;
+  --bg:#f4f6fb;--panel:#fff;--text:#17233b;--muted:#64718a;--line:#e3e8f1;
+  --primary:#4f46e5;--primary2:#4338ca;--green:#16845b;--greenBg:#eaf7f0;
+  --amber:#a56b12;--amberBg:#fff6e5;--red:#c13f50;--redBg:#fff0f2;
+  --shadow:0 8px 28px rgba(25,38,68,.055);--sid-radius:18px;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+html,body,#root{min-width:320px;min-height:100%;background:var(--bg)!important;color:var(--text)!important}
+body,#root{font-size:15px!important;line-height:1.55;-webkit-font-smoothing:antialiased}
+#root .shell{min-height:100vh;background:var(--bg)!important}
+#root .sidebar{width:268px!important;padding:24px 18px!important;background:#fff!important;border-right:1px solid var(--line)!important;box-shadow:4px 0 24px rgba(30,42,70,.025);z-index:20}
+#root .brand{padding:2px 10px 30px!important;gap:13px}
+#root .brand strong{font-size:18px!important;color:#18243b!important;letter-spacing:-.02em}
+#root .brand small{font-size:12px!important;color:#7a8599!important}
+#root .shield{width:40px;height:40px;border-radius:13px;background:#eeefff!important;color:#4f46e5!important}
+#root .navLabel{font-size:11px!important;letter-spacing:.13em;color:#8993a6!important;padding:0 12px 12px}
+#root .sidebar nav{gap:6px!important}
+#root .navItem{min-height:46px!important;padding:11px 13px!important;border-radius:11px!important;gap:12px!important;font-size:14px!important;font-weight:600;color:#536078!important;transition:background .18s ease,color .18s ease}
+#root .navItem:hover{background:#f4f5ff!important;color:#3730a3!important}
+#root .navItem.active{background:#eeefff!important;color:#4338ca!important;font-weight:750!important}
+#root .navIcon{width:20px;display:grid;place-items:center}
+#root .privacy{background:#f8f9fc!important;border:1px solid #e8ebf3!important;border-radius:13px!important;padding:15px!important}
+#root .privacy strong{font-size:13px!important;color:#26334d!important}
+#root .privacy p{font-size:12px!important;line-height:1.5;color:#718099!important}
+#root .main{margin-left:268px!important;width:calc(100% - 268px)!important;min-width:0;background:var(--bg)!important}
+#root .topbar{position:sticky;top:0;z-index:15;min-height:94px!important;height:auto!important;padding:18px clamp(24px,3vw,52px)!important;background:rgba(255,255,255,.96)!important;border-bottom:1px solid var(--line)!important;backdrop-filter:blur(14px);gap:16px 24px}
+#root .breadcrumb{font-size:11px!important;letter-spacing:.12em;color:#8994aa!important;margin-bottom:5px}
+#root .topbar h1{font-size:25px!important;line-height:1.25;letter-spacing:-.035em;color:#18243b!important}
+#root .topbarActions{display:flex;align-items:center;justify-content:flex-end;gap:10px 14px;flex-wrap:wrap}
+#root .account{font-size:13px!important;color:#536078!important;gap:8px}
+#root .verifiedBadge{font-size:11px!important;padding:6px 10px!important}
+#root .signOut{font-size:13px!important}
+#root .topbarSignOut{min-height:42px!important;padding:10px 16px!important;border-radius:10px!important;background:#f3f4f8!important;color:#34415b!important;border:1px solid #e4e8f0!important}
+#root .content{width:100%;max-width:1720px!important;padding:clamp(26px,3vw,46px) clamp(22px,3vw,54px)!important;margin-inline:auto}
+#root .content.narrow{max-width:1720px!important;margin-inline:auto!important}
+#root .panel{background:#fff!important;border:1px solid var(--line)!important;border-radius:var(--sid-radius)!important;box-shadow:var(--shadow)!important;padding:clamp(22px,2vw,32px)!important;color:var(--text)!important}
+#root .panel h2{font-size:21px!important;line-height:1.3;letter-spacing:-.025em;color:#1d2941!important}
+#root .panel h3{font-size:16px!important;color:#25324b!important}
+#root .eyebrow{font-size:11px!important;letter-spacing:.13em!important;font-weight:800}
+#root .eyebrow.dark{color:#79849a!important}
+#root p,#root .lead,#root small,#root li,#root label,#root legend{font-size:14px!important;line-height:1.6}
+#root .lead{color:#64718a!important}
+#root .muted,#root .fieldHint,#root .helperText{color:#697790!important}
+#root input:not([type=checkbox]):not([type=radio]),#root select,#root textarea{min-height:46px;border:1px solid #d8deea!important;border-radius:10px!important;background:#fff!important;color:#1e2b43!important;padding:11px 14px!important;font-size:14px!important;box-shadow:none!important}
+#root textarea{min-height:112px;resize:vertical}
+#root input::placeholder,#root textarea::placeholder{color:#99a3b5!important}
+#root input:focus,#root select:focus,#root textarea:focus{outline:0!important;border-color:#818cf8!important;box-shadow:0 0 0 3px rgba(99,102,241,.12)!important}
+#root button{font-size:14px}
+#root button.primary,#root .primary,#root button[type=submit]{min-height:44px;padding:11px 18px!important;border-radius:10px!important;background:linear-gradient(135deg,#554be8,#4338ca)!important;color:#fff!important;font-size:14px!important;font-weight:750!important;box-shadow:0 5px 14px rgba(79,70,229,.16)}
+#root button.primary:hover,#root .primary:hover{filter:brightness(1.04);transform:translateY(-1px)}
+#root button.secondary,#root .secondary{min-height:42px;padding:10px 15px!important;border:1px solid #dfe4ee!important;border-radius:10px!important;background:#fff!important;color:#34415b!important;font-size:13px!important;font-weight:700}
+#root .actionGrid{gap:18px!important}
+#root .actionCard{min-height:174px!important;padding:24px!important;border:1px solid var(--line)!important;border-radius:16px!important;background:#fff!important;box-shadow:var(--shadow)!important}
+#root .actionCard strong{font-size:15px!important;color:#24314a!important}
+#root .actionCard p{font-size:13px!important;color:#68758d!important}
+#root .actionIcon{width:42px;height:42px;border-radius:12px;background:#f0f1ff!important;color:#4f46e5!important}
+#root .profileGrid{gap:20px!important}
+#root .details span,#root .securityRow span{font-size:12px!important;color:#7b879c!important}
+#root .details strong,#root .securityRow strong{font-size:14px!important;color:#293650!important}
+#root .sectionTitle h2{font-size:21px!important}
+#root .claim{font-size:14px!important;padding:16px!important;border-radius:12px!important}
+#root .tableWrap{border:1px solid var(--line);border-radius:13px;overflow:auto}
+#root .tableWrap th{background:#f7f8fc;color:#526078;font-size:12px!important;font-weight:800}
+#root .tableWrap td{font-size:13px!important;color:#34415b}
+#root footer{font-size:11px!important;color:#8994a7!important}
+#root .functionHero{padding:26px!important;border-radius:18px!important;background:linear-gradient(115deg,#f0f2ff,#fff)!important;border:1px solid #e3e7f5!important}
+#root .functionHero h2{font-size:27px!important;color:#1c2943!important;letter-spacing:-.035em}
+#root .functionHero p{font-size:15px!important;color:#65728a!important}
+#root .textSizeControls{font-size:12px!important}
+#root .textSizeButton{min-width:34px;min-height:34px;border-radius:8px;background:#f5f6fb;border:1px solid #e2e6ef;color:#34415b}
+/* Principal / institution workspace */
+#root .institutionDashboardShell{max-width:none!important;padding:0!important}
+#root .institutionDashboardWelcome{padding:28px 30px!important;margin:8px 0 24px!important;border:1px solid #e2e7f2!important;border-radius:18px!important;background:linear-gradient(115deg,#f1f3ff 0%,#fff 75%)!important;box-shadow:var(--shadow)}
+#root .institutionDashboardWelcome strong{font-size:22px!important;line-height:1.3;color:#1d2941!important;letter-spacing:-.025em}
+#root .institutionDashboardWelcome p{font-size:14px!important;line-height:1.65;color:#64718a!important}
+#root .institutionWorkspaceLayout{grid-template-columns:252px minmax(0,1fr)!important;gap:24px!important;margin-top:22px!important}
+#root .institutionSidebar{top:112px!important;max-height:calc(100vh - 132px)!important;background:#fff!important;border:1px solid var(--line)!important;border-radius:16px!important;padding:13px!important;box-shadow:var(--shadow)}
+#root .institutionSidebar>button,#root .institutionNavGroup button{min-height:46px!important;padding:11px 12px!important;border-radius:10px!important;font-size:13px!important;font-weight:650!important;color:#526078!important}
+#root .institutionSidebar>button.active,#root .institutionNavGroup button.active{background:#eeefff!important;color:#4338ca!important}
+#root .institutionNavGroup{margin-top:14px!important;padding-top:13px!important;border-color:#edf0f5!important}
+#root .institutionNavGroup>small{font-size:10px!important;letter-spacing:.12em;color:#8a95a9!important}
+#root .institutionWorkspaceMain{min-width:0}
+#root .institutionWorkspaceMain>.panel,#root .institutionWorkspaceMain>section.panel{margin-bottom:20px}
+#root .institutionModuleLauncherGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important}
+#root .institutionModuleLauncher{min-height:112px;padding:20px!important;border:1px solid #e2e7f0!important;border-radius:15px!important;background:#fff!important;box-shadow:0 4px 18px rgba(28,42,75,.04)}
+#root .institutionModuleLauncherCopy strong{font-size:15px!important;color:#25324b!important}
+#root .institutionModuleLauncherCopy small{font-size:12px!important;color:#697790!important}
+#root .institutionModuleLauncherAction{font-size:12px!important;color:#4f46e5!important}
+#root .institutionModuleHeader{margin:0 0 20px!important;padding:15px 0!important}
+#root .institutionModuleHeader>span{font-size:13px!important;color:#697790!important}
+#root .collegeReviewPanel,#root .hostelPanel,#root .schoolRegistrationPanel{margin:20px 0!important}
+#root .collegeSubmissionForm,#root .schoolRegistrationForm{gap:18px 22px!important}
+#root .collegeSubmissionForm label,#root .schoolRegistrationForm label,#root .collegePilotForm label{font-size:13px!important;font-weight:700;color:#34415b}
+#root .collegeRequestList{gap:14px!important}
+#root .collegeRequest{padding:18px!important;border-radius:13px!important;background:#fff!important;border-color:#e3e8f1!important}
+#root .collegeRequest>strong{font-size:15px!important;color:#25324b!important}
+#root .collegeRequest small{font-size:12px!important;color:#6e7a91!important}
+#root .collegeStatus{font-size:11px!important}
+#root .collegeEmpty{padding:44px 18px!important}
+#root .collegeEmpty strong{font-size:15px!important}
+#root .collegeEmpty p{font-size:13px!important}
+#root .schoolRegistrationPanel,#root .collegePilotForm{border-radius:16px!important}
+#root .institutionAdminNotice{background:#f8f9ff!important}
+@media(min-width:1500px){
+ #root .institutionWorkspaceLayout{grid-template-columns:270px minmax(0,1fr)!important;gap:28px!important}
+ #root .institutionModuleLauncherGrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(max-width:1100px){
+ #root .sidebar{width:232px!important}
+ #root .main{margin-left:232px!important;width:calc(100% - 232px)!important}
+ #root .profileGrid{grid-template-columns:1fr!important}
+ #root .institutionWorkspaceLayout{grid-template-columns:1fr!important}
+ #root .institutionSidebar{position:static!important;max-height:none!important;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ #root .institutionNavGroup{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+ #root .institutionNavGroup>small{grid-column:1/-1}
+}
+@media(max-width:760px){
+ #root .shell{display:block}
+ #root .sidebar{position:relative!important;inset:auto!important;width:100%!important;padding:13px!important}
+ #root .sidebar nav{display:flex;overflow-x:auto;gap:7px!important;padding-bottom:7px}
+ #root .navLabel,#root .sideBottom{display:none}
+ #root .navItem{flex:0 0 auto;min-height:42px!important;white-space:nowrap;padding:9px 12px!important}
+ #root .main{margin:0!important;width:100%!important}
+ #root .topbar{position:relative;min-height:0!important;padding:17px 18px!important;align-items:flex-start;flex-wrap:wrap}
+ #root .topbarActions{width:100%;justify-content:flex-start}
+ #root .content{padding:20px 15px!important}
+ #root .panel{padding:19px!important}
+ #root .institutionSidebar{grid-template-columns:1fr 1fr}
+ #root .institutionNavGroup{grid-template-columns:1fr 1fr}
+ #root .institutionModuleLauncherGrid{grid-template-columns:1fr!important}
+ #root .collegeSubmissionForm,#root .schoolRegistrationForm{grid-template-columns:1fr!important}
+ #root .collegeSubmissionForm .collegeConsent,#root .schoolRegistrationForm .schoolRegistrationWide,#root .schoolRegistrationPrivacy{grid-column:auto!important}
+ #root .functionHero h2{font-size:23px!important}
+}
+@media(max-width:480px){
+ #root .sidebar nav{gap:5px!important}
+ #root .navItem{font-size:12px!important}
+ #root .topbar h1{font-size:21px!important}
+ #root .account{flex-wrap:wrap}
+ #root .institutionSidebar,#root .institutionNavGroup{grid-template-columns:1fr}
+ #root .content{padding:16px 12px!important}
+ #root .panel{padding:16px!important}
+}
