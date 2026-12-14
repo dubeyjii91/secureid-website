@@ -72,7 +72,7 @@ try {
   await page.getByRole("heading", { name: "Your school / college memberships" }).waitFor({ timeout: 5000 }).catch(async () => {
     throw new Error("Institution membership panel did not render. Page text: " + (await page.locator("body").innerText()).slice(0, 3500) + "\\nAPI trace: " + apiTrace.join(" | "));
   });
-  await page.getByText("SecureID QA School").waitFor();
+  await page.getByRole("heading", { name: "SecureID QA School", exact: true }).waitFor();
 
   const modules = [
     ["Student Management", "Student Management"],
