@@ -1,7 +1,7 @@
 # Institution API authorization audit
 
-Audit snapshot: 2026-12-11  
-Repository baseline: `main` at `6489ba40185bf0bf7ca129f16de46f68889e664e`
+Audit snapshot: 2026-12-14  
+Repository baseline: `main` at `65b6cba247673d0e55e7c983cd624cacde05fcf5`
 
 ## Scope
 
@@ -60,9 +60,15 @@ The route handlers generally use authenticated sessions and production MFA middl
 
 ## Test coverage and remaining verification
 
-Existing focused integration suites cover calendar, certificates, examinations, exam services, grievances, HR, library, queue, reports, school posts, student lifecycle and other institution workflows. PR #247 added a cross-role student lifecycle matrix; PR #248 added real HTTP session revocation and account isolation tests.
+Existing focused integration suites cover calendar, certificates, examinations, exam services, grievances, HR, library, queue, reports, school posts, student lifecycle and other institution workflows. Additional merged evidence includes:
+- PR #247: cross-role student lifecycle authorization matrix.
+- PR #248: real HTTP session revocation and account-isolation tests.
+- PR #251: institution fee-refund authorization and lifecycle tests.
+- PR #252: real HTTP core institution workspace authorization matrix, including staff-directory role boundaries, admin-only staff writes, cross-institution isolation, enrolled-course scoping, admin-only academic writes, and admin-only operations overview with private/no-store caching.
+- PR #253: finance-report joins constrained by both invoice institution and student.
+- PR #254: negative-path Razorpay webhook tests for wrong currency/amount, cancelled invoice settlement, and deterministic idempotency fallback.
 
-This audit adds focused admission authorization coverage for:
+The admission authorization coverage includes:
 - consent and subscription-backed institution eligibility;
 - applicant-only application listing and withdrawal;
 - institution-admin-only application queue and review;
@@ -70,4 +76,4 @@ This audit adds focused admission authorization coverage for:
 - approval creating the student membership and student profile;
 - audit trail creation and encrypted-at-rest application payload handling.
 
-This source review is not a substitute for a complete end-to-end test of every route and every role. Finance gateway/refund workflows, the large core institution workspace module, partnership webhooks, and several specialized routes still warrant dedicated negative-path runtime tests. Do not interpret this matrix as a certification or guarantee that every possible authorization path has been exhaustively tested.
+This source review and the focused integration suites are not a substitute for a complete end-to-end test of every route and every role. Remaining work includes production acceptance using an authorized synthetic institution, exhaustive negative-path coverage for specialized routes not named above, real institution onboarding/offboarding and staff-invitation tests, and periodic access review. Partnership verification still requires authoritative institution evidence and a signed agreement. Do not interpret this matrix as a certification or guarantee that every possible authorization path has been exhaustively tested.

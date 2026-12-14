@@ -1,10 +1,20 @@
 # SecureID Production Security Test Plan
 
-Last updated: 2026-11-21
+Last updated: 2026-12-14
 
 This is a repeatable release checklist, not a claim that every item has passed. Record evidence for each test and rerun after authentication, storage, sharing, or deployment changes. Use synthetic data and a separate test account. Never use real PAN/Aadhaar values in test fixtures.
 
-## Latest recorded production verification — 2026-11-11
+## Current evidence snapshot — 2026-12-14
+
+- Production readiness route: Railway HTTP request records show repeated `GET /api/health/ready` responses with HTTP 200.
+- Production HTTP reliability: the reviewed 24-hour window recorded zero HTTP 5xx responses. This is a bounded observation, not an uptime/SLA guarantee.
+- Railway environment status: zero recent deployment failures, warnings or critical issues, and no pending deployment work. Application sleep is enabled; cold-start behavior remains open.
+- Off-site artifact: private backup-vault workflow run #39 passed after manifest/hash verification and an isolated restore. SQLite integrity and mapping checks passed, but the source artifact contained zero active document records and zero document blobs.
+- Synthetic document recovery: PR #261 merged as `65b6cba247673d0e55e7c983cd624cacde05fcf5`; its isolated integration test restores a synthetic AES-256-GCM document, decrypts it with the application's actual document helper, and rejects tampered ciphertext. This does not prove recovery of a real user document.
+- Passive OWASP ZAP report: 0 High, 0 Medium, 0 Low alerts and 4 informational alerts. This is passive scanning, not a penetration test.
+- CI for PR #261 passed all 7 required checks. Android APK/AAB build and OTA publishing were not part of that verification.
+
+## Historical automated checks — 2026-11-11
 
 The following automated checks completed successfully against production commit `6db2842dd59c11d44ec6884f19fc0c38c13635b0`:
 
@@ -17,7 +27,7 @@ The CI run reports successful dependency installation/audit, Trivy filesystem sc
 
 
 
-## Latest production smoke evidence — 2026-11-19
+## Historical production smoke evidence — 2026-11-19
 
 A production smoke sequence against `https://secureid-production-b732.up.railway.app` completed at approximately `2026-11-19T11:46Z`:
 
@@ -33,7 +43,7 @@ These checks verify selected public health and negative authorization paths only
 
 PR #208's duplicate-hostel-room fix was merged on 2026-11-20 (merge commit `4ba22e09cb9fbe21747f9fc27da4c69608e904d0`) and is included in the current Railway production deployment at commit `2c4d948ae8f159ff65bae055145dbd32c1acc3f4`. The PR reports passing build/lint/security CI, owner-console browser smoke, and visual appearance smoke. Production duplicate-room acceptance using an authorized synthetic institution account remains unchecked.
 
-## Current deployment snapshot — 2026-11-21
+## Historical deployment snapshot — 2026-11-21
 
 Railway reports the production service on branch `main`, commit `2c4d948ae8f159ff65bae055145dbd32c1acc3f4`, with one replica and a live 500 MB persistent volume. The latest deployment is in `SLEEPING` (autosleep) state, with no active warnings/criticals or failed deployments reported in the preceding seven days. This is a platform status snapshot, not a fresh HTTP health check; the public endpoint could not be independently fetched during this review. Investigate cold-start behavior and establish external uptime/error monitoring before broad onboarding. The service uses SQLite and one replica; do not scale horizontally without the documented database and shared-rate-limit migration.
 
@@ -55,7 +65,7 @@ Run on the exact release commit in CI:
 - [ ] OTP is never returned in API responses or logs; resend cooldown and attempt limits work.
 - [ ] Login works for correct credentials and fails for wrong credentials without account enumeration.
 - [ ] MFA is required for sensitive actions and cannot be bypassed by calling API routes directly.
-- [ ] Logout invalidates the server-side session; replaying the old cookie fails.
+- [x] Automated runtime integration test verifies HTTP logout invalidates browser and native sessions; replaying the old cookie/token fails while a separate active session remains valid (`tests/session-revocation.runtime.integration.test.js`). Production acceptance with a controlled account remains separate.
 - [ ] Password reset/recovery tokens expire, are single-use, and do not reveal account existence.
 - [ ] Session cookies use Secure, HttpOnly, and appropriate SameSite settings in production.
 - [ ] CSRF and same-origin checks reject missing/invalid tokens and untrusted origins.
@@ -65,7 +75,7 @@ Run on the exact release commit in CI:
 - [ ] Upload valid synthetic PDF/JPEG/PNG/WebP under the configured size limit.
 - [ ] Reject oversized files, MIME/type mismatches, malformed files, and unsupported formats.
 - [ ] Verify uploaded bytes are encrypted at rest; tampering with ciphertext fails authentication/decryption.
-- [ ] User A cannot list, download, alter, or delete User B's documents by changing IDs.
+- [x] Automated runtime integration test verifies account-scoped document lists and rejects cross-account document download (`tests/session-revocation.runtime.integration.test.js`). The focused document-sharing integration test also covers owner-scoped upload/download, share access, expiry, revocation, and cross-account revoke denial. These are synthetic CI tests, not a full production acceptance run.
 - [ ] Download preserves expected bytes and safe content disposition; filenames cannot inject headers or paths.
 - [ ] Delete removes access immediately and follows the documented retention/backup policy.
 - [ ] Empty/invalid identity fields do not leak into API responses or sharing.
@@ -77,7 +87,7 @@ Run on the exact release commit in CI:
 - [ ] Tokens are unpredictable, stored hashed, expire at the configured TTL, and cannot be reused after expiry/revocation.
 - [ ] Empty claims display a safe empty state rather than blank claim cards.
 - [ ] Share pages send no-store/no-referrer protections and do not expose tokens to analytics/logging.
-- [ ] Revoke invalidates existing links; guessed, malformed, expired, and revoked tokens fail safely.
+- [x] Focused document-sharing integration test verifies revoke/expiry denial, invalid expiry metadata denial, and cross-account revoke denial for document and identity shares (`tests/document-sharing.integration.test.js`). Production acceptance remains separate.
 - [ ] Cross-account authorization is tested against every share-management endpoint.
 
 ## 5. Backups, restore and data durability
@@ -86,9 +96,9 @@ Run on the exact release commit in CI:
 - [ ] A backup is created on schedule and alert delivery is tested end-to-end.
 - [ ] If the external GitHub Actions trigger is enabled, verify missing/incorrect bearer tokens are rejected, a valid token returns only a SHA-256 digest and completion time, and the scheduled/manual workflow completes successfully.
 - [x] Confirm that the private GitHub Actions workflow stores a temporary encrypted off-platform artifact with 30-day retention.
-- [ ] Restore the actual off-platform artifact in an isolated disposable environment; artifact upload alone is not proof of disaster recovery.
+- [x] Private vault workflow run #39 restored the actual off-platform artifact into isolated temporary storage and verified artifact integrity and SQLite integrity. The artifact had zero active document records and zero blobs, so real document recovery remains unproven.
 - [ ] Restore is tested on an isolated disposable instance, never over the live production database.
-- [ ] Restored records and encrypted documents can be read with the correct key; corruption/wrong-key cases fail safely.
+- [x] Isolated integration test verifies a synthetic restored AES-256-GCM document decrypts with the application's actual helper and tampered ciphertext is rejected (PR #261). Actual user-document recovery remains unproven because the off-site production artifact had no active document records/blobs.
 - [ ] Verify artifact expiry/quota and document retention, deletion, recovery-point objective, recovery-time objective, and restore evidence.
 - [ ] Encryption keys are backed up separately under restricted access; a database backup alone may be unusable without the matching key.
 

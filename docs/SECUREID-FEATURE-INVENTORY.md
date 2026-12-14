@@ -1,6 +1,6 @@
 # SecureID feature inventory
 
-**Last checked:** 26 November 2026  
+**Last checked:** 14 December 2026  
 **Source of truth:** current `main` branch and the production app at `https://secureid-production-b732.up.railway.app/`  
 **Current database:** SQLite on the existing Railway `/data` volume. PostgreSQL migration is not live.
 
@@ -53,12 +53,12 @@ Owner-only and MFA-protected controls include:
 
 | Area | Actual status |
 |---|---|
-| Production hosting | Railway SecureID service; latest checked deployment was successful and health endpoint returned HTTP 200 |
+| Production hosting | Railway SecureID service; PR #261 is deployed. Railway HTTP records show repeated `/api/health/ready` HTTP 200 responses on 2026-12-14; the service has application sleep enabled, so cold-start behavior remains an operational check |
 | Database | SQLite on the existing persistent volume |
 | PostgreSQL | Read-only migration preflight and migration plan only; no live PostgreSQL service or database switch |
 | Object storage | Railway bucket exists, but the app's document storage path is not yet integrated with that bucket/R2 |
 | Encrypted backups | Existing encrypted backup/restore capability is present |
-| Off-site scheduled backup | Workflow merged; it remains inactive until matching `SECUREID_BACKUP_TRIGGER_TOKEN` GitHub Actions secret and Railway `BACKUP_TRIGGER_TOKEN` are configured. When absent, the workflow warns and skips. Private workflow artifacts retain encrypted backup files for 7 days; they are not permanent disaster recovery. |
+| Off-site scheduled backup | Private backup-vault workflow is active; run #39 passed on 2026-12-14 after artifact manifest/hash verification and isolated restore. SQLite integrity and mapping checks passed, but the source artifact contained zero active document records and zero blobs. Private vault artifacts retain for 30 days; the separate app-repository artifact retains for 7 days. Real user-document recovery is still unproven. |
 | Payment gateway | Razorpay integration work is not active for live collection; merchant onboarding/KYC and provider secrets are prerequisites. No payment may be treated as paid without a verified gateway event. |
 | SMS OTP | MSG91 branch is not merged/activated; provider credentials and a security review are required. Email OTP remains the configured MFA path. |
 | Government scholarships | Scholarship Finder and official portal handoffs are live. Students apply and submit on the official scheme portal. SecureID does not submit Bihar PMS, Jharkhand e-Kalyan or NSP forms, does not handle portal passwords/OTPs/bank credentials and does not guarantee eligibility/approval. |
@@ -66,10 +66,11 @@ Owner-only and MFA-protected controls include:
 | Android / Play Store | Android preview app exists; no Play Store launch or production release is claimed. |
 
 ## Pending work tracked separately
-- PR #238: Scholarship Finder plus consolidated sitewide UI layer is merged. CI, CodeQL, visual smoke and owner-console checks passed; Railway deployment for commit `f3c9443f4ddd607be13e4e4d2904f4969c5ade94` succeeded.
-- Issue #91: Vault roadmap items and release-readiness checks not yet completed.
-- Issue #93: mobile OCR/expiry reminders are delivered, but physical-device/privacy/upgrade checks and PDF OCR remain open.
-- Issue #121: manual ledger and sponsorship records exist; draft plan catalogue/subscription visibility are in review; storage quotas and confirmed-admission fee linkage remain open. Real payment activation requires separate approval and provider setup.
+- PR #261: restored synthetic encrypted documents are decrypted through the application's actual AES-256-GCM helper; tampered ciphertext is rejected. The PR is merged and its production deployment completed.
+- Backup recovery: off-site artifact integrity, isolated SQLite restore, record-to-blob mapping and synthetic application-level decryption are verified. Real user-document recovery remains unproven because the production artifact used for the drill contained zero active document records and zero blobs.
+- Issue #91: core vault roadmap features are delivered; release-readiness remains open for non-production active-document recovery evidence, cold-start checks, authenticated acceptance, privacy/legal sign-off and institution pilot evidence.
+- Issue #93: mobile OCR/expiry reminders are delivered; physical-device cache cleanup, privacy/network inspection, notification permission, upgrade compatibility and PDF OCR remain open.
+- Issue #121: monetization remains draft/manual and no live collection is enabled. Any remaining plan, quota or admission-fee workflow changes must preserve free basic access and institution-paid terms; payment activation requires separate explicit approval.
 
 ## Change-control rule
 When a feature is added, changed or removed, update the implementation, tests and this inventory in the same pull request. Mark a feature **production**, **membership/role-gated**, **provider-dependent**, **in review**, or **not implemented** accurately. Never list a draft PR or an unconfigured integration as a live production feature.
