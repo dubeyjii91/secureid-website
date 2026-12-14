@@ -1,7 +1,8 @@
 # SecureID trust-readiness master plan
 
 Last audited: 2026-12-14
-Production baseline commit: abe23322f7e0eb1883abf8ad45890c746bd9097c
+Production application baseline commit: 65b6cba247673d0e55e7c983cd624cacde05fcf5
+Current documentation baseline commit: abe23322f7e0eb1883abf8ad45890c746bd9097c
 Status: implementation roadmap and evidence register; not a launch approval.
 
 This document is deliberately evidence-led. A feature is not marked complete merely because a screen, API route, CI test, or successful deployment exists. Production claims require the relevant runtime, device, security, legal, or operational evidence.
