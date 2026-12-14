@@ -68,7 +68,10 @@ test("Scholarship Finder supports discovery answers and a non-submitting prepara
   assert.match(finder, /CHECKLIST/);
   assert.match(finder, /stays only in this open page/);
   assert.ok(finder.includes('new CustomEvent("secureid:navigate", { detail: "documents" })'));
-  assert.doesNotMatch(finder, /\bfetch\s*\(|\bapi\s*\(/);
+  assert.match(finder, /fetch\("\/api\/scholarships\/applications"/);
+  assert.match(finder, /statusReportedBy/);
+  assert.match(finder, /reported by you, not verified or synced/);
+  assert.match(finder, /Never enter portal passwords, OTPs, Aadhaar numbers, bank details or PINs/);
 });
 
 test("institution workspace scholarship management is explicitly limited to partner programs", () => {
