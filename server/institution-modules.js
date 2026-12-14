@@ -343,12 +343,17 @@ export function registerInstitutionModules({
   app.patch("/api/institutions/:institutionId/staff/:staffId", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const institutionId=safeText(req.params.institutionId,128);if(!access(req,res,institutionId,"staff_management"))return;
-      const staffId=safeText(req.params.staffId,128),row=database.prepare("SELECT id FROM institution_staff WHERE id=? AND institution_id=?").get(staffId,institutionId);
+      const staffId=safeText(req.params.staffId,128),row=database.prepare("SELECT id,full_name AS fullName,email,employee_code AS employeeCode,department,designation,status FROM institution_staff WHERE id=? AND institution_id=?").get(staffId,institutionId);
       if(!row)return fail(res,404,"Staff record was not found.");
-      const status=safeText(req.body?.status,20);if(!["active","inactive"].includes(status))return fail(res,400,"Choose active or inactive status.");
-      database.prepare("UPDATE institution_staff SET status=?,updated_at=? WHERE id=? AND institution_id=?").run(status,iso(),staffId,institutionId);
-      audit(institutionId,req.user.id,"staff_status_changed","staff",staffId,{status});res.json({success:true,status});
-    }catch(error){next(error);}
+      const fullName=safeText(req.body?.fullName??row.fullName,120),email=safeText(req.body?.email??row.email,254).toLowerCase(),employeeCode=safeText(req.body?.employeeCode??row.employeeCode,60),department=safeText(req.body?.department??row.department,100),designation=safeText(req.body?.designation??row.designation,100),status=req.body?.status===undefined?null:safeText(req.body.status,20);
+      if(fullName.length<2||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return fail(res,400,"Enter a valid staff name and email.");
+      if(status!==null&&!["active","inactive"].includes(status))return fail(res,400,"Choose active or inactive status.");
+      const timestamp=iso();
+      database.prepare("UPDATE institution_staff SET full_name=?,email=?,employee_code=?,department=?,designation=?,status=COALESCE(?,status),updated_at=? WHERE id=? AND institution_id=?")
+        .run(fullName,email||null,employeeCode||null,department||null,designation||null,status,timestamp,staffId,institutionId);
+      audit(institutionId,req.user.id,status===null?"staff_profile_updated":"staff_record_updated","staff",staffId,{status:status||undefined});
+      res.setHeader("Cache-Control","private, no-store");res.json({success:true});
+    }catch(error){if(String(error?.code||"").includes("CONSTRAINT"))return fail(res,409,"That employee code is already in use.");next(error);}
   });
 
   app.get("/api/institutions/:institutionId/courses", requireAuth, requireMfaProduction, (req,res,next) => {
