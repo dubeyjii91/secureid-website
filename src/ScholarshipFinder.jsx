@@ -362,6 +362,7 @@ export default function ScholarshipFinder() {
           </label>
           <label>Class XII board percentile
             <input type="number" min="0" max="100" value={eligibilityProfile.classXiiPercentile} onChange={e => setEligibilityProfile(p => ({ ...p, classXiiPercentile: e.target.value }))} placeholder="Required for PM-USP" />
+            <small>Enter percentile rank, not percentage marks.</small>
           </label>
           <label>Current class (PM YASASVI school scheme)
             <select value={eligibilityProfile.currentClass} onChange={e => setEligibilityProfile(p => ({ ...p, currentClass: e.target.value }))}>
