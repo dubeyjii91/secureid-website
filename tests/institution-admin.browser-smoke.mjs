@@ -42,6 +42,14 @@ try {
       return route.fulfill(json({ memberships: [{ institutionId: "qa-school-150", institutionName: "SecureID QA School", role: "institution_admin", status: "active", joinedAt: now }] }));
     }
     if (path === "/api/institutions/review-queue" && method === "GET") return route.fulfill(json({ submissions: [] }));
+    if (path === "/api/institutions/qa-school-150/partnership-status" && method === "GET") return route.fulfill(json({
+      institution: { id: "qa-school-150", name: "SecureID QA School" },
+      profile: { identityStatus: "pending", representativeStatus: "pending", agreementStatus: "draft", paymentStatus: "not_required", connectionMode: "dashboard", connectionStatus: "not_connected", notes: "" },
+      subscription: { planKey: "school-pilot", status: "pilot", startsAt: null, endsAt: null },
+      members: { total: 1, active: 1 },
+      readiness: { identityVerified: false, representativeVerified: false, agreementSigned: false, subscriptionCleared: true, canConnect: false, connected: false },
+      evidence: [], audit: []
+    }));
 
     if (method === "GET") return route.fulfill(json({
       ...empty,
