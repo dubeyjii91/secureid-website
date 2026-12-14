@@ -131,7 +131,7 @@ This verifies a restore from the current Railway-volume backup after the snapsho
 - No paid hosting or storage resources were provisioned. The GitHub Actions artifact retention and shared-quota limitations remain applicable once the private destination is configured.
 
 
-### Production verification record — 2026-11-19
+### Historical production verification record — 2026-11-19
 
 - Production source commit: `0890eb75fb7d5731bd4f043378ef921341fc11b9`; Railway deployment `65a1731b-a4a9-4408-a486-0443e7df181c` is currently `SLEEPING`, with the 500 MiB persistent volume still attached at `/data`.
 - Private off-site vault: `dubeyjii91/secureid-backup-vault` (repository visibility verified `private`).
