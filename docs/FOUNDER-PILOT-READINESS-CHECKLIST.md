@@ -22,7 +22,7 @@ Status: **Off-site artifact integrity, isolated database restore, exact document
 
 - [x] Private backup-vault repository and off-site restore workflow are configured.
 - [x] Private vault workflow run `49298397823` (#39) passed on 2026-12-14; it retrieved the encrypted artifact, checked its manifest/hash, and completed the isolated restore verification.
-- [x] The isolated restore verified SQLite integrity (126 tables), exact active document record-to-blob mapping, and encrypted artifact integrity.
+- [x] The isolated restore verified SQLite integrity (126 tables), encrypted artifact integrity, and that the document record-to-blob mapping checks passed; the source artifact contained zero active document records and zero document blobs.
 - [x] PR #261 merged as `65b6cba247673d0e55e7c983cd624cacde05fcf5`; an isolated integration test restores a synthetic AES-256-GCM document, decrypts it with the same application helper used by document routes, and rejects tampered ciphertext.
 - [ ] Verify recovery of a real active user document. The production artifact used in the off-site drill contained zero active document records and zero document blobs; the synthetic test is not evidence of real-user document recovery.
 - [ ] Create/use an isolated non-production environment and an approved synthetic active-document backup artifact for a full off-site document recovery drill. The connected Railway project currently has only its production environment; do not insert synthetic records into production to satisfy this check.
