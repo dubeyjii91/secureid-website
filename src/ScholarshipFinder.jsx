@@ -103,28 +103,7 @@ const NATIONAL_SCHEMES = [
     rule: "For OBC, EBC and DNT students. Confirm class, school, family-income and other conditions in the current official guidelines.",
     source: "NSP scheme listing · November 2026"
   },
-  {
-    id: "aicte-pragati",
-    title: "AICTE Pragati Scholarship · Technical Degree",
-    audience: "Girl students · AICTE technical degree",
-    levels: ["undergraduate", "technical"],
-    categories: ["all"],
-    deadline: "31 December 2026",
-    status: "Fresh applications listed open",
-    rule: "Check the official guidelines for admission year, AICTE-approved institution, family-income and eligible girl-student limits.",
-    source: "NSP scheme listing · November 2026"
-  },
-  {
-    id: "aicte-saksham",
-    title: "AICTE Saksham Scholarship · Technical Degree",
-    audience: "Students with disabilities · AICTE technical degree",
-    levels: ["undergraduate", "technical"],
-    categories: ["all"],
-    deadline: "31 December 2026",
-    status: "Fresh applications listed open",
-    rule: "Check the official guidelines for disability certification, admission year, AICTE-approved institution and family-income conditions.",
-    source: "NSP scheme listing · November 2026"
-  }
+
 ];
 
 const CHECKLIST = [
