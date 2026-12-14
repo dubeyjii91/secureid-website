@@ -122,7 +122,7 @@ export function registerBackupTrigger({ app, runBackup, getBackupFile, runRestor
       await pipeline(req, byteLimit, createWriteStream(tempBackup, { flags: "wx", mode: 0o600 }));
       if (receivedBytes < 1) return res.status(400).json({ success: false, message: "Provide an encrypted backup artifact." });
       const result = await Promise.resolve().then(() => runRestoreDrill(tempBackup));
-      if (!result?.success || result.databaseIntegrity !== "ok" || result.documentStorageReconciled !== true || result.isolated !== true) {
+      if (!result?.success || result.databaseIntegrity !== "ok" || result.documentStorageReconciled !== true || result.recordToBlobMappingVerified !== true || result.isolated !== true) {
         throw new Error("Isolated off-site restore verification did not meet its integrity checks.");
       }
       return res.status(200).json({
@@ -134,6 +134,7 @@ export function registerBackupTrigger({ app, runBackup, getBackupFile, runRestor
         restoredDatabaseDocumentRecordCount: result.restoredDatabaseDocumentRecordCount,
         restoredDocumentCount: result.restoredDocumentCount,
         documentStorageReconciled: result.documentStorageReconciled,
+        recordToBlobMappingVerified: result.recordToBlobMappingVerified,
         documentRestoreVerified: result.documentRestoreVerified,
         isolated: true
       });
