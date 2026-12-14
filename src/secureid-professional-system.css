@@ -181,3 +181,93 @@ body,#root{font-size:15px!important;line-height:1.55;-webkit-font-smoothing:anti
  #root .institutionDashboardWelcome>span{display:none}
 }
 @media(max-width:420px){#root .institutionDashboardShell .institutionAdminOverview{grid-template-columns:1fr}}
+
+/* Principal dashboard redesign: stronger hierarchy, larger type and grouped workspaces. */
+#root .institutionDashboardShell{width:100%!important;max-width:none!important}
+#root .institutionDashboardShell>h2{font-size:32px!important;line-height:1.2!important;margin:12px 0 18px!important;letter-spacing:-.04em!important}
+#root .institutionWorkspaceLayout{grid-template-columns:258px minmax(0,1fr)!important;gap:28px!important;margin-top:22px!important}
+#root .institutionSidebar{padding:16px!important;border-radius:18px!important}
+#root .institutionSidebar>button,#root .institutionNavGroup button{min-height:48px!important;font-size:14px!important;padding:12px 13px!important}
+#root .institutionNavGroup>small{font-size:11px!important;padding:0 12px 10px!important}
+#root .institutionDashboardShell .collegeValueGrid.institutionAdminOverview{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:18px!important;margin:22px 0 28px!important}
+#root .institutionDashboardShell .collegeValueGrid.institutionAdminOverview>.panel{min-height:154px!important;padding:24px!important;border:1px solid #e1e7f0!important;border-radius:17px!important;box-shadow:0 8px 24px rgba(25,38,68,.055)!important}
+#root .institutionDashboardShell .collegeValueGrid.institutionAdminOverview>.panel h3{font-size:15px!important;margin:0 0 18px!important;color:#66738a!important}
+#root .institutionDashboardShell .collegeValueGrid.institutionAdminOverview>.panel p{font-size:32px!important;line-height:1.15!important;font-weight:800!important;color:#1b2942!important}
+#root .institutionDashboardWelcome{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:24px!important;padding:30px 34px!important;margin:10px 0 30px!important;border:1px solid #dfe5f2!important;border-radius:20px!important;background:linear-gradient(115deg,#eef1ff 0%,#f8f9ff 52%,#fff 100%)!important;box-shadow:0 10px 28px rgba(25,38,68,.055)!important}
+#root .institutionDashboardWelcomeCopy{min-width:0}
+#root .institutionDashboardEyebrow{display:inline-block;margin-bottom:10px;color:#5148c9;font-size:12px;font-weight:850;letter-spacing:.13em}
+#root .institutionDashboardWelcome strong{display:block;font-size:27px!important;line-height:1.25!important;letter-spacing:-.035em!important;color:#1d2941!important}
+#root .institutionDashboardWelcome p{max-width:760px!important;margin:9px 0 0!important;font-size:16px!important;line-height:1.65!important;color:#5e6b82!important}
+#root .institutionDashboardWelcomeMark{display:flex;flex:0 0 170px;min-height:112px;align-items:center;justify-content:center;flex-direction:column;gap:7px;border:1px solid #e4e8f3;border-radius:16px;background:rgba(255,255,255,.8)}
+#root .institutionDashboardWelcomeMark>span{font-size:38px}
+#root .institutionDashboardWelcomeMark small{font-size:11px!important;color:#707c92!important;font-weight:700}
+#root .institutionModuleGroup{margin:0 0 32px}
+#root .institutionModuleGroupHeading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:0 0 15px;padding:0 0 13px;border-bottom:1px solid #e3e8f1}
+#root .institutionModuleGroupHeading h3{margin:0!important;font-size:21px!important;line-height:1.3!important;letter-spacing:-.025em!important;color:#202d46!important}
+#root .institutionModuleGroupHeading p{margin:5px 0 0!important;font-size:14px!important;color:#6a768d!important}
+#root .institutionModuleGroupHeading>span{flex:0 0 auto;padding:6px 10px;border-radius:20px;background:#f0f1ff;color:#4d46b8;font-size:12px;font-weight:750}
+#root .institutionModuleGroup .institutionModuleLauncherGrid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important}
+#root .institutionModuleGroup .institutionModuleLauncher{min-height:132px!important;padding:22px!important;grid-template-columns:50px minmax(0,1fr) auto!important;gap:16px!important;border:1px solid #e0e6f0!important;border-radius:16px!important;box-shadow:0 5px 18px rgba(28,42,75,.045)!important}
+#root .institutionModuleGroup .institutionModuleLauncher:hover{border-color:#b8c1f5!important;box-shadow:0 12px 28px rgba(40,50,90,.09)!important}
+#root .institutionModuleGroup .institutionModuleLauncherIcon{width:50px!important;height:50px!important;border-radius:14px!important;background:#f0f1ff!important;color:#5148d7!important}
+#root .institutionModuleGroup .institutionModuleLauncherCopy strong{font-size:16px!important;line-height:1.35!important;color:#202d46!important}
+#root .institutionModuleGroup .institutionModuleLauncherCopy small{margin-top:7px!important;font-size:14px!important;line-height:1.55!important;color:#65728a!important}
+#root .institutionModuleGroup .institutionModuleLauncherAction{font-size:13px!important;font-weight:800!important}
+#root .institutionWorkspaceMain>.lead{font-size:15px!important;line-height:1.65!important}
+@media(max-width:1250px){
+ #root .institutionDashboardShell .collegeValueGrid.institutionAdminOverview{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:900px){
+ #root .institutionWorkspaceLayout{grid-template-columns:1fr!important}
+ #root .institutionSidebar{position:static!important;max-height:none!important}
+ #root .institutionDashboardWelcomeMark{display:none}
+}
+@media(max-width:700px){
+ #root .institutionDashboardShell>h2{font-size:26px!important}
+ #root .institutionDashboardWelcome{padding:22px!important}
+ #root .institutionDashboardWelcome strong{font-size:22px!important}
+ #root .institutionDashboardWelcome p{font-size:14px!important}
+ #root .institutionModuleGroup .institutionModuleLauncherGrid{grid-template-columns:1fr!important}
+ #root .institutionModuleGroup .institutionModuleLauncher{min-height:112px!important;padding:17px!important;grid-template-columns:44px minmax(0,1fr)!important}
+ #root .institutionModuleGroup .institutionModuleLauncherIcon{width:44px!important;height:44px!important}
+ #root .institutionModuleGroup .institutionModuleLauncherAction{grid-column:2;justify-self:start}
+}
+@media(max-width:480px){
+ #root .institutionDashboardShell .collegeValueGrid.institutionAdminOverview{grid-template-columns:1fr!important}
+ #root .institutionModuleGroupHeading{align-items:flex-start;flex-direction:column}
+}
+
+/* Data-led principal dashboard analytics */
+#root .institutionDashboardInsights{margin:30px 0 34px;padding:26px;border:1px solid #e2e7f0;border-radius:20px;background:#f8faff}
+#root .institutionInsightsIntro{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:20px}
+#root .institutionInsightsIntro h3{margin:0!important;font-size:24px!important;letter-spacing:-.03em;color:#202d46}
+#root .institutionInsightsIntro p{margin:7px 0 0!important;font-size:14px!important;color:#6c7890}
+#root .institutionLiveIndicator{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #dce7e3;border-radius:30px;background:#fff;color:#41675b;font-size:12px;font-weight:750;white-space:nowrap}
+#root .institutionLiveIndicator i{width:8px;height:8px;border-radius:50%;background:#21a179}
+#root .institutionAnalyticsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#root .institutionAnalyticsCard{min-width:0;padding:22px;border:1px solid #e3e8f1;border-radius:16px;background:#fff;box-shadow:0 5px 18px rgba(28,42,75,.035)}
+#root .institutionAnalyticsHeading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:20px}
+#root .institutionAnalyticsHeading h3{margin:0!important;font-size:17px!important;color:#26334d}
+#root .institutionAnalyticsHeading p{margin:5px 0 0!important;font-size:12px!important;line-height:1.45;color:#758198}
+#root .institutionAnalyticsHeading>span{padding:5px 8px;border-radius:20px;background:#f0f1ff;color:#5148c9;font-size:10px;font-weight:800;white-space:nowrap}
+#root .institutionBarChart{display:grid;gap:15px}
+#root .institutionBarRow{display:grid;gap:7px}
+#root .institutionBarLabel{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:#53617a}
+#root .institutionBarLabel span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#root .institutionBarLabel strong{color:#26334d;font-size:13px;font-variant-numeric:tabular-nums}
+#root .institutionBarTrack{height:11px;overflow:hidden;border-radius:20px;background:#edf0f6}
+#root .institutionBarTrack>span{display:block;height:100%;min-width:3px;border-radius:20px;background:linear-gradient(90deg,#6257dc,#9288f2);transition:width .25s ease}
+#root .institutionAnalyticsEmpty{display:grid;place-items:center;min-height:145px;padding:20px;border:1px dashed #d8deea;border-radius:12px;color:#7a8599;text-align:center;font-size:13px}
+#root .institutionDashboardQuickStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+#root .institutionDashboardQuickStats article{display:grid;gap:7px;min-width:0;padding:18px;border:1px solid #e4e9f1;border-radius:14px;background:#fff}
+#root .institutionDashboardQuickStats article>span{font-size:12px;font-weight:700;color:#6b7890}
+#root .institutionDashboardQuickStats article>strong{overflow-wrap:anywhere;font-size:22px;line-height:1.2;color:#26334d;font-variant-numeric:tabular-nums}
+#root .institutionDashboardQuickStats article>small{font-size:11px;color:#8791a3}
+@media(max-width:900px){#root .institutionAnalyticsGrid{grid-template-columns:1fr}}
+@media(max-width:700px){
+ #root .institutionDashboardInsights{padding:17px}
+ #root .institutionInsightsIntro{align-items:flex-start;flex-direction:column}
+ #root .institutionInsightsIntro h3{font-size:20px!important}
+ #root .institutionDashboardQuickStats{grid-template-columns:1fr}
+ #root .institutionAnalyticsCard{padding:17px}
+}

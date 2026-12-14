@@ -34,6 +34,19 @@ const moduleCards = [
   { key:"HR", title:"HR & Staff Operations", description:"Staff account mapping, leave approvals and daily attendance.", icon:"users" }
 ];
 const money = paise => "₹" + (Number(paise || 0) / 100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+function DashboardBarChart({title,subtitle,items,emptyLabel="No records available yet"}) {
+  const max=Math.max(1,...items.map(item=>item.value));
+  return <section className="institutionAnalyticsCard"><div className="institutionAnalyticsHeading"><div><h3>{title}</h3><p>{subtitle}</p></div><span>Live data</span></div>
+    {items.length===0?<p className="institutionAnalyticsEmpty">{emptyLabel}</p>:<div className="institutionBarChart" role="img" aria-label={title+": "+items.map(x=>x.label+" "+x.value).join(", ")}>
+      {items.map(item=><div className="institutionBarRow" key={item.label}><div className="institutionBarLabel"><span>{item.label}</span><strong>{item.value.toLocaleString("en-IN")}</strong></div><div className="institutionBarTrack"><span style={{width:(item.value/max*100)+"%"}}/></div></div>)}
+    </div>}
+  </section>;
+}
+const moduleGroups = [
+  { title:"People & admissions", description:"Manage your school community and student lifecycle.", keys:["Students","Admissions","Staff","HR"] },
+  { title:"Teaching & learning", description:"Organise classes, learning activities and academic schedules.", keys:["Academics","Homework","Notices","Examinations","Calendar","Library"] },
+  { title:"Finance & school operations", description:"Handle collections, services, student support and records.", keys:["Finance","Queue","Grievances","Certificates","Reports"] }
+];
 
 export default function InstitutionModules({ institutionId }) {
   const [tab,setTab]=useState("Overview");
@@ -144,18 +157,42 @@ export default function InstitutionModules({ institutionId }) {
     {tab==="Overview"&&<>
       <p className="lead">Each department has its own workspace. The figures below are shared institution-wide summaries; open a module to manage its records separately.</p>
       {overview&&<div className="collegeValueGrid institutionAdminOverview">
-        <article className="panel"><h3>Students</h3><p>{overview.students}</p></article>
-        <article className="panel"><h3>Staff</h3><p>{overview.staff}</p></article>
-        <article className="panel"><h3>Courses</h3><p>{overview.courses}</p></article>
-        <article className="panel"><h3>Fees collected</h3><p>{money(overview.collectedPaise)}</p></article>
+        <article className="panel"><h3>Total students</h3><p>{overview.students}</p><small>Active institution records</small></article>
+        <article className="panel"><h3>Staff members</h3><p>{overview.staff}</p><small>School workforce</small></article>
+        <article className="panel"><h3>Courses / classes</h3><p>{overview.courses}</p><small>Academic catalogue</small></article>
+        <article className="panel"><h3>Fees collected</h3><p>{money(overview.collectedPaise)}</p><small>Recorded payments</small></article>
       </div>}
-      <div className="institutionDashboardWelcome"><div><strong>Welcome to your school workspace</strong><p>Use the left navigation to manage academic activities, students, staff, fees and school operations. Each section opens in this workspace.</p></div><span>🏫</span></div>
-      <div className="institutionModuleLauncherGrid" aria-label="School management modules">
-        {moduleCards.map(item=><button type="button" className="institutionModuleLauncher" key={item.key} onClick={()=>{setMessage("");setError("");setTab(item.key);}}>
-          <span className="institutionModuleLauncherIcon"><SecureIcon name={item.icon} size={23} /></span>
-          <span className="institutionModuleLauncherCopy"><strong>{item.title}</strong><small>{item.description}</small></span>
-          <span className="institutionModuleLauncherAction">Open <span aria-hidden="true">→</span></span>
-        </button>)}
+      <section className="institutionDashboardInsights">
+        <div className="institutionInsightsIntro"><div><span className="institutionDashboardEyebrow">INSTITUTION ANALYTICS</span><h3>School performance at a glance</h3><p>Charts update from records currently available to this school account.</p></div><span className="institutionLiveIndicator"><i/> Live school records</span></div>
+        <div className="institutionAnalyticsGrid">
+          <DashboardBarChart title="Students by class / programme" subtitle="Current student directory distribution" items={Object.entries(students.reduce((acc,s)=>{const label=(s.program||s.department||"Unassigned").trim()||"Unassigned";acc[label]=(acc[label]||0)+1;return acc;},{})).sort((a,b)=>b[1]-a[1]).slice(0,7).map(([label,value])=>({label,value}))}/>
+          <DashboardBarChart title="Fee invoice status" subtitle="Invoice amounts grouped by current status" items={Object.entries(invoices.reduce((acc,i)=>{const label=(i.status||"unknown").replace(/_/g," ");acc[label]=(acc[label]||0)+Number(i.amountPaise||0)/100;return acc;},{})).map(([label,value])=>({label,value:Math.round(value)})).sort((a,b)=>b.value-a.value)} emptyLabel="No fee invoices recorded yet."/>
+        </div>
+        <div className="institutionDashboardQuickStats">
+          <article><span>Admission requests</span><strong>{admissionApplications.length}</strong><small>{admissionApplications.filter(a=>a.status==="pending"||a.status==="submitted").length} awaiting review</small></article>
+          <article><span>Course enrolments</span><strong>{enrollments.length}</strong><small>Current course assignments</small></article>
+          <article><span>Outstanding invoice balance</span><strong>{money(invoices.reduce((sum,i)=>sum+Math.max(0,Number(i.amountPaise||0)-Number(i.paidPaise||0)),0))}</strong><small>Based on fee ledger records</small></article>
+        </div>
+      </section>
+      <section className="institutionDashboardWelcome" aria-label="School dashboard introduction">
+        <div className="institutionDashboardWelcomeCopy">
+          <span className="institutionDashboardEyebrow">SCHOOL OVERVIEW</span>
+          <strong>Your school, all in one place</strong>
+          <p>Monitor key figures, open the right workspace and manage daily school operations from one organised dashboard.</p>
+        </div>
+        <div className="institutionDashboardWelcomeMark" aria-hidden="true"><span>🏫</span><small>SecureID School Workspace</small></div>
+      </section>
+      <div className="institutionModuleGroups" aria-label="School management modules">
+        {moduleGroups.map(group=><section className="institutionModuleGroup" key={group.title}>
+          <div className="institutionModuleGroupHeading"><div><h3>{group.title}</h3><p>{group.description}</p></div><span>{group.keys.length} workspaces</span></div>
+          <div className="institutionModuleLauncherGrid">
+            {group.keys.map(key=>moduleCards.find(item=>item.key===key)).filter(Boolean).map(item=><button type="button" className="institutionModuleLauncher" key={item.key} onClick={()=>{setMessage("");setError("");setTab(item.key);}}>
+              <span className="institutionModuleLauncherIcon"><SecureIcon name={item.icon} size={23} /></span>
+              <span className="institutionModuleLauncherCopy"><strong>{item.title}</strong><small>{item.description}</small></span>
+              <span className="institutionModuleLauncherAction">Open <span aria-hidden="true">→</span></span>
+            </button>)}
+          </div>
+        </section>)}
       </div>
       <p className="collegePrivacyNote">Staff account linking requires an exact matching email and active institution membership; linking does not grant additional permissions. Online fee links require configured Razorpay credentials and are settled only by signed webhooks. All writes remain institution-scoped and audited.</p>
     </>}
