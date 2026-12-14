@@ -40,19 +40,8 @@ The Railway on-volume isolated restore drill associated with this 13 November ev
 - Encrypted backup: `secureid-2026-11-19T12-20-39-248Z.backup.json`; 3,080,487 bytes; SHA-256 `89325117f76faa27353ffae77ffbf448cc72df8a1383d176628a634e13485452`.
 - Private GitHub Actions artifact: `secureid-encrypted-backup-44522980025`, artifact ID `14528981106`; ZIP size 3,081,097 bytes; ZIP SHA-256 `3bbc62a065449f01c2822fc101da03f32b3ff90c40007f3b7ba686cfadb31a85`; expires `2026-12-19T12:20:40Z`.
 - Production on-volume restore drill at `2026-11-19T12:21:09Z` passed SQLite integrity and restored 109 tables, but both source and restored backup contained zero active document records and zero document blobs; `documentRestoreVerified=false`.
-- **Not yet verified:** restoring the actual off-site GitHub artifact into a disposable isolated environment and decrypting/reading a synthetic document. The latest drill does not prove recovery of a real student document.
+- At the time of this 2026-11-19 export, an isolated restore from the actual off-site artifact had not yet been completed. The subsequent 2026-12-14 restore evidence is recorded below; the absence of active documents in the later artifact still means real user-document recovery is unproven.
 - Keep the artifact as a temporary additional copy only. Its 30-day retention, shared Actions quota and workflow-run deletion risk remain.
-
-### Latest off-site restore verification — 2026-12-14
-
-- Private vault workflow run: [49298397823 (run #39)](https://github.com/dubeyjii91/secureid-backup-vault/actions/runs/49298397823), completed successfully.
-- The workflow downloaded the encrypted artifact from private GitHub Actions storage, checked the manifest/hash, and posted the exact encrypted bytes to the token-protected Railway restore-drill endpoint.
-- Railway decrypted the artifact with its server-held backup key and restored it into isolated temporary database/document paths.
-- Result: SQLite `integrity_check = ok`; 126 tables; document record-to-blob mapping checks passed. The source artifact contained zero active document records and zero document blobs; restored document records/blobs were therefore also zero.
-- **What this proves:** retrieval of the actual off-site artifact, manifest/hash integrity, authenticated decryption, isolated database restore, SQLite integrity, and empty document-store reconciliation.
-- **What it does not prove:** recovery of a real user document. The source artifact contained no active document records or blobs.
-- PR #261 separately verifies a synthetic AES-256-GCM document can be restored and decrypted with the application's actual helper, and that tampered ciphertext is rejected. This is synthetic CI evidence, not a real-user recovery result.
-- The private vault workflow's artifact retention is 30 days; the separate app-repository backup workflow retains its artifacts for 7 days.
 
 ### Historical independent artifact retrieval check — 2026-11-20
 
@@ -63,13 +52,13 @@ The Railway on-volume isolated restore drill associated with this 13 November ev
 
 ## Latest off-site restore verification — 2026-12-14
 
-- Private vault workflow run: [49289756155 (attempt 2)](https://github.com/dubeyjii91/secureid-backup-vault/actions/runs/49289756155). The export job and the `verify-offsite-restore` job both completed successfully. Attempt 1 had returned HTTP 404 while the new Railway endpoint was still deploying; attempt 2 ran after deployment completed.
-- The workflow downloaded the encrypted artifact back from private GitHub Actions storage, checked the extracted file's SHA-256, filename, and byte count against its manifest, then posted those exact bytes to the token-protected Railway restore-drill endpoint.
-- Railway decrypted the artifact with its server-held backup key and restored it into isolated temporary database/document paths. Result: SQLite `integrity_check = ok`; 126 tables; database document records = 0; document blobs = 0; restored document records = 0; restored document blobs = 0; record/blob reconciliation = true.
-- **What this proves:** off-site artifact retrieval, manifest/hash integrity, AES-GCM authenticated decryption, isolated database restore, SQLite integrity, and empty document-store reconciliation all passed for this artifact.
-- **What it does not prove:** the production snapshot contained no active document records or blobs. Therefore real user-document/blob recovery is still unproven. The synthetic document restore integration test passes in SecureID CI, but it is not a substitute for a non-production end-to-end test using a real encrypted document fixture.
-- Application restore endpoint was deployed from SecureID commit `646af667c7ebf34bd0353c90030e7d41412a60b0` (Railway deployment `4f02481b-cd34-47c0-8199-60c1e6fcda0d`, SUCCESS).
-- The private vault workflow retains artifacts for 30 days. This is a temporary GitHub Actions artifact, not permanent archival storage. The separate public-app repository workflow `.github/workflows/scheduled-encrypted-backup.yml` is configured for 7 days and is not the private vault's 30-day retention policy.
+- Latest private vault workflow run: [49298397823 (run #39)](https://github.com/dubeyjii91/secureid-backup-vault/actions/runs/49298397823), completed successfully. The earlier 2026-12-14 run [49289756155](https://github.com/dubeyjii91/secureid-backup-vault/actions/runs/49289756155) also completed the export and isolated restore path.
+- The workflow downloaded the encrypted artifact from private GitHub Actions storage, verified its manifest/hash, and posted the exact encrypted bytes to the token-protected Railway restore-drill endpoint.
+- Railway decrypted the artifact with its server-held backup key and restored it into isolated temporary database/document paths. Result: SQLite `integrity_check = ok`; 126 tables; document record-to-blob mapping checks passed. The source artifact contained zero active document records and zero document blobs; restored document records/blobs were therefore also zero.
+- **What this proves:** off-site artifact retrieval, manifest/hash integrity, AES-GCM authenticated decryption, isolated database restore, SQLite integrity, and empty document-store reconciliation.
+- **What it does not prove:** recovery of a real user document. The source snapshot contained no active document records or blobs.
+- PR #261 separately verifies a synthetic AES-256-GCM document can be restored and decrypted with the application's actual helper, and that tampered ciphertext is rejected. This is synthetic CI evidence, not real-user recovery.
+- The private vault workflow retains artifacts for 30 days. The separate app-repository workflow retains its artifact for 7 days; these are distinct retention policies.
 - Railway HTTP request records show repeated `/api/health/ready` HTTP 200 responses on 2026-12-14 before the documentation-only deployment. The later deployment reached SUCCESS and Railway reported Online 1/1, but no new public GET response was captured after that deployment; do not infer an exact post-deploy HTTP response from the earlier records.
 
 ## Security and retention
