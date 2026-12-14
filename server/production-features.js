@@ -23,6 +23,7 @@ import { registerInstitutionHR } from "./institution-hr.js";
 import { registerInstitutionCalendar } from "./institution-calendar.js";
 import { registerInstitutionSchoolPosts } from "./institution-school-posts.js";
 import { registerStudentAdmissions } from "./student-admissions.js";
+import { registerScholarshipTracker } from "./scholarship-tracker.js";
 import { registerSecureIdMonetization } from "./secureid-monetization.js";
 import { getInstitutionStorageEntitlement, registerSecureIdEntitlements } from "./secureid-entitlements.js";
 import { registerInstitutionPartnership } from "./institution-partnership.js";
@@ -2930,6 +2931,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
   registerInstitutionSchoolPosts({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionPartnership({ app, database, requireAuth, enforceSameOrigin });
   registerStudentAdmissions({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, encrypt: value => jsonEncrypt(value,key), decrypt: value => jsonDecrypt(value,key) });
+  registerScholarshipTracker({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, encrypt: value => jsonEncrypt(value,key), decrypt: value => jsonDecrypt(value,key) });
   registerSecureIdMonetization({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin });
   registerSecureIdEntitlements({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin });
 
