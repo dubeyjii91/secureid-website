@@ -1,0 +1,89 @@
+import { chromium } from "playwright";
+
+const baseURL = process.env.BASE_URL || "http://127.0.0.1:4173";
+const browser = await chromium.launch({ headless: true });
+const now = new Date().toISOString();
+const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+const empty = {
+  success: true, requests: [], submissions: [], memberships: [],
+  students: [], staff: [], invoices: [], payments: [], refunds: [],
+  courses: [], enrollments: [], sections: [], assessments: [], entries: [],
+  events: [], posts: [], items: [], tickets: [], grievances: [], books: [],
+  loans: [], certificates: [], requests: [], queue: [], counters: [],
+  leaves: [], attendance: [], results: [], exams: [], reports: [],
+  canManage: true, canReview: true, canRequest: true,
+  overview: { students: 0, staff: 0, courses: 0, collectedPaise: 0 },
+  summary: { students: 0, staff: 0, courses: 0, collectedPaise: 0 }
+};
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const pageErrors = [];
+  const apiFailures = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+
+  await page.route("**/api/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const method = request.method();
+
+    if (path === "/api/auth/csrf" && method === "GET") {
+      return route.fulfill({ ...json({ success: true }), headers: { "set-cookie": "secureid.csrf=synthetic-school-admin-token; Path=/; SameSite=Lax" } });
+    }
+    if (path === "/api/auth/session" && method === "GET") {
+      return route.fulfill(json({ user: { email: "principal@secureid.test", role: "user", mfaVerified: true }, wallet: { risk: 0, locked: false } }));
+    }
+    if (path === "/api/college-pilot/requests" && method === "GET") return route.fulfill(json({ requests: [] }));
+    if (path === "/api/institutions/memberships" && method === "GET") {
+      return route.fulfill(json({ memberships: [{ institutionId: "qa-school-150", institutionName: "SecureID QA School", role: "institution_admin", status: "active", joinedAt: now }] }));
+    }
+    if (path === "/api/institutions/review-queue" && method === "GET") return route.fulfill(json({ submissions: [] }));
+
+    if (method === "GET") return route.fulfill(json({
+      ...empty,
+      students: [], staff: [], invoices: [], courses: [], enrollments: [],
+      sections: [], assessments: [], entries: [], events: [], posts: [],
+      overview: { students: 0, staff: 0, courses: 0, collectedPaise: 0 }
+    }));
+
+    apiFailures.push(method + " " + path);
+    return route.fulfill(json({ message: "Unexpected write in read-only acceptance test: " + method + " " + path }, 405));
+  });
+
+  const response = await page.goto(baseURL, { waitUntil: "networkidle" });
+  if (!response?.ok()) throw new Error("Preview homepage did not return HTTP 200.");
+  await page.getByRole("button", { name: /Continue securely/i }).click();
+  await page.getByRole("button", { name: "School / College Management" }).click();
+  await page.getByRole("heading", { name: "Your school / college memberships" }).waitFor();
+  await page.getByRole("heading", { name: "Institution Admin Dashboard" }).waitFor();
+  await page.getByText("SecureID QA School").waitFor();
+
+  const modules = [
+    ["Student Management", "Student Management"],
+    ["Staff Management", "Staff Management"],
+    ["Academics", "Academics"],
+    ["Homework & Assignments", "Homework & Assignments"],
+    ["Notices & Circulars", "Notices & Circulars"],
+    ["Finance & Fees", "Finance & Fees"],
+    ["Service Queue", "Service Queue"],
+    ["Library", "Library"],
+    ["Academic Calendar", "Academic Calendar"],
+    ["Examinations", "Examinations"],
+    ["Grievances & Helpdesk", "Grievances & Helpdesk"],
+    ["Certificates", "Certificates"],
+    ["Reports & Exports", "Reports & Exports"],
+    ["HR & Staff Operations", "HR & Staff Operations"]
+  ];
+
+  for (const [label, heading] of modules) {
+    await page.getByRole("button", { name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
+    await page.getByRole("heading", { name: heading, exact: true }).waitFor({ timeout: 5000 });
+  }
+
+  if (pageErrors.length) throw new Error("Browser JavaScript errors: " + pageErrors.join("; "));
+  if (apiFailures.length) throw new Error("Unexpected API writes: " + apiFailures.join("; "));
+  console.log("PASS synthetic Institution Admin school-module acceptance smoke: principal dashboard, institution membership, and all 14 academic/administrative module workspaces opened without browser errors. Read-only synthetic data only; not a live institution acceptance test.");
+} finally {
+  await browser.close();
+}
