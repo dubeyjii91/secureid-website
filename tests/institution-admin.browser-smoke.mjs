@@ -76,7 +76,8 @@ try {
   await page.getByRole("heading", { name: "SecureID QA School", exact: true }).waitFor();
 
   const modules = [
-    ["Student Management", "Student Management"],\n    ["Admission Review", "Admission applications"],
+    ["Student Management", "Student Management"],
+    ["Admission Review", "Admission applications"],
     ["Staff Management", "Staff Management"],
     ["Academics", "Academics"],
     ["Homework & Assignments", "Homework & Assignments"],
