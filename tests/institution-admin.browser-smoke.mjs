@@ -42,7 +42,7 @@ try {
       return route.fulfill(json({ memberships: [{ institutionId: "qa-school-150", institutionName: "SecureID QA School", role: "institution_admin", status: "active", joinedAt: now }] }));
     }
     if (path === "/api/institutions/review-queue" && method === "GET") return route.fulfill(json({ submissions: [] }));
-    if (path === "/api/institutions/qa-school-150/partnership-status" && method === "GET") return route.fulfill(json({
+    if (path === "/api/institutions/qa-school-150/admission-requests" && method === "GET") return route.fulfill(json({success:true,applications:[{id:"synthetic-admission-1",institutionId:"qa-school-150",studentUserId:"synthetic-student",studentEmail:"applicant@secureid.test",fullName:"Synthetic Applicant",course:"Class 3",department:"Primary",academicYear:"2026-2027",admissionYear:"2026",studentNumber:"QA-003",message:"Synthetic browser test",status:"submitted",consentVersion:"admissions-v1",consentedAt:now,createdAt:now,updatedAt:now}]}));\n    if (path === "/api/institutions/qa-school-150/partnership-status" && method === "GET") return route.fulfill(json({
       institution: { id: "qa-school-150", name: "SecureID QA School" },
       profile: { identityStatus: "pending", representativeStatus: "pending", agreementStatus: "draft", paymentStatus: "not_required", connectionMode: "dashboard", connectionStatus: "not_connected", notes: "" },
       subscription: { planKey: "school-pilot", status: "pilot", startsAt: null, endsAt: null },
@@ -75,7 +75,7 @@ try {
   await page.getByRole("heading", { name: "SecureID QA School", exact: true }).waitFor();
 
   const modules = [
-    ["Student Management", "Student Management"],
+    ["Student Management", "Student Management"],\n    ["Admission Review", "Admission applications"],
     ["Staff Management", "Staff Management"],
     ["Academics", "Academics"],
     ["Homework & Assignments", "Homework & Assignments"],
@@ -98,7 +98,7 @@ try {
 
   if (pageErrors.length) throw new Error("Browser JavaScript errors: " + pageErrors.join("; "));
   if (apiFailures.length) throw new Error("Unexpected API writes: " + apiFailures.join("; "));
-  console.log("PASS synthetic Institution Admin school-module acceptance smoke: principal dashboard, institution membership, and all 14 academic/administrative module workspaces opened without browser errors. Read-only synthetic data only; not a live institution acceptance test.");
+  console.log("PASS synthetic Institution Admin school-module acceptance smoke: principal dashboard, institution membership, and all 15 academic/administrative module workspaces opened without browser errors. Read-only synthetic data only; not a live institution acceptance test.");
 } finally {
   await browser.close();
 }
