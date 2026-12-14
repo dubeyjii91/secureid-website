@@ -26,6 +26,7 @@ export function registerSchoolRegistration({app,database,requireAuth,requireMfaP
  app.post("/api/admin/school-registration/requests/:requestId/approve",enforceSameOrigin,requireAuth,owner,(req,res,next)=>{try{
   const rid=clean(req.params.requestId,128),row=database.prepare("SELECT * FROM school_registration_requests WHERE id=?").get(rid);if(!row)return fail(res,404,"School registration request was not found.");if(row.status!=="pending")return fail(res,409,"This request has already been decided.");
   const data=decode(row),principal=database.prepare("SELECT id,email FROM users WHERE id=?").get(row.requester_user_id);if(!principal)return fail(res,409,"The requesting account no longer exists.");
+  const ownerEmail=String(process.env.OWNER_EMAIL||"").trim().toLowerCase();if(principal.id===req.user.id||(ownerEmail&&String(principal.email||"").trim().toLowerCase()===ownerEmail))return fail(res,403,"The SecureID Platform Owner account cannot be provisioned as an institution administrator.","PLATFORM_OWNER_ISOLATED");
   const institutionId=id(),membershipId=id(),ts=now();
   try{database.exec("BEGIN IMMEDIATE");
    if(database.prepare("SELECT id FROM institutions WHERE lower(name)=lower(?) LIMIT 1").get(data.schoolName)) {
