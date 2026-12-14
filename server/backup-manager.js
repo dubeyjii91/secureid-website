@@ -38,7 +38,7 @@ function countBackupDocuments(filename){
   const names=new Set();
   const documentDigests=documents.map(document=>{
     const name=String(document?.name||"");
-    if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\\.json$/i.test(name) ||
+    if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/i.test(name) ||
        typeof document?.data!=="string" ||
        Buffer.from(document.data,"base64").toString("base64")!==document.data ||
        names.has(name)){
@@ -215,7 +215,7 @@ export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
       if(tables.includes("secure_documents"))restoredDatabaseDocumentRecordCount=Number(restored.prepare("SELECT COUNT(*) AS n FROM secure_documents WHERE deleted_at IS NULL").get().n);
     }finally{ restored.close(); }
     const restoredDocumentNames=existsSync(restoredDocuments)
-      ? readdirSync(restoredDocuments).filter(name=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\\.json$/i.test(name))
+      ? readdirSync(restoredDocuments).filter(name=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/i.test(name))
       : [];
     const restoredDocumentCount=restoredDocumentNames.length;
     const restoredDocumentBytesMatch=sourceCounts.documents.every(({name,sha256})=>{
