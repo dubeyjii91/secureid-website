@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from "node:crypto";
-import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, createReadStream, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 function backupAlertConfiguration(){
@@ -26,6 +26,21 @@ export function resolveDocumentStorageDirectory(env=process.env){
   return env.NODE_ENV==="production" ? "/data/secureid-documents" : "./data/secureid-documents";
 }
 
+function restoredDocumentMatches(directory,name,expectedSha256){
+  // Open once, then validate and read through the same descriptor. This avoids
+  // a path-based stat/read TOCTOU window if the directory entry is replaced.
+  let descriptor;
+  try{
+    descriptor=openSync(path.join(directory,name),"r");
+    if(!fstatSync(descriptor).isFile())return false;
+    return createHash("sha256").update(readFileSync(descriptor)).digest("hex")===expectedSha256;
+  }catch{
+    return false;
+  }finally{
+    if(descriptor!==undefined)closeSync(descriptor);
+  }
+}
+
 function countBackupDocuments(filename){
   const payload=JSON.parse(readFileSync(filename,"utf8"));
   const decipher=createDecipheriv("aes-256-gcm",backupKey(),Buffer.from(payload.iv,"base64"));
@@ -34,7 +49,20 @@ function countBackupDocuments(filename){
   const actualHash=createHash("sha256").update(plaintext).digest("hex");
   if(actualHash!==payload.sha256)throw new Error("Encrypted backup checksum validation failed.");
   const content=JSON.parse(plaintext.toString("utf8"));
-  return {documentCount:Array.isArray(content.documents)?content.documents.length:0,databaseDocumentRecordCount:Number(content.databaseDocumentRecordCount||0)};
+  const documents=Array.isArray(content.documents)?content.documents:[];
+  const names=new Set();
+  const documentDigests=documents.map(document=>{
+    const name=String(document?.name||"");
+    if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/i.test(name) ||
+       typeof document?.data!=="string" ||
+       Buffer.from(document.data,"base64").toString("base64")!==document.data ||
+       names.has(name)){
+      throw new Error("Encrypted backup contains an invalid document entry.");
+    }
+    names.add(name);
+    return {name,sha256:createHash("sha256").update(Buffer.from(document.data,"base64")).digest("hex")};
+  });
+  return {documentCount:documents.length,databaseDocumentRecordCount:Number(content.databaseDocumentRecordCount||0),documents:documentDigests};
 }
 
 let status = { enabled:false, lastRunAt:null, lastSuccessAt:null, lastError:null, lastFile:null, alertingConfigured:isBackupAlertingConfigured() };
@@ -201,10 +229,16 @@ export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
       tableCount=tables.length;
       if(tables.includes("secure_documents"))restoredDatabaseDocumentRecordCount=Number(restored.prepare("SELECT COUNT(*) AS n FROM secure_documents WHERE deleted_at IS NULL").get().n);
     }finally{ restored.close(); }
-    const restoredDocumentCount=existsSync(restoredDocuments)
-      ? readdirSync(restoredDocuments).filter(name=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/i.test(name)).length
-      : 0;
-    const documentStorageReconciled=sourceDatabaseDocumentRecordCount===sourceDocumentCount && restoredDatabaseDocumentRecordCount===restoredDocumentCount;
+    const restoredDocumentNames=existsSync(restoredDocuments)
+      ? readdirSync(restoredDocuments).filter(name=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/i.test(name))
+      : [];
+    const restoredDocumentCount=restoredDocumentNames.length;
+    const restoredDocumentBytesMatch=sourceCounts.documents.every(({name,sha256})=>{
+      return restoredDocumentMatches(restoredDocuments,name,sha256);
+    });
+    const documentStorageReconciled=sourceDatabaseDocumentRecordCount===sourceDocumentCount &&
+      restoredDatabaseDocumentRecordCount===restoredDocumentCount &&
+      restoredDocumentCount===sourceDocumentCount && restoredDocumentBytesMatch;
     const documentRestoreVerified=sourceDocumentCount>0 && documentStorageReconciled && restoredDocumentCount===sourceDocumentCount;
     if(!documentStorageReconciled)throw new Error("Document storage reconciliation failed: backup DB records="+sourceDatabaseDocumentRecordCount+", backup blobs="+sourceDocumentCount+", restored DB records="+restoredDatabaseDocumentRecordCount+", restored blobs="+restoredDocumentCount+".");
     const resultSummary={success:true,backup:path.basename(backup.fullPath),databaseIntegrity:"ok",tableCount,sourceDatabaseDocumentRecordCount,sourceDocumentCount,restoredDatabaseDocumentRecordCount,restoredDocumentCount,documentStorageReconciled,documentRestoreVerified,isolated:true};
