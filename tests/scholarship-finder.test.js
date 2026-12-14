@@ -48,7 +48,10 @@ test("scheme pre-check uses explicit three-state conditions and published thresh
   assert.match(finder, /Not enrolled in a diploma course/);
   assert.match(finder, /No drop year after Class XII/);
   assert.match(finder, /Not receiving another scholarship or fee reimbursement/);
-  assert.match(finder, /Top Class Schools list/);\n  assert.match(finder, /Check live NSP notice · state-specific/);\n  assert.match(finder, /Rajasthan, Keralam and Karnataka/);\n  assert.match(finder, /Number\.isFinite/);
+  assert.match(finder, /Top Class Schools list/);
+  assert.match(finder, /Check live NSP notice · state-specific/);
+  assert.match(finder, /Rajasthan, Keralam and Karnataka/);
+  assert.match(finder, /Number\.isFinite/);
   assert.match(finder, /does not save income or academic answers/);
   assert.match(finder, /PM_USP_CSSS_guidelines_updated\.pdf/);
   assert.match(finder, /pm-yasasvi/);
