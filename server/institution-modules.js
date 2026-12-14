@@ -300,7 +300,7 @@ export function registerInstitutionModules({
       if(new Set(emails).size!==emails.length) return fail(res,400,"Remove duplicate email addresses before enrolling students.");
       const department=safeText(req.body?.department,100),program=safeText(req.body?.program,120),academicYear=safeText(req.body?.academicYear,20);
       const courseId=safeText(req.body?.courseId,128),sectionId=safeText(req.body?.sectionId,128);
-      if(!program||!/^20\d{2}-\d{2}$/.test(academicYear)) return fail(res,400,"Class / program and a valid academic year are required.");
+      if(!program||!/^20\d{2}-20\d{2}$/.test(academicYear)) return fail(res,400,"Class / program and a valid academic year are required.");
       let course=null;
       if(courseId){
         course=database.prepare("SELECT id,academic_year AS academicYear FROM institution_courses WHERE id=? AND institution_id=?").get(courseId,institutionId);
