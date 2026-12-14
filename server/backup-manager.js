@@ -161,15 +161,18 @@ export function runEncryptedBackup(){
   }
 }
 
-export function runEncryptedBackupRestoreDrill(){
+export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
   const backupDir=process.env.BACKUP_DIR || (process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH,"secureid-backups") : "./data/backups");
-  if(!existsSync(backupDir)) throw new Error("Encrypted backup directory does not exist.");
-  const candidates=readdirSync(backupDir)
+  if(!backupPathOverride && !existsSync(backupDir)) throw new Error("Encrypted backup directory does not exist.");
+  const candidates=existsSync(backupDir) ? readdirSync(backupDir)
     .filter(name=>/^secureid-.*\.backup\.json$/.test(name))
     .map(name=>({name,fullPath:path.join(backupDir,name),mtime:statSync(path.join(backupDir,name)).mtimeMs}))
-    .sort((a,b)=>b.mtime-a.mtime);
-  if(!candidates.length) throw new Error("No encrypted production backup is available for the restore drill.");
-  const backup=candidates[0];
+    .sort((a,b)=>b.mtime-a.mtime) : [];
+  if(!backupPathOverride && !candidates.length) throw new Error("No encrypted production backup is available for the restore drill.");
+  const backup=backupPathOverride
+    ? {name:path.basename(backupPathOverride),fullPath:path.resolve(backupPathOverride),mtime:statSync(backupPathOverride).mtimeMs}
+    : candidates[0];
+  if(!statSync(backup.fullPath).isFile()) throw new Error("Restore drill input must be a regular backup file.");
   const sourceCounts=countBackupDocuments(backup.fullPath);
   const sourceDocumentCount=sourceCounts.documentCount;
   const sourceDatabaseDocumentRecordCount=sourceCounts.databaseDocumentRecordCount;

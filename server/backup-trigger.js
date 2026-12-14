@@ -1,5 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, createWriteStream, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { rateLimit } from "express-rate-limit";
 
 const MINIMUM_TOKEN_LENGTH = 32;
@@ -19,7 +23,7 @@ function setPrivateHeaders(response) {
   response.setHeader("X-Content-Type-Options", "nosniff");
 }
 
-export function registerBackupTrigger({ app, runBackup, getBackupFile, env = process.env, now = () => new Date() }) {
+export function registerBackupTrigger({ app, runBackup, getBackupFile, runRestoreDrill = null, env = process.env, now = () => new Date() }) {
   if (!app || typeof app.post !== "function" || typeof app.get !== "function") throw new TypeError("An Express-compatible app is required.");
   if (typeof runBackup !== "function") throw new TypeError("A backup function is required.");
   if (typeof getBackupFile !== "function") throw new TypeError("A backup file provider is required.");
@@ -31,6 +35,13 @@ export function registerBackupTrigger({ app, runBackup, getBackupFile, env = pro
     legacyHeaders: false,
     message: { success: false, message: "Too many backup requests. Try again later." },
   });
+  const backupRestoreDrillRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 2,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: "Too many restore verification requests. Try again later." },
+  });
   const backupDownloadRateLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 4,
@@ -40,6 +51,7 @@ export function registerBackupTrigger({ app, runBackup, getBackupFile, env = pro
   });
 
   let running = false;
+  let restoreDrillRunning = false;
 
   app.post("/api/internal/backup/run", backupTriggerRateLimit, async (req, res) => {
     setPrivateHeaders(res);
@@ -75,6 +87,66 @@ export function registerBackupTrigger({ app, runBackup, getBackupFile, env = pro
       return res.status(500).json({ success: false, message: "Encrypted backup failed." });
     } finally {
       running = false;
+    }
+  });
+
+  app.post("/api/internal/backup/restore-drill", backupRestoreDrillRateLimit, async (req, res) => {
+    setPrivateHeaders(res);
+    const configuredToken = String(env.BACKUP_TRIGGER_TOKEN || "");
+    if (configuredToken.length < MINIMUM_TOKEN_LENGTH) return res.status(404).json({ success: false, message: "Backup restore verification is not enabled." });
+    if (!authorized(req, configuredToken)) return res.status(401).json({ success: false, message: "Unauthorized." });
+    if (typeof runRestoreDrill !== "function") return res.status(404).json({ success: false, message: "Backup restore verification is not enabled." });
+    const contentType = String(req.headers?.["content-type"] || "").split(";")[0].trim().toLowerCase();
+    if (contentType !== "application/octet-stream") return res.status(415).json({ success: false, message: "Use application/octet-stream for the encrypted backup artifact." });
+    const contentLength = Number(req.headers?.["content-length"] || 0);
+    if (contentLength > MAX_OFFSITE_BACKUP_BYTES) return res.status(413).json({ success: false, message: "Encrypted backup exceeds the restore verification limit." });
+    if (restoreDrillRunning) return res.status(409).json({ success: false, message: "A restore verification is already running." });
+
+    const tempRoot = mkdtempSync(path.join(os.tmpdir(), "secureid-offsite-restore-"));
+    const tempBackup = path.join(tempRoot, "offsite-artifact.backup.json");
+    restoreDrillRunning = true;
+    try {
+      let receivedBytes = 0;
+      const byteLimit = new Transform({
+        transform(chunk, encoding, callback) {
+          receivedBytes += chunk.length;
+          if (receivedBytes > MAX_OFFSITE_BACKUP_BYTES) {
+            const error = new Error("Backup artifact exceeds the restore verification limit.");
+            error.code = "BACKUP_TOO_LARGE";
+            callback(error);
+            return;
+          }
+          callback(null, chunk);
+        }
+      });
+      await pipeline(req, byteLimit, createWriteStream(tempBackup, { flags: "wx", mode: 0o600 }));
+      if (receivedBytes < 1) return res.status(400).json({ success: false, message: "Provide an encrypted backup artifact." });
+      const result = await Promise.resolve().then(() => runRestoreDrill(tempBackup));
+      if (!result?.success || result.databaseIntegrity !== "ok" || result.documentStorageReconciled !== true || result.isolated !== true) {
+        throw new Error("Isolated off-site restore verification did not meet its integrity checks.");
+      }
+      return res.status(200).json({
+        success: true,
+        databaseIntegrity: result.databaseIntegrity,
+        tableCount: result.tableCount,
+        sourceDatabaseDocumentRecordCount: result.sourceDatabaseDocumentRecordCount,
+        sourceDocumentCount: result.sourceDocumentCount,
+        restoredDatabaseDocumentRecordCount: result.restoredDatabaseDocumentRecordCount,
+        restoredDocumentCount: result.restoredDocumentCount,
+        documentStorageReconciled: result.documentStorageReconciled,
+        documentRestoreVerified: result.documentRestoreVerified,
+        isolated: true
+      });
+    } catch (error) {
+      if (error?.code === "BACKUP_TOO_LARGE" || error?.code === "ERR_STREAM_PREMATURE_CLOSE") {
+        const status = error.code === "BACKUP_TOO_LARGE" ? 413 : 400;
+        return res.status(status).json({ success: false, message: status === 413 ? "Encrypted backup exceeds the restore verification limit." : "Encrypted backup upload was incomplete." });
+      }
+      console.error(JSON.stringify({ level: "error", event: "offsite_backup_restore_verification_failed", errorType: error?.name || "Error" }));
+      return res.status(500).json({ success: false, message: "Off-site backup restore verification failed." });
+    } finally {
+      restoreDrillRunning = false;
+      rmSync(tempRoot, { recursive: true, force: true });
     }
   });
 
