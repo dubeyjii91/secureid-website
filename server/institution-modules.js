@@ -834,7 +834,7 @@ export function registerInstitutionModules({
       if(!course)return fail(res,404,"Course was not found.");
       const studentOnly=member.role==="student";
       const assessments=database.prepare(`
-        SELECT a.id,a.title,a.exam_date AS examDate,a.total_marks_hundredths AS totalMarksHundredths,
+        SELECT a.id,a.course_id AS courseId,a.title,a.exam_date AS examDate,a.total_marks_hundredths AS totalMarksHundredths,
           r.marks_hundredths AS marksHundredths
         FROM institution_assessments a
         LEFT JOIN institution_assessment_results r ON r.assessment_id=a.id ${studentOnly?"AND r.student_user_id=?":""}
