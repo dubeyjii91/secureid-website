@@ -17,14 +17,14 @@ if (!startPattern.test(source)) {
   throw new Error('Expo CLI tar extraction start did not match; refusing an unsafe patch.');
 }
 source = source.replace(startPattern, (_match, extractCall) =>
-  'const extraction = ' + extractCall + '({\\n        input: transformStream,\\n'
+  'const extraction = ' + extractCall + '({\n        input: transformStream,\n'
 );
 
-const endPattern = /(\\n\\s*fileList\\s*\\n\\s*\\)\\s*\\n\\s*\\);)/;
+const endPattern = /(\n\s*fileList\s*\n\s*\)\s*\n\s*\);)/;
 if (!endPattern.test(source)) {
   throw new Error('Expo CLI tar extraction end did not match; refusing an unsafe patch.');
 }
-source = source.replace(endPattern, '\\n      fileList\\n    );\\n  await pipeline(stream, transformStream);\\n  await extraction;');
+source = source.replace(endPattern, '\n      fileList\n    );\n  await pipeline(stream, transformStream);\n  await extraction;');
 
 fs.writeFileSync(cliFile, source);
 console.log('Patched Expo SDK 54 to pass the template stream through tar v8 input API.');
