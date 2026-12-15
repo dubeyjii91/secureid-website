@@ -26,13 +26,13 @@ const pipelineStart = body.search(/await\s+pipeline\s*\(/);
 if (pipelineStart < 0) {
   throw new Error('Could not locate the tar extraction pipeline inside extractNpmTarballAsync.');
 }
-const extractStart = body.slice(pipelineStart).search(/(?:\(0,\s*)?(?:tar_1(?:\.default)?\.extract|tarExtract)(?:\))?\s*\(\s*\{/);
+const extractStart = body.slice(pipelineStart).search(/(?:\\(0,\\s*)?[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*\\.extract(?:\\))?\\s*\\(\\s*\\{/);
 if (extractStart < 0) {
   throw new Error('Could not locate the tar extract call inside extractNpmTarballAsync.');
 }
 const absoluteExtractStart = pipelineStart + extractStart;
 const prefix = body.slice(0, absoluteExtractStart);
-const callMatch = body.slice(absoluteExtractStart).match(/^((?:\(0,\s*)?(?:tar_1(?:\.default)?\.extract|tarExtract)(?:\))?)\s*\(\s*\{/);
+const callMatch = body.slice(absoluteExtractStart).match(/^((?:\\(0,\\s*)?[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*\\.extract(?:\\))?)\\s*\\(\\s*\\{/);
 if (!callMatch) {
   throw new Error('Could not safely identify the Expo tar extract function.');
 }
