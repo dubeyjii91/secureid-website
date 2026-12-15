@@ -35,6 +35,9 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Refresh Expo SDK 54 CLI and bundled native template
+        run: npm install --no-save --package-lock=false expo@54.0.55
+
       - name: Validate Expo app configuration
         run: npx expo config --type public
 
