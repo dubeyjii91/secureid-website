@@ -26,7 +26,7 @@ const pipelineStart = body.search(/await\s+pipeline\s*\(/);
 if (pipelineStart < 0) {
   throw new Error('Could not locate the tar extraction pipeline inside extractNpmTarballAsync.');
 }
-const extractStart = body.slice(pipelineStart).search(/\.extract\s*\(\s*\{/);
+const extractStart = body.slice(pipelineStart).search(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\.extract\s*\(\s*\{/);
 if (extractStart < 0) {
   throw new Error('Could not locate the tar extract call inside extractNpmTarballAsync.');
 }
