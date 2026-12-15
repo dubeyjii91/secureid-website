@@ -28,7 +28,7 @@ if (pipelineStart < 0) {
 }
 const extractStart = body.slice(pipelineStart).search(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\.extract\s*\(\s*\{/);
 if (extractStart < 0) {
-  throw new Error('Could not locate the tar extract call inside extractNpmTarballAsync.');
+  throw new Error('Could not locate the tar extract call inside extractNpmTarballAsync. Source excerpt: ' + body.slice(pipelineStart, pipelineStart + 1400));
 }
 const absoluteExtractStart = pipelineStart + extractStart;
 const prefix = body.slice(0, absoluteExtractStart);
