@@ -17,8 +17,8 @@ export default function SecurityDashboard({ sessionRole = "user" }){
     try{const r=await api("/api/privacy",{method:"PUT",body:JSON.stringify(next)});setPrivacy(r.settings);setMessage("Privacy settings saved.");}
     catch(e){setMessage(e.message)}
   }
-  if(loading)return <section className="content narrow"><div className="panel activityEmpty">Loading security dashboard…</div></section>;
-  return <section className="content narrow">
+  if(loading)return <section className="content securityDashboardPage"><div className="panel activityEmpty">Loading security dashboard…</div></section>;
+  return <section className="content securityDashboardPage">
     <div className="functionHero compact"><div><div className="eyebrow dark">SECURITY DASHBOARD</div><h2>Your SecureID overview</h2><p>Review your security score, active sessions, shares and privacy controls.</p></div><div className="dashboardScore"><strong>{data?.score ?? 0}</strong><span>/100</span><small>{data?.scoreLabel || "Review"}</small></div></div>
     <div className="quickAccessHeader"><div><div className="eyebrow dark">YOUR SECUREID WORKSPACE</div><h2>What would you like to do?</h2><p>Open a dedicated workspace. Each tool keeps its own controls and workflow.</p></div></div>
     <div className="quickAccessGrid" aria-label="SecureID feature workspaces">
