@@ -69,20 +69,20 @@
 /* Security dashboard: full-width, light, readable desktop workspace. */
 #root .securityDashboardPage{width:100%!important;max-width:1760px!important;margin-inline:auto!important;padding:clamp(22px,2.5vw,42px) clamp(22px,3vw,52px)!important}
 #root .securityDashboardPage>.functionHero{display:flex!important;justify-content:space-between!important;align-items:center!important;gap:28px!important;min-height:190px!important;padding:clamp(26px,3vw,42px)!important;border:1px solid #e2e6ef!important;border-radius:22px!important;background:linear-gradient(115deg,#fff 0%,#f5f5ff 65%,#efefff 100%)!important;box-shadow:0 12px 34px rgba(31,41,77,.06)!important}
-#root .securityDashboardPage>.functionHero h2{font-size:clamp(26px,2.2vw,36px)!important;color:#20283a!important;margin:8px 0 10px!important;line-height:1.2!important}
+#root .securityDashboardPage>.functionHero h2{font-size:clamp(26px,2.2vw,36px)!important;color:#17191c!important;margin:8px 0 10px!important;line-height:1.2!important}
 #root .securityDashboardPage>.functionHero p{font-size:16px!important;max-width:64ch!important;color:#647087!important}
 #root .securityDashboardPage .dashboardScore{width:144px!important;height:144px!important;min-width:144px!important;min-height:144px!important;flex:0 0 144px!important;border:8px solid #e9e7ff!important;background:#fff!important;border-radius:50%!important;box-shadow:inset 0 0 0 1px #d9d5ff!important;gap:3px!important}
 #root .securityDashboardPage .dashboardScore strong{font-size:42px!important;color:#5145d8!important}
 #root .securityDashboardPage .dashboardScore span{color:#7b8496!important}
 #root .securityDashboardPage .dashboardScore small{color:#5145d8!important}
 #root .securityDashboardPage .quickAccessHeader{margin:34px 0 18px!important;align-items:flex-end!important}
-#root .securityDashboardPage .quickAccessHeader h2{font-size:24px!important;color:#20283a!important}
+#root .securityDashboardPage .quickAccessHeader h2{font-size:24px!important;color:#17191c!important}
 #root .securityDashboardPage .quickAccessHeader p{font-size:14px!important;color:#647087!important}
 #root .securityDashboardPage .quickAccessGrid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:16px!important;margin-bottom:28px!important}
 #root .securityDashboardPage .quickAccessCard{min-height:126px!important;grid-template-columns:48px minmax(0,1fr) 18px!important;padding:19px!important;background:#fff!important;border:1px solid #e2e6ef!important;border-radius:17px!important;box-shadow:0 5px 18px rgba(31,41,77,.045)!important}
 #root .securityDashboardPage .quickAccessCard:hover{background:#fbfaff!important;border-color:#c9c5f7!important;box-shadow:0 12px 26px rgba(56,48,130,.09)!important}
-#root .securityDashboardPage .quickAccessIcon{width:48px!important;height:48px!important;border-radius:14px!important;color:#5b52d6!important;background:#f0efff!important;border:1px solid #e5e2ff!important}
-#root .securityDashboardPage .quickAccessCopy strong{font-size:15px!important;color:#20283a!important}
+#root .securityDashboardPage .quickAccessIcon{width:48px!important;height:48px!important;border-radius:14px!important;color:#6558f5!important;background:#f1efff!important;border:1px solid #e5e2ff!important}
+#root .securityDashboardPage .quickAccessCopy strong{font-size:15px!important;color:#17191c!important}
 #root .securityDashboardPage .quickAccessCopy small{font-size:13px!important;line-height:1.5!important;color:#667187!important}
 #root .securityDashboardPage .quickAccessArrow{color:#8b91a3!important}
 #root .securityDashboardPage .dashboardGrid{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)!important;gap:18px!important;margin:0 0 18px!important}
@@ -90,14 +90,14 @@
 #root .securityDashboardPage .scorePanel h3{font-size:40px!important;color:#5145d8!important;margin:12px 0!important}
 #root .securityDashboardPage .scorePanel p{font-size:14px!important;line-height:1.65!important;color:#647087!important}
 #root .securityDashboardPage .securityStats span{padding:16px!important;border:1px solid #edf0f5!important;border-radius:13px!important;background:#f8f9fc!important;color:#566176!important;font-size:14px!important}
-#root .securityDashboardPage .securityStats b{font-size:25px!important;color:#20283a!important}
+#root .securityDashboardPage .securityStats b{font-size:25px!important;color:#17191c!important}
 #root .securityDashboardPage .systemHealthGrid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px!important}
 #root .securityDashboardPage .systemHealthGrid>div{padding:16px!important;background:#f8f9fc!important;border:1px solid #edf0f5!important;border-radius:13px!important}
 #root .securityDashboardPage .systemHealthGrid span{font-size:13px!important;color:#667187!important}
-#root .securityDashboardPage .systemHealthGrid strong{font-size:14px!important;color:#20283a!important;overflow-wrap:anywhere}
+#root .securityDashboardPage .systemHealthGrid strong{font-size:14px!important;color:#17191c!important;overflow-wrap:anywhere}
 #root .securityDashboardPage .systemHealthGrid .healthOk{color:#16805a!important}
-#root .securityDashboardPage .privacyRow{padding:16px 4px!important;color:#20283a!important}
-#root .securityDashboardPage .privacyRow span b{font-size:15px!important;color:#20283a!important}
+#root .securityDashboardPage .privacyRow{padding:16px 4px!important;color:#17191c!important}
+#root .securityDashboardPage .privacyRow span b{font-size:15px!important;color:#17191c!important}
 #root .securityDashboardPage .privacyRow small{font-size:13px!important;color:#667187!important}
 #root .securityDashboardPage .eyebrow{color:#6b64c9!important;letter-spacing:.12em!important}
 @media(max-width:1250px){#root .securityDashboardPage .quickAccessGrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}#root .securityDashboardPage .systemHealthGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
