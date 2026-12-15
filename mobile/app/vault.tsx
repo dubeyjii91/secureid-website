@@ -113,6 +113,7 @@ export default function VaultScreen() {
   }, [documents, search, selectedCategory]);
 
   async function chooseDocument() {
+    let pickerCacheUri: string | null = null;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ["application/pdf", "image/jpeg", "image/png"],
@@ -121,6 +122,9 @@ export default function VaultScreen() {
       });
       if (result.canceled) return;
       const file = result.assets[0];
+      // Remove the app-cache copy after upload success or failure. Never touch
+      // the user's original file outside the app cache.
+      pickerCacheUri = file.uri.startsWith("file://") ? file.uri : null;
       setUploading(true);
       await uploadDocument({ uri: file.uri, name: file.name, mimeType: file.mimeType });
       Alert.alert("Upload complete", "Your document was encrypted and saved to your private SecureID vault.");
@@ -128,6 +132,7 @@ export default function VaultScreen() {
     } catch (error: any) {
       Alert.alert("Upload failed", error?.message || "The document could not be uploaded.");
     } finally {
+      if (pickerCacheUri) await FileSystem.deleteAsync(pickerCacheUri, { idempotent: true }).catch(() => {});
       setUploading(false);
     }
   }
