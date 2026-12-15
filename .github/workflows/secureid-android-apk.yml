@@ -1,4 +1,4 @@
-name: Build SecureID Android APK
+name: Build SecureID Android Standalone APK
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: mobile
@@ -41,19 +41,25 @@ jobs:
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install
 
-      - name: Build installable debug APK
+      # A release variant embeds index.android.bundle in the APK.
+      # assembleDebug intentionally expects a running Metro server and is not
+      # suitable for distributing a standalone APK to a physical device.
+      - name: Build standalone release APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Verify APK exists
-        run: test -s android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify embedded JavaScript bundle and APK
+        run: |
+          test -s android/app/build/outputs/apk/release/app-release.apk
+          test -s android/app/build/generated/assets/createBundleReleaseJsAndAssets/index.android.bundle
+          unzip -l android/app/build/outputs/apk/release/app-release.apk | grep -q "assets/index.android.bundle"
 
-      - name: Upload installable APK
+      - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: secureid-android-debug-apk
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          name: secureid-android-standalone-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
