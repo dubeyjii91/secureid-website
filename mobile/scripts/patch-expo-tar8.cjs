@@ -14,7 +14,7 @@ if (source.includes('input: transformStream')) {
 
 const startPattern = /await pipeline\(\s*stream,\s*transformStream,\s*((?:\(0,\s*tar_1\.extract\)|tarExtract))\(\s*\{\s*/;
 if (!startPattern.test(source)) {
-  throw new Error('Expo CLI tar extraction start did not match; refusing an unsafe patch.');
+  const fn = source.indexOf('extractNpmTarballAsync');\n  throw new Error('Expo CLI tar extraction start did not match. Source excerpt: ' + source.slice(fn, fn + 2200));
 }
 source = source.replace(startPattern, (_match, extractCall) =>
   'const extraction = ' + extractCall + '({\n        input: transformStream,\n'
