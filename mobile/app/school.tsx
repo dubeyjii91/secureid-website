@@ -1,71 +1,142 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
-import { getInstitutionWorkspaceOverview, listInstitutionMemberships, type InstitutionMembership, type InstitutionWorkspaceOverview } from "../src/api";
+import {
+  getInstitutionWorkspaceOverview, listInstitutionMemberships,
+  getInstitutionStudents, getInstitutionStaff, getInstitutionCourses,
+  getInstitutionSections, getInstitutionTimetable, getInstitutionInvoices,
+  type InstitutionMembership, type InstitutionWorkspaceOverview,
+  type InstitutionStudent, type InstitutionStaff, type InstitutionCourse,
+  type InstitutionSection, type InstitutionTimetableEntry, type InstitutionInvoice
+} from "../src/api";
+
+type Area = "Overview" | "Academic" | "Administration";
+type Module = "Overview" | "Students" | "Staff" | "Academics" | "Timetable" | "Finance";
+const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format((paise || 0) / 100);
 
 function Metric({ label, value, icon }: { label: string; value: string; icon: keyof typeof Ionicons.glyphMap }) {
-  return <View style={styles.metric}><View style={styles.metricIcon}><Ionicons name={icon} size={20} color={colors.accent}/></View><Text style={styles.metricValue}>{value}</Text><Text style={styles.metricLabel}>{label}</Text></View>;
+  return <View style={styles.metric}><View style={styles.metricIcon}><Ionicons name={icon} size={19} color={colors.accent}/></View><Text style={styles.metricValue}>{value}</Text><Text style={styles.metricLabel}>{label}</Text></View>;
+}
+function Row({ title, subtitle, trailing }: { title: string; subtitle: string; trailing?: string }) {
+  return <View style={styles.dataRow}><View style={styles.dataCopy}><Text style={styles.dataTitle}>{title}</Text><Text style={styles.dataSubtitle}>{subtitle}</Text></View>{trailing ? <Text style={styles.trailing}>{trailing}</Text> : null}</View>;
+}
+function Empty({ message }: { message: string }) {
+  return <View style={styles.empty}><Ionicons name="file-tray-outline" size={26} color={colors.muted}/><Text style={styles.emptyText}>{message}</Text></View>;
 }
 
 export default function SchoolWorkspaceScreen() {
   const [busy, setBusy] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [moduleError, setModuleError] = useState("");
   const [membership, setMembership] = useState<InstitutionMembership | null>(null);
   const [overview, setOverview] = useState<InstitutionWorkspaceOverview | null>(null);
+  const [area, setArea] = useState<Area>("Overview");
+  const [selected, setSelected] = useState<Module>("Overview");
+  const [students, setStudents] = useState<InstitutionStudent[]>([]);
+  const [staff, setStaff] = useState<InstitutionStaff[]>([]);
+  const [courses, setCourses] = useState<InstitutionCourse[]>([]);
+  const [sections, setSections] = useState<InstitutionSection[]>([]);
+  const [timetable, setTimetable] = useState<InstitutionTimetableEntry[]>([]);
+  const [invoices, setInvoices] = useState<InstitutionInvoice[]>([]);
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const result = await listInstitutionMemberships();
-        const memberships = (result.memberships || []).filter((item) => item.status === "active");
-        const admin = memberships.find((item) => item.role === "institution_admin");
-        if (!admin) {
-          if (active) setError("No active institution administrator membership was found for this account. Ask your institution administrator to activate the correct role.");
-          return;
-        }
-        if (active) setMembership(admin);
-        const data = await getInstitutionWorkspaceOverview(admin.institutionId);
-        if (active) setOverview(data);
-      } catch (e: any) {
-        if (active) setError(e?.message || "The school workspace could not be loaded. Please try again.");
-      } finally {
-        if (active) setBusy(false);
-      }
-    })();
-    return () => { active = false; };
+  const load = useCallback(async (quiet = false) => {
+    if (quiet) setRefreshing(true); else setBusy(true);
+    setError(""); setModuleError("");
+    try {
+      const result = await listInstitutionMemberships();
+      const admin = (result.memberships || []).find((item) => item.status === "active" && item.role === "institution_admin");
+      if (!admin) throw new Error("No active institution administrator membership was found. Ask the platform owner to verify the school administrator membership.");
+      setMembership(admin);
+      const data = await getInstitutionWorkspaceOverview(admin.institutionId);
+      setOverview(data);
+      const tasks = await Promise.allSettled([
+        getInstitutionStudents(admin.institutionId), getInstitutionStaff(admin.institutionId),
+        getInstitutionCourses(admin.institutionId), getInstitutionSections(admin.institutionId),
+        getInstitutionTimetable(admin.institutionId), getInstitutionInvoices(admin.institutionId)
+      ]);
+      const setters = [setStudents, setStaff, setCourses, setSections, setTimetable, setInvoices] as const;
+      const labels = ["Student directory", "Staff directory", "Academics", "Sections", "Timetable", "Finance"];
+      const failed: string[] = [];
+      tasks.forEach((task, index) => {
+        if (task.status === "fulfilled") setters[index](task.value as never);
+        else failed.push(labels[index]);
+      });
+      if (failed.length) setModuleError("Some modules are unavailable for this institution or subscription: " + failed.join(", ") + ". Other available modules remain usable.");
+    } catch (e: any) {
+      setError(e?.message || "The school workspace could not be loaded. Please try again.");
+    } finally {
+      setBusy(false); setRefreshing(false);
+    }
   }, []);
 
+  useEffect(() => { void load(); }, [load]);
+
+  const modules = useMemo(() => area === "Academic"
+    ? [{ key: "Students" as Module, label: "Students", icon: "people-outline" as const, count: students.length }, { key: "Academics" as Module, label: "Classes & subjects", icon: "book-outline" as const, count: courses.length }, { key: "Timetable" as Module, label: "Timetable & sections", icon: "calendar-outline" as const, count: timetable.length + sections.length }]
+    : area === "Administration"
+      ? [{ key: "Staff" as Module, label: "Staff directory", icon: "briefcase-outline" as const, count: staff.length }, { key: "Finance" as Module, label: "Fees & finance", icon: "wallet-outline" as const, count: invoices.length }]
+      : [], [area, students.length, courses.length, timetable.length, sections.length, staff.length, invoices.length]);
+
+  const chooseArea = (next: Area) => { setArea(next); setSelected(next === "Overview" ? "Overview" : next === "Academic" ? "Students" : "Staff"); };
+  const heading = selected === "Students" ? "Student directory" : selected === "Staff" ? "Staff directory" : selected === "Academics" ? "Classes & subjects" : selected === "Timetable" ? "Timetable & sections" : selected === "Finance" ? "Fees & finance" : "School overview";
+
   return <SafeAreaView style={styles.safe}>
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={colors.accent}/>}>
       <Pressable onPress={() => router.back()} style={styles.back}><Ionicons name="arrow-back" size={20} color={colors.text}/><Text style={styles.backText}>Back to SecureID</Text></Pressable>
-      <View style={styles.heading}><Text style={styles.eyebrow}>SECUREID · INSTITUTION</Text><Text style={styles.title}>School dashboard</Text><Text style={styles.subtitle}>A live overview of your institution workspace.</Text></View>
-      {busy && <View style={styles.loading}><ActivityIndicator color={colors.accent}/><Text style={styles.muted}>Loading your institution securely…</Text></View>}
-      {!busy && error ? <View style={styles.notice}><Ionicons name="alert-circle-outline" size={22} color={colors.warning}/><Text style={styles.noticeText}>{error}</Text></View> : null}
-      {membership && overview ? <>
-        <View style={styles.schoolCard}><View style={styles.schoolIcon}><Ionicons name="school" size={25} color={colors.accent}/></View><View style={{flex:1}}><Text style={styles.schoolName}>{membership.institutionName}</Text><Text style={styles.role}>{membership.role.replace(/[_-]/g," ")}</Text></View><View style={styles.activeDot}/></View>
-        <View style={styles.grid}>
-          <Metric label="Students" value={overview.students.toLocaleString("en-IN")} icon="people-outline"/>
-          <Metric label="Staff members" value={overview.staff.toLocaleString("en-IN")} icon="briefcase-outline"/>
-          <Metric label="Classes / courses" value={overview.courses.toLocaleString("en-IN")} icon="book-outline"/>
-          <Metric label="Fees collected" value={new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format(overview.collectedPaise/100)} icon="wallet-outline"/>
+      <View style={styles.heading}><Text style={styles.eyebrow}>SECUREID · INSTITUTION</Text><Text style={styles.title}>School workspace</Text><Text style={styles.subtitle}>Academic and administrative operations in one place.</Text></View>
+      {busy ? <View style={styles.loading}><ActivityIndicator color={colors.accent}/><Text style={styles.muted}>Loading school data securely…</Text></View> : null}
+      {!busy && error ? <View style={styles.notice}><Ionicons name="alert-circle-outline" size={22} color={colors.warning}/><Text style={styles.noticeText}>{error}</Text><Pressable onPress={() => load()} style={styles.retry}><Text style={styles.retryText}>Try again</Text></Pressable></View> : null}
+      {!busy && !error && membership && overview ? <>
+        <View style={styles.schoolCard}><View style={styles.schoolIcon}><Ionicons name="school" size={25} color={colors.accent}/></View><View style={{flex:1}}><Text style={styles.schoolName}>{membership.institutionName}</Text><Text style={styles.role}>Institution administrator</Text></View><View style={styles.activeDot}/></View>
+        <View style={styles.areaTabs}>
+          {(["Overview", "Academic", "Administration"] as Area[]).map(item => <Pressable key={item} onPress={() => chooseArea(item)} style={[styles.areaTab, area === item && styles.areaTabActive]}><Text style={[styles.areaText, area === item && styles.areaTextActive]}>{item}</Text></Pressable>)}
         </View>
-        <View style={styles.notice}><Ionicons name="information-circle-outline" size={21} color={colors.accent}/><Text style={styles.noticeText}>This is the first mobile school overview. Detailed academic and administration workflows still need mobile integration and end-to-end verification; use the SecureID website for those modules meanwhile.</Text></View>
+        {area === "Overview" ? <>
+          <Text style={styles.sectionTitle}>School at a glance</Text>
+          <View style={styles.grid}>
+            <Metric label="Students" value={overview.students.toLocaleString("en-IN")} icon="people-outline"/>
+            <Metric label="Staff members" value={overview.staff.toLocaleString("en-IN")} icon="briefcase-outline"/>
+            <Metric label="Classes / courses" value={overview.courses.toLocaleString("en-IN")} icon="book-outline"/>
+            <Metric label="Fees collected" value={money(overview.collectedPaise)} icon="wallet-outline"/>
+          </View>
+          <View style={styles.summaryCard}><Text style={styles.summaryTitle}>Finance snapshot</Text><View style={styles.financeLine}><Text style={styles.financeLabel}>Total billed</Text><Text style={styles.financeValue}>{money(overview.billedPaise)}</Text></View><View style={styles.financeLine}><Text style={styles.financeLabel}>Invoices</Text><Text style={styles.financeValue}>{overview.invoices.toLocaleString("en-IN")}</Text></View></View>
+          <Text style={styles.sectionTitle}>Workspace areas</Text>
+          <Pressable style={styles.areaCard} onPress={() => chooseArea("Academic")}><View style={styles.areaIcon}><Ionicons name="book-outline" size={22} color={colors.accent}/></View><View style={{flex:1}}><Text style={styles.areaCardTitle}>Academic</Text><Text style={styles.areaCardSub}>Students, classes, subjects, sections and timetable</Text></View><Ionicons name="chevron-forward" color={colors.muted} size={19}/></Pressable>
+          <Pressable style={styles.areaCard} onPress={() => chooseArea("Administration")}><View style={styles.areaIcon}><Ionicons name="settings-outline" size={22} color={colors.accent}/></View><View style={{flex:1}}><Text style={styles.areaCardTitle}>Administration</Text><Text style={styles.areaCardSub}>Staff directory and finance overview</Text></View><Ionicons name="chevron-forward" color={colors.muted} size={19}/></Pressable>
+        </> : <>
+          <View style={styles.moduleHeading}><View><Text style={styles.sectionTitle}>{area}</Text><Text style={styles.muted}>Institution records · read-only view</Text></View><Text style={styles.count}>{modules.reduce((sum, item) => sum + item.count, 0).toLocaleString("en-IN")} records</Text></View>
+          <View style={styles.moduleGrid}>{modules.map(item => <Pressable key={item.key} onPress={() => setSelected(item.key)} style={[styles.moduleCard, selected === item.key && styles.moduleCardActive]}><Ionicons name={item.icon} size={21} color={colors.accent}/><Text style={styles.moduleLabel}>{item.label}</Text><Text style={styles.moduleCount}>{item.count.toLocaleString("en-IN")} records</Text></Pressable>)}</View>
+          <View style={styles.listCard}><Text style={styles.listTitle}>{heading}</Text>
+            {selected === "Students" ? students.length ? students.slice(0,100).map(item => <Row key={item.userId} title={item.email} subtitle={[item.studentNumber, item.program, item.academicYear].filter(Boolean).join(" · ") || "Student profile"} trailing={item.status}/> ) : <Empty message="No student records are available yet."/> : null}
+            {selected === "Staff" ? staff.length ? staff.slice(0,100).map(item => <Row key={item.id} title={item.fullName} subtitle={[item.designation, item.department, item.email].filter(Boolean).join(" · ") || "Staff member"} trailing={item.status}/> ) : <Empty message="No staff records are available yet."/> : null}
+            {selected === "Academics" ? courses.length ? courses.map(item => <Row key={item.id} title={item.title} subtitle={[item.courseCode, item.department, item.academicYear].filter(Boolean).join(" · ")}/> ) : <Empty message="No classes or subjects are available yet."/> : null}
+            {selected === "Timetable" ? <>{sections.map(item => <Row key={item.id} title={item.sectionName} subtitle={item.courseTitle + " · " + item.sectionCode} trailing={item.enrolledCount + (item.capacity ? "/" + item.capacity : "")}/>)}{timetable.map(item => <Row key={item.id} title={item.courseTitle} subtitle={["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][item.weekday-1] + " · " + item.startsAt + "–" + item.endsAt + (item.room ? " · " + item.room : "")} trailing={item.staffName || ""}/>)}{!sections.length && !timetable.length ? <Empty message="No sections or timetable entries are available yet."/> : null}</> : null}
+            {selected === "Finance" ? invoices.length ? invoices.slice(0,100).map(item => <Row key={item.id} title={item.studentEmail} subtitle={item.feeHead + " · " + (item.dueDate || "No due date")} trailing={money(item.amountPaise)}/> ) : <Empty message="No fee invoices are available yet."/> : null}
+          </View>
+          {moduleError ? <View style={styles.softNotice}><Ionicons name="information-circle-outline" size={18} color={colors.warning}/><Text style={styles.softNoticeText}>{moduleError}</Text></View> : null}
+          <Text style={styles.readOnlyNote}>This mobile release provides secure record viewing. Record creation, editing, approvals and financial transactions remain in the full institution website until their mobile workflows are implemented and tested.</Text>
+        </>}
       </> : null}
     </ScrollView>
   </SafeAreaView>;
 }
 
 const styles=StyleSheet.create({
- safe:{flex:1,backgroundColor:colors.background},content:{padding:20,paddingBottom:40},
+ safe:{flex:1,backgroundColor:colors.background},content:{padding:18,paddingBottom:40},
  back:{flexDirection:"row",alignItems:"center",gap:8,paddingVertical:8},backText:{color:colors.text,fontSize:13,fontWeight:"700"},
- heading:{marginTop:22,marginBottom:22},eyebrow:{color:colors.accent,fontSize:10,fontWeight:"800",letterSpacing:1.5},title:{color:colors.text,fontSize:29,fontWeight:"900",marginTop:8},subtitle:{color:colors.muted,fontSize:14,marginTop:7},
- loading:{padding:25,alignItems:"center",gap:12},muted:{color:colors.muted,fontSize:13},
- schoolCard:{flexDirection:"row",alignItems:"center",gap:13,padding:17,borderRadius:18,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,marginBottom:16},
- schoolIcon:{width:48,height:48,borderRadius:15,backgroundColor:"#153444",alignItems:"center",justifyContent:"center"},schoolName:{color:colors.text,fontSize:16,fontWeight:"800"},role:{color:colors.muted,fontSize:12,marginTop:4,textTransform:"capitalize"},activeDot:{width:9,height:9,borderRadius:5,backgroundColor:"#39c99a"},
- grid:{flexDirection:"row",flexWrap:"wrap",gap:12},metric:{width:"48%",flexGrow:1,minHeight:132,padding:15,borderRadius:17,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border},metricIcon:{width:38,height:38,borderRadius:12,backgroundColor:"#153444",alignItems:"center",justifyContent:"center"},metricValue:{color:colors.text,fontSize:22,fontWeight:"900",marginTop:12},metricLabel:{color:colors.muted,fontSize:12,marginTop:4},
- notice:{flexDirection:"row",alignItems:"flex-start",gap:10,padding:15,marginTop:18,borderRadius:15,backgroundColor:"#24251f",borderWidth:1,borderColor:"#51482c"},noticeText:{flex:1,color:"#e8d7a7",fontSize:12,lineHeight:19}
+ heading:{marginTop:20,marginBottom:18},eyebrow:{color:colors.accent,fontSize:10,fontWeight:"800",letterSpacing:1.5},title:{color:colors.text,fontSize:28,fontWeight:"900",marginTop:7},subtitle:{color:colors.muted,fontSize:13,marginTop:6,lineHeight:19},
+ loading:{padding:25,alignItems:"center",gap:12},muted:{color:colors.muted,fontSize:12},
+ schoolCard:{flexDirection:"row",alignItems:"center",gap:13,padding:15,borderRadius:18,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,marginBottom:16},
+ schoolIcon:{width:46,height:46,borderRadius:14,backgroundColor:"#153444",alignItems:"center",justifyContent:"center"},schoolName:{color:colors.text,fontSize:15,fontWeight:"800"},role:{color:colors.muted,fontSize:11,marginTop:4,textTransform:"capitalize"},activeDot:{width:9,height:9,borderRadius:5,backgroundColor:"#39c99a"},
+ areaTabs:{flexDirection:"row",padding:4,borderRadius:14,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,marginBottom:19},areaTab:{flex:1,paddingVertical:10,alignItems:"center",borderRadius:10},areaTabActive:{backgroundColor:"#153444"},areaText:{fontSize:11,color:colors.muted,fontWeight:"700"},areaTextActive:{color:colors.accent},
+ sectionTitle:{fontSize:17,fontWeight:"800",color:colors.text,marginBottom:12},grid:{flexDirection:"row",flexWrap:"wrap",gap:10},metric:{width:"48%",flexGrow:1,minHeight:118,padding:14,borderRadius:16,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border},metricIcon:{width:36,height:36,borderRadius:11,backgroundColor:"#153444",alignItems:"center",justifyContent:"center"},metricValue:{color:colors.text,fontSize:21,fontWeight:"900",marginTop:10},metricLabel:{color:colors.muted,fontSize:11,marginTop:4},
+ summaryCard:{padding:16,borderRadius:16,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,marginTop:14,marginBottom:22},summaryTitle:{color:colors.text,fontSize:14,fontWeight:"800",marginBottom:10},financeLine:{flexDirection:"row",justifyContent:"space-between",paddingVertical:7},financeLabel:{color:colors.muted,fontSize:12},financeValue:{color:colors.text,fontSize:13,fontWeight:"800"},
+ areaCard:{flexDirection:"row",alignItems:"center",gap:12,padding:15,borderRadius:16,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,marginBottom:10},areaIcon:{width:42,height:42,borderRadius:13,backgroundColor:"#153444",alignItems:"center",justifyContent:"center"},areaCardTitle:{color:colors.text,fontSize:14,fontWeight:"800"},areaCardSub:{color:colors.muted,fontSize:11,lineHeight:16,marginTop:4},
+ moduleHeading:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:12},count:{color:colors.accent,fontSize:11,fontWeight:"800"},moduleGrid:{flexDirection:"row",flexWrap:"wrap",gap:9,marginBottom:14},moduleCard:{width:"48%",flexGrow:1,padding:13,borderRadius:15,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,minHeight:96},moduleCardActive:{borderColor:colors.accent,backgroundColor:"#102c38"},moduleLabel:{color:colors.text,fontSize:12,fontWeight:"800",marginTop:8},moduleCount:{color:colors.muted,fontSize:10,marginTop:4},
+ listCard:{padding:14,borderRadius:16,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border},listTitle:{color:colors.text,fontSize:15,fontWeight:"800",marginBottom:7},dataRow:{flexDirection:"row",alignItems:"center",paddingVertical:12,borderBottomWidth:1,borderBottomColor:colors.border,gap:8},dataCopy:{flex:1},dataTitle:{color:colors.text,fontSize:12,fontWeight:"700"},dataSubtitle:{color:colors.muted,fontSize:10,marginTop:4,lineHeight:15},trailing:{color:colors.accent,fontSize:10,fontWeight:"800",maxWidth:85,textAlign:"right"},empty:{alignItems:"center",padding:24,gap:8},emptyText:{color:colors.muted,fontSize:12,textAlign:"center"},
+ notice:{padding:15,borderRadius:15,backgroundColor:"#24251f",borderWidth:1,borderColor:"#51482c",gap:10},noticeText:{color:"#e8d7a7",fontSize:12,lineHeight:18},retry:{alignSelf:"flex-start",paddingHorizontal:14,paddingVertical:9,borderRadius:9,backgroundColor:"#153444"},retryText:{color:colors.accent,fontWeight:"800",fontSize:12},softNotice:{flexDirection:"row",gap:8,padding:12,marginTop:12,borderRadius:12,backgroundColor:"#24251f"},softNoticeText:{color:"#e8d7a7",fontSize:11,lineHeight:17,flex:1},readOnlyNote:{color:colors.muted,fontSize:10,lineHeight:16,marginTop:13}
 });

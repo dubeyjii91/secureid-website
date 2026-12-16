@@ -358,3 +358,26 @@ export async function getInstitutionWorkspaceOverview(institutionId: string) {
   if (!result.success || !result.overview) throw new Error("The institution overview is unavailable.");
   return result.overview;
 }
+
+
+export type InstitutionStudent = { userId: string; email: string; studentNumber?: string | null; department?: string | null; program?: string | null; academicYear?: string | null; status: string; membershipStatus: string };
+export type InstitutionStaff = { id: string; fullName: string; email?: string | null; employeeCode?: string | null; department?: string | null; designation?: string | null; status: string };
+export type InstitutionCourse = { id: string; courseCode: string; title: string; department?: string | null; academicYear: string };
+export type InstitutionSection = { id: string; courseId: string; courseCode: string; courseTitle: string; sectionCode: string; sectionName: string; capacity?: number | null; enrolledCount: number; status: string };
+export type InstitutionTimetableEntry = { id: string; courseId: string; courseCode: string; courseTitle: string; weekday: number; startsAt: string; endsAt: string; room?: string | null; staffName?: string | null };
+export type InstitutionInvoice = { id: string; studentUserId: string; studentEmail: string; feeHead: string; description?: string | null; amountPaise: number; paidPaise: number; dueDate?: string | null; status: string };
+
+async function institutionGet<T>(institutionId: string, path: string, key: string): Promise<T[]> {
+  const id = encodeURIComponent(institutionId);
+  const result = await request<{ success: boolean; [name: string]: any }>(`/api/institutions/${id}/${path}`);
+  const rows = result[key];
+  if (!result.success || !Array.isArray(rows)) throw new Error("This school module could not be loaded.");
+  return rows as T[];
+}
+
+export const getInstitutionStudents = (id: string) => institutionGet<InstitutionStudent>(id, "students", "students");
+export const getInstitutionStaff = (id: string) => institutionGet<InstitutionStaff>(id, "staff", "staff");
+export const getInstitutionCourses = (id: string) => institutionGet<InstitutionCourse>(id, "courses", "courses");
+export const getInstitutionSections = (id: string) => institutionGet<InstitutionSection>(id, "sections", "sections");
+export const getInstitutionTimetable = (id: string) => institutionGet<InstitutionTimetableEntry>(id, "timetable", "entries");
+export const getInstitutionInvoices = (id: string) => institutionGet<InstitutionInvoice>(id, "finance", "invoices");
