@@ -1845,6 +1845,49 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
     database.prepare("INSERT INTO institution_review_audit (id,submission_id,institution_id,actor_user_id,action,from_status,to_status,created_at) VALUES (?,?,?,?,?,?,?,?)")
       .run(crypto.randomUUID(), submissionId, institutionId, actorUserId, action, fromStatus, toStatus, new Date().toISOString());
   }
+  // Institution-admin managed teacher/staff onboarding. Staff first create and verify
+  // their own SecureID account; an active school admin then links that account.
+  app.get("/api/institutions/:institutionId/staff-memberships", requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=String(req.params.institutionId||"");
+      const membership=getInstitutionMembership(req.user.id,institutionId);
+      if(!hasInstitutionRole(membership,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
+      if(!hasInstitutionFeature(institutionId,"staff_management")) return res.status(403).json({success:false,message:"Staff management is not enabled for this institution."});
+      const staff=database.prepare(`
+        SELECT m.id AS membershipId,m.user_id AS userId,u.email,m.role,m.status,m.created_at AS joinedAt
+        FROM institution_memberships m INNER JOIN users u ON u.id=m.user_id
+        WHERE m.institution_id=? AND m.role='reviewer'
+        ORDER BY u.email COLLATE NOCASE LIMIT 300
+      `).all(institutionId);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.json({success:true,staff});
+    } catch(error){next(error);}
+  });
+  app.post("/api/institutions/:institutionId/staff-memberships", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=String(req.params.institutionId||"");
+      const email=String(req.body?.email||"").trim().toLowerCase();
+      const membership=getInstitutionMembership(req.user.id,institutionId);
+      if(!hasInstitutionRole(membership,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
+      if(!hasInstitutionFeature(institutionId,"staff_management")) return res.status(403).json({success:false,message:"Staff management is not enabled for this institution."});
+      if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254) return res.status(400).json({success:false,message:"Enter a valid staff email address."});
+      const user=database.prepare("SELECT id,email FROM users WHERE lower(email)=?").get(email);
+      if(!user) return res.status(404).json({success:false,message:"No SecureID account found for this email. Ask the staff member to register first."});
+      const verified=database.prepare("SELECT verified_at FROM email_verification_state WHERE user_id=?").get(user.id);
+      if(verified && !verified.verified_at) return res.status(403).json({success:false,message:"Staff member must verify their email before school activation."});
+      if(user.id===req.user.id || (process.env.OWNER_EMAIL && email===String(process.env.OWNER_EMAIL).trim().toLowerCase())) return res.status(403).json({success:false,code:"PLATFORM_OWNER_ISOLATED",message:"The SecureID Platform Owner cannot be assigned a school staff membership."});
+      if(database.prepare("SELECT id FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,user.id)) return res.status(409).json({success:false,message:"This account already has a membership in the selected institution."});
+      const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(institutionId);
+      if(!institution) return res.status(404).json({success:false,message:"Institution was not found."});
+      const id=crypto.randomUUID(),now=new Date().toISOString();
+      database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,'reviewer','active',?,?)").run(id,institutionId,user.id,now,now);
+      database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,to_role,to_status,created_at) VALUES(?,?,?,?,?,'staff_membership_provisioned','reviewer','active',?)").run(crypto.randomUUID(),institutionId,id,req.user.id,user.id,now);
+      if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_MEMBERSHIP_PROVISIONED",req);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.status(201).json({success:true,staff:{membershipId:id,institutionId,institutionName:institution.name,userId:user.id,email:user.email,role:"reviewer",displayRole:"Teacher / Staff",status:"active",joinedAt:now}});
+    } catch(error){next(error);}
+  });
+
   app.get("/api/institutions/:institutionId/subscription", requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const institutionId=String(req.params.institutionId||"");
