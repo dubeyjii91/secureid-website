@@ -92,6 +92,7 @@ export default function DashboardScreen() {
           <Text style={styles.sectionHint}>Quick access</Text>
         </View>
         <ActionCard icon="school-outline" title="School workspace" description="Principal dashboard and institution overview" onPress={() => router.push("/school")} />
+        <ActionCard icon="flash-outline" title="Universal SmartFill" description="Prepare, edit and review saved details before using forms" onPress={() => router.push("/smartfill")} />
         <ActionCard icon="folder-open-outline" title="Document vault" description="Your private document space" onPress={() => router.push("/vault")} />
         <ActionCard icon="id-card-outline" title="Identity profile" description="Manage your identity details" onPress={() => router.push("/identity")} />
         <ActionCard icon="scan-outline" title="Staff attendance" description="Start a session or scan a live QR code" onPress={() => router.push("/attendance")} />
