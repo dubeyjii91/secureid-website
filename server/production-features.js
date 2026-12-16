@@ -230,6 +230,11 @@ export function registerProductionFeatures({
       created_at TEXT NOT NULL,
       UNIQUE(membership_id, role)
     );
+    CREATE TABLE IF NOT EXISTS institution_staff_access (
+      membership_id TEXT PRIMARY KEY REFERENCES institution_memberships(id) ON DELETE CASCADE,
+      granted_by TEXT NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_membership_role_grants_membership
       ON institution_membership_role_grants(membership_id, role);
 
@@ -1819,7 +1824,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
     next();
   }
   function getInstitutionMembership(userId, institutionId) {
-    return database.prepare("SELECT id, institution_id, CASE WHEN EXISTS (SELECT 1 FROM institution_membership_role_grants g WHERE g.membership_id=institution_memberships.id AND g.role='warden') AND role!='institution_admin' THEN 'warden' ELSE role END AS role, role AS baseRole, status, EXISTS (SELECT 1 FROM institution_membership_role_grants g WHERE g.membership_id=institution_memberships.id AND g.role='warden') AS hasWardenRole FROM institution_memberships WHERE user_id=? AND institution_id=? LIMIT 1").get(userId, institutionId);
+    return database.prepare("SELECT id, institution_id, CASE WHEN EXISTS (SELECT 1 FROM institution_membership_role_grants g WHERE g.membership_id=institution_memberships.id AND g.role='warden') AND role!='institution_admin' THEN 'warden' WHEN EXISTS (SELECT 1 FROM institution_staff_access s WHERE s.membership_id=institution_memberships.id) THEN 'staff' ELSE role END AS role, role AS baseRole, status, EXISTS (SELECT 1 FROM institution_membership_role_grants g WHERE g.membership_id=institution_memberships.id AND g.role='warden') AS hasWardenRole FROM institution_memberships WHERE user_id=? AND institution_id=? LIMIT 1").get(userId, institutionId);
   }
   function hasInstitutionFeature(institutionId, feature) {
     const row=database.prepare("SELECT status,features_json,starts_at,ends_at FROM institution_subscriptions WHERE institution_id=?").get(institutionId);
@@ -1830,6 +1835,8 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
     }
     const now=Date.now(),starts=row.starts_at?Date.parse(row.starts_at):0,ends=row.ends_at?Date.parse(row.ends_at):Infinity;
     if((starts&&now<starts)||(ends&&now>=ends)) return false;
+    // Staff attendance access is a core school operation included in the no-cost pilot tier.
+    if(feature==="staff_management"&&row.status==="pilot") return true;
     let features=[];try{features=JSON.parse(row.features_json||"[]");}catch{}
     return Array.isArray(features)&&features.includes(feature);
   }
@@ -1854,9 +1861,11 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       if(!hasInstitutionRole(membership,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
       if(!hasInstitutionFeature(institutionId,"staff_management")) return res.status(403).json({success:false,message:"Staff management is not enabled for this institution."});
       const staff=database.prepare(`
-        SELECT m.id AS membershipId,m.user_id AS userId,u.email,m.role,m.status,m.created_at AS joinedAt
-        FROM institution_memberships m INNER JOIN users u ON u.id=m.user_id
-        WHERE m.institution_id=? AND m.role='reviewer'
+        SELECT m.id AS membershipId,m.user_id AS userId,u.email,'staff' AS role,m.status,m.created_at AS joinedAt
+        FROM institution_memberships m
+        INNER JOIN institution_staff_access s ON s.membership_id=m.id
+        INNER JOIN users u ON u.id=m.user_id
+        WHERE m.institution_id=?
         ORDER BY u.email COLLATE NOCASE LIMIT 300
       `).all(institutionId);
       res.setHeader("Cache-Control","private, no-store");
@@ -1874,14 +1883,17 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const user=database.prepare("SELECT id,email FROM users WHERE lower(email)=?").get(email);
       if(!user) return res.status(404).json({success:false,message:"No SecureID account found for this email. Ask the staff member to register first."});
       const verified=database.prepare("SELECT verified_at FROM email_verification_state WHERE user_id=?").get(user.id);
-      if(verified && !verified.verified_at) return res.status(403).json({success:false,message:"Staff member must verify their email before school activation."});
+      if(!verified?.verified_at) return res.status(403).json({success:false,code:"STAFF_EMAIL_NOT_VERIFIED",message:"Staff member must verify their email before school activation."});
       if(user.id===req.user.id || (process.env.OWNER_EMAIL && email===String(process.env.OWNER_EMAIL).trim().toLowerCase())) return res.status(403).json({success:false,code:"PLATFORM_OWNER_ISOLATED",message:"The SecureID Platform Owner cannot be assigned a school staff membership."});
       if(database.prepare("SELECT id FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,user.id)) return res.status(409).json({success:false,message:"This account already has a membership in the selected institution."});
       const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(institutionId);
       if(!institution) return res.status(404).json({success:false,message:"Institution was not found."});
       const id=crypto.randomUUID(),now=new Date().toISOString();
-      database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,'reviewer','active',?,?)").run(id,institutionId,user.id,now,now);
-      database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,to_role,to_status,created_at) VALUES(?,?,?,?,?,'staff_membership_provisioned','reviewer','active',?)").run(crypto.randomUUID(),institutionId,id,req.user.id,user.id,now);
+      database.transaction(() => {
+        database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,'read_only','active',?,?)").run(id,institutionId,user.id,now,now);
+        database.prepare("INSERT INTO institution_staff_access(membership_id,granted_by,created_at) VALUES(?,?,?)").run(id,req.user.id,now);
+        database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,to_role,to_status,created_at) VALUES(?,?,?,?,?,'staff_membership_provisioned','staff','active',?)").run(crypto.randomUUID(),institutionId,id,req.user.id,user.id,now);
+      })();
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_MEMBERSHIP_PROVISIONED",req);
       res.setHeader("Cache-Control","private, no-store");
       return res.status(201).json({success:true,staff:{membershipId:id,institutionId,institutionName:institution.name,userId:user.id,email:user.email,role:"reviewer",displayRole:"Teacher / Staff",status:"active",joinedAt:now}});

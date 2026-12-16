@@ -20,7 +20,7 @@ import {
   type StaffAttendanceSession,
 } from "../src/api";
 
-const STAFF_ROLES = new Set(["institution_admin", "reviewer", "warden"]);
+const STAFF_ROLES = new Set(["institution_admin", "reviewer", "warden", "staff"]);
 type Mode = "home" | "scan" | "qr" | "result";
 
 function parseAttendanceQr(value: string) {
