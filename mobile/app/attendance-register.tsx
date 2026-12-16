@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
+import { isValidAttendanceDate } from "../src/attendance-date.mjs";
 import { getInstitutionCourses, getInstitutionCourseAttendance, getInstitutionEnrollments, listInstitutionMemberships, saveInstitutionCourseAttendance, type InstitutionCourse, type InstitutionEnrollment, type StudentAttendanceRow } from "../src/api";
 
 type Mark = StudentAttendanceRow["status"];
