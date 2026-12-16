@@ -7,7 +7,7 @@ import { colors } from "../src/theme";
 import { deleteStudentGuardian, getStudentGuardians, getStudentStatusHistory, listInstitutionMemberships, saveStudentGuardian, type InstitutionStudentGuardian, type InstitutionStudentStatusHistory } from "../src/api";
 
 const relationships = ["parent", "guardian", "spouse", "sibling", "other"] as const;
-const pretty = (value: string) => value.replaceAll("_", " ").replace(/\\b\\w/g, c => c.toUpperCase());
+const pretty = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
 export default function StudentDetailsScreen() {
   const params = useLocalSearchParams<{ institutionId?: string; studentUserId?: string; studentEmail?: string; studentNumber?: string }>();
   const institutionId = String(params.institutionId || "");
