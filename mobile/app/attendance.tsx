@@ -107,7 +107,7 @@ export default function AttendanceScreen() {
   useEffect(() => {
     if (mode !== "qr" || !session || !focused) return;
     void rotateQr(session);
-    const timer = setInterval(() => { void rotateQr(session); }, 12_000);
+    const timer = setInterval(() => { void rotateQr(session); }, 20_000);
     return () => clearInterval(timer);
   }, [focused, mode, rotateQr, session]);
 
