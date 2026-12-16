@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isValidAttendanceDate } from "../src/attendance-date.js";
+import { isValidAttendanceDate } from "../src/attendance-date.mjs";
 
 test("accepts valid ISO calendar dates", () => {
   assert.equal(isValidAttendanceDate("2026-12-16"), true);
