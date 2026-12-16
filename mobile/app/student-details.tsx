@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { colors } from "../src/theme";
-import { formatStudentStatusLabel } from "../src/format-label";
+import { formatStudentStatusLabel } from "../src/format-label.mjs";
 import { deleteStudentGuardian, getStudentGuardians, getStudentStatusHistory, listInstitutionMemberships, saveStudentGuardian, type InstitutionStudentGuardian, type InstitutionStudentStatusHistory } from "../src/api";
 
 const relationships = ["parent", "guardian", "spouse", "sibling", "other"] as const;
@@ -81,7 +81,7 @@ export default function StudentDetailsScreen() {
         {canManage ? <View style={styles.form}>
           <Text style={styles.formTitle}>{editingId ? "Edit guardian contact" : "Add guardian contact"}</Text>
           <Text style={styles.label}>Full name</Text><TextInput value={fullName} onChangeText={setFullName} placeholder="Guardian full name" placeholderTextColor={colors.muted} style={styles.input} maxLength={120}/>
-          <Text style={styles.label}>Relationship</Text><View style={styles.relationships}>{relationships.map(item => <Pressable key={item} onPress={() => setRelationship(item)} style={[styles.choice, relationship === item && styles.choiceActive]}><Text style={[styles.choiceText, relationship === item && styles.choiceTextActive]}>{pretty(item)}</Text></Pressable>)}</View>
+          <Text style={styles.label}>Relationship</Text><View style={styles.relationships}>{relationships.map(item => <Pressable key={item} onPress={() => setRelationship(item)} style={[styles.choice, relationship === item && styles.choiceActive]}><Text style={[styles.choiceText, relationship === item && styles.choiceTextActive]}>{formatStudentStatusLabel(item)}</Text></Pressable>)}</View>
           <Text style={styles.label}>Email (optional)</Text><TextInput value={email} onChangeText={setEmail} placeholder="guardian@example.com" placeholderTextColor={colors.muted} autoCapitalize="none" keyboardType="email-address" style={styles.input} maxLength={254}/>
           <Text style={styles.label}>Phone (optional)</Text><TextInput value={phone} onChangeText={setPhone} placeholder="+91…" placeholderTextColor={colors.muted} keyboardType="phone-pad" style={styles.input} maxLength={30}/>
           <Pressable onPress={() => setPrimary(x => !x)} style={styles.primaryToggle}><Ionicons name={primary ? "checkbox" : "square-outline"} size={20} color={colors.accent}/><Text style={styles.meta}>Set as primary guardian</Text></Pressable>
