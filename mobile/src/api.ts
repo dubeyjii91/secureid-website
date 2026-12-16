@@ -432,3 +432,38 @@ export async function reviewInstitutionAdmission(institutionId: string, requestI
   });
 }
 
+export type InstitutionStudentGuardian = {
+  id: string; fullName: string; relationship: "parent" | "guardian" | "spouse" | "sibling" | "other";
+  email?: string | null; phone?: string | null; isPrimary: boolean | number;
+  createdAt?: string; updatedAt?: string;
+};
+export type InstitutionStudentStatusHistory = {
+  id: string; fromStatus: string; toStatus: string; reason: string; changedAt: string; changedBy: string;
+};
+export async function getStudentGuardians(institutionId: string, studentUserId: string) {
+  const id = encodeURIComponent(institutionId), student = encodeURIComponent(studentUserId);
+  const result = await request<{ success: boolean; guardians: InstitutionStudentGuardian[]; canManage: boolean }>(
+    `/api/institutions/${id}/students/${student}/guardians`,
+  );
+  if (!result.success || !Array.isArray(result.guardians)) throw new Error("Guardian contacts could not be loaded.");
+  return result;
+}
+export async function saveStudentGuardian(institutionId: string, studentUserId: string, guardian: Omit<InstitutionStudentGuardian, "id" | "createdAt" | "updatedAt">, guardianId?: string) {
+  const id = encodeURIComponent(institutionId), student = encodeURIComponent(studentUserId);
+  const path = `/api/institutions/${id}/students/${student}/guardians${guardianId ? "/" + encodeURIComponent(guardianId) : ""}`;
+  return request<{ success: boolean; guardian: InstitutionStudentGuardian }>(path, {
+    method: guardianId ? "PATCH" : "POST", body: JSON.stringify(guardian),
+  });
+}
+export async function deleteStudentGuardian(institutionId: string, studentUserId: string, guardianId: string) {
+  const id = encodeURIComponent(institutionId), student = encodeURIComponent(studentUserId), guardian = encodeURIComponent(guardianId);
+  return request<{ success: boolean }>(`/api/institutions/${id}/students/${student}/guardians/${guardian}`, { method: "DELETE" });
+}
+export async function getStudentStatusHistory(institutionId: string, studentUserId: string) {
+  const id = encodeURIComponent(institutionId), student = encodeURIComponent(studentUserId);
+  const result = await request<{ success: boolean; history: InstitutionStudentStatusHistory[] }>(
+    `/api/institutions/${id}/students/${student}/status-history`,
+  );
+  if (!result.success || !Array.isArray(result.history)) throw new Error("Student status history could not be loaded.");
+  return result.history;
+}
