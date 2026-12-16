@@ -381,3 +381,54 @@ export const getInstitutionCourses = (id: string) => institutionGet<InstitutionC
 export const getInstitutionSections = (id: string) => institutionGet<InstitutionSection>(id, "sections", "sections");
 export const getInstitutionTimetable = (id: string) => institutionGet<InstitutionTimetableEntry>(id, "timetable", "entries");
 export const getInstitutionInvoices = (id: string) => institutionGet<InstitutionInvoice>(id, "finance", "invoices");
+
+export type InstitutionEnrollment = { id: string; courseId: string; courseCode: string; courseTitle: string; sectionId?: string | null; sectionCode?: string | null; sectionName?: string | null; studentUserId: string; studentEmail: string; status: string; enrolledAt: string };
+export type StudentAttendanceRow = { studentUserId: string; date: string; status: "present" | "absent" | "late" | "excused" };
+export async function createInstitutionEnrollment(institutionId: string, courseId: string, studentUserId: string, sectionId?: string) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; enrollment: InstitutionEnrollment }>(`/api/institutions/${id}/enrollments`, {
+    method: "POST", body: JSON.stringify({ courseId, studentUserId, sectionId: sectionId || "" }),
+  });
+}
+export async function getInstitutionEnrollments(institutionId: string) {
+  const id = encodeURIComponent(institutionId);
+  const result = await request<{ success: boolean; enrollments: InstitutionEnrollment[] }>(`/api/institutions/${id}/enrollments`);
+  if (!result.success || !Array.isArray(result.enrollments)) throw new Error("Course enrollments could not be loaded.");
+  return result.enrollments;
+}
+export async function getInstitutionCourseAttendance(institutionId: string, courseId: string) {
+  const id = encodeURIComponent(institutionId), course = encodeURIComponent(courseId);
+  const result = await request<{ success: boolean; attendance: StudentAttendanceRow[] }>(`/api/institutions/${id}/courses/${course}/attendance`);
+  if (!result.success || !Array.isArray(result.attendance)) throw new Error("Student attendance could not be loaded.");
+  return result.attendance;
+}
+export async function saveInstitutionCourseAttendance(institutionId: string, courseId: string, studentUserId: string, date: string, status: StudentAttendanceRow["status"]) {
+  const id = encodeURIComponent(institutionId), course = encodeURIComponent(courseId);
+  return request<{ success: boolean }>(`/api/institutions/${id}/courses/${course}/attendance`, {
+    method: "POST", body: JSON.stringify({ studentUserId, date, status }),
+  });
+}
+
+ 
+export type InstitutionAdmission = {
+  id: string; institutionId: string; studentUserId: string; studentEmail: string;
+  status: "submitted" | "needs_correction" | "approved" | "rejected" | "withdrawn";
+  reviewNote?: string | null; fullName: string; course: string; department: string;
+  academicYear: string; admissionYear: string; studentNumber?: string | null;
+  message?: string | null; consentVersion: string; consentedAt: string; createdAt: string;
+};
+export async function getInstitutionAdmissions(institutionId: string) {
+  const id = encodeURIComponent(institutionId);
+  const result = await request<{ success: boolean; applications: InstitutionAdmission[] }>(
+    `/api/institutions/${id}/admission-requests`,
+  );
+  if (!result.success || !Array.isArray(result.applications)) throw new Error("Admission requests could not be loaded.");
+  return result.applications;
+}
+export async function reviewInstitutionAdmission(institutionId: string, requestId: string, status: "approved" | "rejected" | "needs_correction", reviewNote = "") {
+  const id = encodeURIComponent(institutionId), requestIdPath = encodeURIComponent(requestId);
+  return request<{ success: boolean }>(`/api/institutions/${id}/admission-requests/${requestIdPath}`, {
+    method: "PATCH", body: JSON.stringify({ status, reviewNote }),
+  });
+}
+
