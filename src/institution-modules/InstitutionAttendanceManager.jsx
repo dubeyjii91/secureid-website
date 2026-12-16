@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api.js";
 import "./InstitutionAttendanceManager.css";
 
-const QR_REFRESH_MS = 20_000;
+const QR_REFRESH_MS = 18_000;
 
 function formatDate(value) {
   if (!value) return "—";
@@ -10,6 +10,7 @@ function formatDate(value) {
 }
 
 export default function InstitutionAttendanceManager({ institutionId }) {
+  const retryTimer = useRef(null);
   const [sessions, setSessions] = useState([]);
   const [activeSession, setActiveSession] = useState(null);
   const [qrImage, setQrImage] = useState("");
@@ -39,7 +40,8 @@ export default function InstitutionAttendanceManager({ institutionId }) {
     } catch (requestError) {
       if (requestError.code === "ATTENDANCE_QR_RATE_LIMIT" && retryRateLimit) {
         setNotice("Secure QR refresh is being synchronized…");
-        window.setTimeout(() => { void refreshQr(session, false); }, 8_500);
+        if (retryTimer.current) window.clearTimeout(retryTimer.current);
+        retryTimer.current = window.setTimeout(() => { void refreshQr(session, false); }, 8_500);
         return;
       }
       setQrImage("");
@@ -65,6 +67,8 @@ export default function InstitutionAttendanceManager({ institutionId }) {
     return () => {
       window.clearInterval(qrTimer);
       window.clearInterval(sessionTimer);
+      if (retryTimer.current) window.clearTimeout(retryTimer.current);
+      retryTimer.current = null;
     };
   }, [activeSession, loadSessions, refreshQr]);
 
@@ -111,7 +115,7 @@ export default function InstitutionAttendanceManager({ institutionId }) {
     } finally { setBusy(false); }
   }
 
-  async function showSession(session) {
+  function showSession(session) {
     if (session.status !== "open") return;
     setActiveSession(session);
     setQrImage("");
@@ -151,7 +155,7 @@ export default function InstitutionAttendanceManager({ institutionId }) {
         {qrImage ? <img src={qrImage} alt="Live SecureID attendance QR code" /> : <div className="institutionAttendanceQrLoading">Preparing secure QR…</div>}
       </div>
       <div className="institutionAttendanceCountdown">{countdown > 0 ? `New QR in ${countdown}s` : "Refreshing secure QR…"}</div>
-      <p className="institutionAttendanceHint">This code expires automatically and refreshes every 20 seconds. Keep this screen visible during supervised check-in.</p>
+      <p className="institutionAttendanceHint">This code expires automatically and refreshes before its 20-second expiry. Keep this screen visible during supervised check-in.</p>
       <div className="institutionAttendanceActions">
         <button type="button" className="secondary" onClick={() => void refreshQr(activeSession)} disabled={busy}>Refresh QR now</button>
         <button type="button" className="secondary" onClick={() => void closeSession()} disabled={busy}>End session</button>
