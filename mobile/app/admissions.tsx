@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { colors } from "../src/theme";
 import { getInstitutionAdmissions, listInstitutionMemberships, reviewInstitutionAdmission, type InstitutionAdmission } from "../src/api";
 
-const statusLabel = (status: string) => status.replaceAll("_", " ").replace(/\\b\\w/g, c => c.toUpperCase());
+const statusLabel = (status: string) => status.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
 export default function AdmissionsScreen() {
   const [institutionId, setInstitutionId] = useState("");
   const [rows, setRows] = useState<InstitutionAdmission[]>([]);
