@@ -10,6 +10,7 @@ import InstitutionSchoolPosts from "./institution-modules/InstitutionSchoolPosts
 import StudentAdmissions from "./StudentAdmissions.jsx";
 import InstitutionPartnershipStatus from "./InstitutionPartnershipStatus.jsx";
 import SchoolRegistrationPanel from "./SchoolRegistrationPanel.jsx";
+import InstitutionAttendanceManager from "./institution-modules/InstitutionAttendanceManager.jsx";
 
 const initialForm = { institutionName: "", role: "Student", studentCount: "Under 500", workflows: ["Student onboarding", "Document submission tracking"], notes: "" };
 
@@ -275,6 +276,8 @@ export default function CollegeWorkspace() {
       <InstitutionSchoolPosts institutionId={item.institutionId} type="notice"/>
     </section>)}
     <StudentAdmissions memberships={memberships} adminInstitutions={isInstitutionAdminWorkspace ? activeInstitutionAdmins : []} />
+
+    {isInstitutionAdminWorkspace && <InstitutionAttendanceManager institutionId={activeInstitutionAdmins[0]?.institutionId} /> }
 
     {isInstitutionAdminWorkspace && <InstitutionModules institutionId={activeInstitutionAdmins[0]?.institutionId} /> }
 
