@@ -22,9 +22,9 @@ export default function SchoolWorkspaceScreen() {
       try {
         const result = await listInstitutionMemberships();
         const memberships = (result.memberships || []).filter((item) => item.status === "active");
-        const admin = memberships.find((item) => /principal|institution[_ -]?admin|school[_ -]?admin/i.test(item.role + " " + (item.baseRole || "")));
+        const admin = memberships.find((item) => item.role === "institution_admin");
         if (!admin) {
-          if (active) setError("No active principal or institution administrator membership was found for this account. Ask your institution administrator to activate the correct role.");
+          if (active) setError("No active institution administrator membership was found for this account. Ask your institution administrator to activate the correct role.");
           return;
         }
         if (active) setMembership(admin);
