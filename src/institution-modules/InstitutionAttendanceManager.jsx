@@ -25,7 +25,9 @@ export default function InstitutionAttendanceManager({ institutionId }) {
   const loadSessions = useCallback(async () => {
     if (!institutionId) return;
     const result = await api(`/api/institutions/${encodeURIComponent(institutionId)}/attendance/sessions`, { cache: "no-store" });
-    setSessions(result.sessions || []);
+    const nextSessions = result.sessions || [];
+    setSessions(nextSessions);
+    return nextSessions;
   }, [institutionId]);
 
   const refreshQr = useCallback(async (session, retryRateLimit = true) => {
@@ -62,7 +64,13 @@ export default function InstitutionAttendanceManager({ institutionId }) {
     void refreshQr(activeSession);
     const qrTimer = window.setInterval(() => { void refreshQr(activeSession); }, QR_REFRESH_MS);
     const sessionTimer = window.setInterval(() => {
-      loadSessions().catch((requestError) => setError(requestError.message || "Could not refresh attendance totals."));
+      loadSessions().then((items) => {
+        const latest = items.find(item => item.id === activeSession.id);
+        if (!latest || latest.status !== "open") {
+          setActiveSession(null); setQrImage(""); setQrExpiresAt("");
+          setNotice("This attendance session has ended or expired.");
+        }
+      }).catch((requestError) => setError(requestError.message || "Could not refresh attendance totals."));
     }, 5_000);
     return () => {
       window.clearInterval(qrTimer);
