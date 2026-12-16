@@ -1835,6 +1835,8 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
     }
     const now=Date.now(),starts=row.starts_at?Date.parse(row.starts_at):0,ends=row.ends_at?Date.parse(row.ends_at):Infinity;
     if((starts&&now<starts)||(ends&&now>=ends)) return false;
+    // Staff attendance access is a core school operation included in the no-cost pilot tier.
+    if(feature==="staff_management"&&row.status==="pilot") return true;
     let features=[];try{features=JSON.parse(row.features_json||"[]");}catch{}
     return Array.isArray(features)&&features.includes(feature);
   }
