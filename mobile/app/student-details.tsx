@@ -4,10 +4,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { colors } from "../src/theme";
+import { formatStudentStatusLabel } from "../src/format-label";
 import { deleteStudentGuardian, getStudentGuardians, getStudentStatusHistory, listInstitutionMemberships, saveStudentGuardian, type InstitutionStudentGuardian, type InstitutionStudentStatusHistory } from "../src/api";
 
 const relationships = ["parent", "guardian", "spouse", "sibling", "other"] as const;
-const pretty = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
 export default function StudentDetailsScreen() {
   const params = useLocalSearchParams<{ institutionId?: string; studentUserId?: string; studentEmail?: string; studentNumber?: string }>();
   const institutionId = String(params.institutionId || "");
@@ -73,7 +73,7 @@ export default function StudentDetailsScreen() {
         <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Guardian contacts</Text><Text style={styles.count}>{guardians.length} contacts</Text></View>
         {guardians.map(item => <View key={item.id} style={styles.card}>
           <View style={styles.cardTop}><Text style={styles.guardian}>{item.fullName}</Text>{!!item.isPrimary ? <Text style={styles.primary}>PRIMARY</Text> : null}</View>
-          <Text style={styles.meta}>{pretty(item.relationship)}</Text>
+          <Text style={styles.meta}>{formatStudentStatusLabel(item.relationship)}</Text>
           {item.email ? <Text style={styles.meta}>{item.email}</Text> : null}{item.phone ? <Text style={styles.meta}>{item.phone}</Text> : null}
           {canManage ? <View style={styles.actions}><Pressable onPress={() => edit(item)} style={styles.secondary}><Text style={styles.secondaryText}>Edit</Text></Pressable><Pressable onPress={() => remove(item)} style={styles.danger}><Text style={styles.dangerText}>Delete</Text></Pressable></View> : null}
         </View>)}
@@ -90,7 +90,7 @@ export default function StudentDetailsScreen() {
         </View> : null}
         <Text style={styles.sectionTitle}>Student status history</Text>
         {history.map(item => <View key={item.id} style={styles.history}>
-          <View style={styles.historyDot}/><View style={{flex:1}}><Text style={styles.historyTitle}>{pretty(item.fromStatus)} → {pretty(item.toStatus)}</Text><Text style={styles.meta}>{item.reason}</Text><Text style={styles.small}>{new Date(item.changedAt).toLocaleString("en-IN")} · {item.changedBy}</Text></View>
+          <View style={styles.historyDot}/><View style={{flex:1}}><Text style={styles.historyTitle}>{formatStudentStatusLabel(item.fromStatus)} → {formatStudentStatusLabel(item.toStatus)}</Text><Text style={styles.meta}>{item.reason}</Text><Text style={styles.small}>{new Date(item.changedAt).toLocaleString("en-IN")} · {item.changedBy}</Text></View>
         </View>)}
         {!history.length ? <View style={styles.empty}><Text style={styles.muted}>No status changes have been recorded for this student.</Text></View> : null}
         <Text style={styles.footnote}>Guardian changes are limited to active institution administrators. Student status history is read-only and institution-scoped.</Text>
