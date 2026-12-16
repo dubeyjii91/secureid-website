@@ -467,3 +467,50 @@ export async function getStudentStatusHistory(institutionId: string, studentUser
   if (!result.success || !Array.isArray(result.history)) throw new Error("Student status history could not be loaded.");
   return result.history;
 }
+
+
+export type SmartFillSuggestion = {
+  fieldKey: string;
+  value: string;
+  source: string;
+  status: string;
+  confidence: number;
+  eligible: boolean;
+  note: string;
+  documentId?: string;
+};
+
+export async function getSmartFillSchema() {
+  return request<{ success: boolean; consentVersion: string; confidenceThreshold: number; fields: string[] }>("/api/smartfill/schema");
+}
+
+export async function grantSmartFillConsent(formId: string, fields: string[], sources: string[]) {
+  return request<{ success: boolean; consentedAt: number; fields: string[]; sources: string[] }>("/api/smartfill/consent", {
+    method: "POST",
+    body: JSON.stringify({ formId, fields, sources, consent: true }),
+  });
+}
+
+export async function revokeSmartFillConsent(formId: string) {
+  return request<{ success: boolean; revoked: boolean }>(`/api/smartfill/consent/${encodeURIComponent(formId)}`, { method: "DELETE" });
+}
+
+export async function saveSmartFillManualData(fields: Record<string, string>) {
+  return request<{ success: boolean; fieldKeys: string[] }>("/api/smartfill/data", {
+    method: "PUT",
+    body: JSON.stringify({ fields }),
+  });
+}
+
+export async function getSmartFillSuggestions(formId: string) {
+  return request<{ success: boolean; suggestions: SmartFillSuggestion[]; confidenceThreshold: number }>(
+    `/api/smartfill/suggestions?formId=${encodeURIComponent(formId)}`,
+  );
+}
+
+export async function acknowledgeSmartFillReview(formId: string, fieldKeys: string[]) {
+  return request<{ success: boolean; recorded: boolean; reviewToken: string; expiresAt: number }>("/api/smartfill/review", {
+    method: "POST",
+    body: JSON.stringify({ formId, fieldKeys }),
+  });
+}
