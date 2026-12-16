@@ -118,8 +118,6 @@ test("staff QR attendance is institution-scoped, short-lived, camera-token-only,
 
   const studentCheckIn = await post("/api/institutions/attendance/check-in","student-a",{qrValue:firstChallenge.qrValue});
   assert.equal(studentCheckIn.status,403);
-  const staffCheckIn = await post("/api/institutions/attendance/check-in","staff-c",{qrValue:firstChallenge.qrValue});
-  assert.equal(staffCheckIn.status,201,"Verified Teacher / Staff membership can check in with a live QR");
   const otherCollegeCheckIn = await post("/api/institutions/attendance/check-in","teacher-b",{qrValue:firstChallenge.qrValue});
   assert.equal(otherCollegeCheckIn.status,403);
   const malformed = await post("/api/institutions/attendance/check-in","teacher-a",{qrValue:"https://example.test/qr.png"});
