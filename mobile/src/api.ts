@@ -339,3 +339,27 @@ export async function downloadDocument(id: string, name: string, mimeType: strin
     await FileSystem.deleteAsync(result.uri, { idempotent: true }).catch(() => {});
   }
 }
+
+
+export type InstitutionWorkspaceOverview = {
+  students: number;
+  staff: number;
+  courses: number;
+  collectedPaise: number;
+};
+
+export async function getInstitutionWorkspaceOverview(institutionId: string) {
+  const id = encodeURIComponent(institutionId);
+  const [overview, students, staff, courses] = await Promise.all([
+    request<{ success: boolean; overview?: InstitutionWorkspaceOverview }>(`/api/institutions/${id}/operations/overview`),
+    request<{ success: boolean; students?: unknown[] }>(`/api/institutions/${id}/students`),
+    request<{ success: boolean; staff?: unknown[] }>(`/api/institutions/${id}/staff`),
+    request<{ success: boolean; courses?: unknown[] }>(`/api/institutions/${id}/courses`),
+  ]);
+  return {
+    students: Number(overview.overview?.students ?? students.students?.length ?? 0),
+    staff: Number(overview.overview?.staff ?? staff.staff?.length ?? 0),
+    courses: Number(overview.overview?.courses ?? courses.courses?.length ?? 0),
+    collectedPaise: Number(overview.overview?.collectedPaise ?? 0),
+  };
+}
