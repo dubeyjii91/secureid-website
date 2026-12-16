@@ -398,10 +398,9 @@ export async function getInstitutionAdmissions(institutionId: string) {
   return result.applications;
 }
 export async function reviewInstitutionAdmission(institutionId: string, requestId: string, status: "approved" | "rejected" | "needs_correction", reviewNote = "") {
-  const id = encodeURIComponent(institutionId), request = encodeURIComponent(requestId);
-  return requestApi<{ success: boolean }>(`/api/institutions/${id}/admission-requests/${request}/`, status, reviewNote);
-}
-async function requestApi<T>(path: string, status: string, reviewNote: string): Promise<T> {
-  return request<T>(path.replace(/\\/$/, ""), { method: "PATCH", body: JSON.stringify({ status, reviewNote }) });
+  const id = encodeURIComponent(institutionId), requestIdPath = encodeURIComponent(requestId);
+  return request<{ success: boolean }>(`/api/institutions/${id}/admission-requests/${requestIdPath}`, {
+    method: "PATCH", body: JSON.stringify({ status, reviewNote }),
+  });
 }
 
