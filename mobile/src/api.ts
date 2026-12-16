@@ -384,6 +384,12 @@ export const getInstitutionInvoices = (id: string) => institutionGet<Institution
 
 export type InstitutionEnrollment = { id: string; courseId: string; courseCode: string; courseTitle: string; sectionId?: string | null; sectionCode?: string | null; sectionName?: string | null; studentUserId: string; studentEmail: string; status: string; enrolledAt: string };
 export type StudentAttendanceRow = { studentUserId: string; date: string; status: "present" | "absent" | "late" | "excused" };
+export async function createInstitutionEnrollment(institutionId: string, courseId: string, studentUserId: string, sectionId?: string) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; enrollment: InstitutionEnrollment }>(`/api/institutions/${id}/enrollments`, {
+    method: "POST", body: JSON.stringify({ courseId, studentUserId, sectionId: sectionId || "" }),
+  });
+}
 export async function getInstitutionEnrollments(institutionId: string) {
   const id = encodeURIComponent(institutionId);
   const result = await request<{ success: boolean; enrollments: InstitutionEnrollment[] }>(`/api/institutions/${id}/enrollments`);
