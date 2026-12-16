@@ -37,7 +37,7 @@ export default function StudentAttendanceRegisterScreen() {
  useEffect(()=>{void load();},[load]);
  const roster=useMemo(()=>enrollments.filter(x=>x.courseId===selectedCourse),[enrollments,selectedCourse]);
  const loadMarks=useCallback(async()=>{
-  if(!institutionId||!selectedCourse||!/^20\\d{2}-\\d{2}-\\d{2}$/.test(date))return;
+  if(!institutionId||!selectedCourse||!/^20\d{2}-\d{2}-\d{2}$/.test(date))return;
   try{
    const rows=await getInstitutionCourseAttendance(institutionId,selectedCourse);
    const next:Record<string,Mark>={};rows.filter(x=>x.date===date).forEach(x=>{next[x.studentUserId]=x.status;});
@@ -47,7 +47,7 @@ export default function StudentAttendanceRegisterScreen() {
  useEffect(()=>{void loadMarks();},[loadMarks]);
  const mark=async(student:InstitutionEnrollment)=>{
   const status=draft[student.studentUserId];if(!status)return;
-  if(!/^20\\d{2}-\\d{2}-\\d{2}$/.test(date)){Alert.alert("Invalid date","Enter the date in YYYY-MM-DD format.");return;}
+  if(!/^20\d{2}-\d{2}-\d{2}$/.test(date)){Alert.alert("Invalid date","Enter the date in YYYY-MM-DD format.");return;}
   setSaving(student.studentUserId);
   try{
    await saveInstitutionCourseAttendance(institutionId,selectedCourse,student.studentUserId,date,status);
