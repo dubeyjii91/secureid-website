@@ -381,3 +381,27 @@ export const getInstitutionCourses = (id: string) => institutionGet<InstitutionC
 export const getInstitutionSections = (id: string) => institutionGet<InstitutionSection>(id, "sections", "sections");
 export const getInstitutionTimetable = (id: string) => institutionGet<InstitutionTimetableEntry>(id, "timetable", "entries");
 export const getInstitutionInvoices = (id: string) => institutionGet<InstitutionInvoice>(id, "finance", "invoices");
+ 
+export type InstitutionAdmission = {
+  id: string; institutionId: string; studentUserId: string; studentEmail: string;
+  status: "submitted" | "needs_correction" | "approved" | "rejected" | "withdrawn";
+  reviewNote?: string | null; fullName: string; course: string; department: string;
+  academicYear: string; admissionYear: string; studentNumber?: string | null;
+  message?: string | null; consentVersion: string; consentedAt: string; createdAt: string;
+};
+export async function getInstitutionAdmissions(institutionId: string) {
+  const id = encodeURIComponent(institutionId);
+  const result = await request<{ success: boolean; applications: InstitutionAdmission[] }>(
+    `/api/institutions/${id}/admission-requests`,
+  );
+  if (!result.success || !Array.isArray(result.applications)) throw new Error("Admission requests could not be loaded.");
+  return result.applications;
+}
+export async function reviewInstitutionAdmission(institutionId: string, requestId: string, status: "approved" | "rejected" | "needs_correction", reviewNote = "") {
+  const id = encodeURIComponent(institutionId), request = encodeURIComponent(requestId);
+  return requestApi<{ success: boolean }>(`/api/institutions/${id}/admission-requests/${request}/`, status, reviewNote);
+}
+async function requestApi<T>(path: string, status: string, reviewNote: string): Promise<T> {
+  return request<T>(path.replace(/\\/$/, ""), { method: "PATCH", body: JSON.stringify({ status, reviewNote }) });
+}
+
