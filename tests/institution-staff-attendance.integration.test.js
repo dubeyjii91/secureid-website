@@ -130,10 +130,10 @@ test("staff QR attendance is institution-scoped, short-lived, camera-token-only,
   const secondChallenge = (await (await rotate()).json()).challenge;
   const oldCodeCheckIn = await post("/api/institutions/attendance/check-in","teacher-a",{qrValue:firstChallenge.qrValue});
   assert.equal(oldCodeCheckIn.status,410);
-  const checkIn = await post("/api/institutions/attendance/check-in","teacher-a",{qrValue:secondChallenge.qrValue});
+  const checkIn = await post("/api/institutions/attendance/check-in","staff-c",{qrValue:secondChallenge.qrValue});
   assert.equal(checkIn.status,201,await checkIn.clone().text());
   assert.equal((await checkIn.json()).attendance.sessionTitle,"Morning attendance");
-  const repeated = await post("/api/institutions/attendance/check-in","teacher-a",{qrValue:secondChallenge.qrValue});
+  const repeated = await post("/api/institutions/attendance/check-in","staff-c",{qrValue:secondChallenge.qrValue});
   assert.equal(repeated.status,409);
 
   const expiringSessionResponse = await post("/api/institutions/college-a/attendance/sessions","teacher-a",{title:"Expiry check"});
@@ -145,12 +145,12 @@ test("staff QR attendance is institution-scoped, short-lived, camera-token-only,
   const expiredCheckIn = await post("/api/institutions/attendance/check-in","teacher-a",{qrValue:expiringChallenge.qrValue});
   assert.equal(expiredCheckIn.status,410);
 
-  const myAttendance = await fetch(base+"/api/institutions/college-a/attendance/my",{headers:headers("teacher-a")});
+  const myAttendance = await fetch(base+"/api/institutions/college-a/attendance/my",{headers:headers("staff-c")});
   assert.equal(myAttendance.status,200);
   assert.equal((await myAttendance.json()).attendance.length,1);
   const records = await fetch(base+`/api/institutions/college-a/attendance/sessions/${session.id}/records`,{headers:headers("admin-a")});
   assert.equal(records.status,200);
-  assert.equal((await records.json()).records[0].email,"teacher@example.test");
+  assert.equal((await records.json()).records[0].email,"staff@example.test");
 
   const close = await post(`/api/institutions/college-a/attendance/sessions/${session.id}/close`,"teacher-a");
   assert.equal(close.status,200);
