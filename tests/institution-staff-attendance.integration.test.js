@@ -92,6 +92,10 @@ test("staff QR attendance is institution-scoped, short-lived, camera-token-only,
   const start = await post("/api/institutions/college-a/attendance/sessions","teacher-a",{title:"Morning attendance"});
   assert.equal(start.status,201,await start.clone().text());
   const session = (await start.json()).session;
+  const staffSessionList = await fetch(base+"/api/institutions/college-a/attendance/sessions",{headers:headers("staff-c")});
+  assert.equal(staffSessionList.status,403,"Teacher / Staff cannot list or manage school attendance sessions");
+  const staffQrCreate = await post(`/api/institutions/college-a/attendance/sessions/${session.id}/qr`,"staff-c");
+  assert.equal(staffQrCreate.status,403,"Teacher / Staff cannot issue attendance QR challenges");
 
   const studentStart = await post("/api/institutions/college-a/attendance/sessions","student-a",{title:"Not allowed"});
   assert.equal(studentStart.status,403);
