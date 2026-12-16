@@ -1,0 +1,30 @@
+.institutionAttendancePanel{margin:18px 0;padding:24px}
+.institutionAttendanceHeader{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.institutionAttendanceHeader h2{margin:6px 0;font-size:22px;color:var(--text)}
+.institutionAttendanceHeader .lead{max-width:760px;margin:0}
+.institutionAttendanceIcon{display:grid;place-items:center;width:58px;height:58px;border-radius:15px;background:#edf2ff;color:#304b9b;font-size:32px}
+.institutionAttendanceStart{display:grid;grid-template-columns:minmax(180px,1fr) auto;align-items:end;gap:12px;margin:20px 0;padding:18px;border:1px solid var(--line);border-radius:12px;background:#fbfcff}
+.institutionAttendanceStart label{grid-column:1/-1;font-size:12px;font-weight:750;color:var(--text)}
+.institutionAttendanceStart input{min-width:0;padding:12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text);font:inherit}
+.institutionAttendanceLive{display:grid;justify-items:center;gap:12px;margin:20px 0;padding:24px;border:1px solid #dfe6f5;border-radius:15px;background:linear-gradient(145deg,#f8faff,#fff)}
+.institutionAttendanceLiveMeta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#38518d;font-size:11px;font-weight:850;letter-spacing:.06em}
+.institutionAttendanceLiveMeta strong{color:#202b42;font-size:15px;letter-spacing:0}
+.institutionAttendanceLiveDot{width:9px;height:9px;border-radius:50%;background:#16a36a;box-shadow:0 0 0 4px #dff5e9}
+.institutionAttendanceQrFrame{display:grid;place-items:center;width:min(100%,360px);min-height:300px;padding:12px;border:1px solid #e5e9f2;border-radius:14px;background:#fff}
+.institutionAttendanceQrFrame img{display:block;width:100%;height:auto;max-width:320px;aspect-ratio:1;object-fit:contain}
+.institutionAttendanceQrLoading{min-height:260px;display:grid;place-items:center;color:#657087;font-size:13px}
+.institutionAttendanceCountdown{font-size:14px;font-weight:850;color:#304b9b;font-variant-numeric:tabular-nums}
+.institutionAttendanceHint{max-width:560px;margin:0;text-align:center;color:#657087;font-size:12px;line-height:1.6}
+.institutionAttendanceActions,.institutionAttendanceSessionActions{display:flex;gap:8px;flex-wrap:wrap}
+.institutionAttendanceHistory{margin-top:24px}
+.institutionAttendanceHistory h3{margin:0 0 12px;font-size:15px}
+.institutionAttendanceSessionList{display:grid;gap:10px}
+.institutionAttendanceSession{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:14px;border:1px solid var(--line);border-radius:11px;background:#fff}
+.institutionAttendanceSession strong{display:block;color:var(--text);font-size:13px}
+.institutionAttendanceSession small{display:block;margin-top:5px;color:var(--muted);font-size:10px}
+.institutionAttendanceStatus{padding:4px 9px;border-radius:20px;background:#f0f2f6;color:#596579;font-size:10px;font-weight:800;text-transform:capitalize}
+.institutionAttendanceStatus.open{background:#e5f6ed;color:#176b38}
+.institutionAttendanceSessionActions,.institutionAttendanceRecords{grid-column:1/-1}
+.institutionAttendanceRecords{margin:2px 0 0;padding:10px 0 0 18px;border-top:1px solid #edf0f5;color:#45536a;font-size:11px;line-height:1.8}
+.institutionAttendanceRecords li span{color:var(--muted);margin-left:8px}
+@media(max-width:620px){.institutionAttendancePanel{padding:17px}.institutionAttendanceHeader{align-items:flex-start}.institutionAttendanceIcon{width:44px;height:44px;font-size:24px}.institutionAttendanceStart{grid-template-columns:1fr}.institutionAttendanceStart label{grid-column:auto}.institutionAttendanceStart button{width:100%}.institutionAttendanceLive{padding:16px}.institutionAttendanceSession{grid-template-columns:1fr auto}.institutionAttendanceSessionActions{display:grid;grid-template-columns:1fr}.institutionAttendanceSessionActions button{width:100%}}
