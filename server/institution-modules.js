@@ -606,7 +606,7 @@ export function registerInstitutionModules({
   const attendanceStaffRoles = ["institution_admin", "reviewer", "warden", "staff"];
   const attendanceManagerRoles = ["institution_admin", "reviewer", "warden"];
   function attendanceMembership(req, res, institutionId, roles = attendanceStaffRoles) {
-    if (!hasInstitutionFeature(institutionId, "academics")) {
+    if (!hasInstitutionFeature(institutionId, "academics") && !hasInstitutionFeature(institutionId, "staff_management")) {
       fail(res, 403, "Staff attendance is not enabled for this institution.", "FEATURE_NOT_ENTITLED");
       return null;
     }
