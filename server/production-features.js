@@ -1759,10 +1759,11 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
         SELECT
           m.institution_id AS institutionId,
           i.name AS institutionName,
-          CASE WHEN EXISTS (
-            SELECT 1 FROM institution_membership_role_grants g
-            WHERE g.membership_id=m.id AND g.role='warden'
-          ) THEN 'warden' ELSE m.role END AS role,
+          CASE
+            WHEN EXISTS (SELECT 1 FROM institution_membership_role_grants g WHERE g.membership_id=m.id AND g.role='warden') THEN 'warden'
+            WHEN EXISTS (SELECT 1 FROM institution_staff_access s WHERE s.membership_id=m.id) THEN 'staff'
+            ELSE m.role
+          END AS role,
           m.role AS baseRole,
           m.status AS status,
           m.created_at AS joinedAt
@@ -1896,7 +1897,31 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       })();
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_MEMBERSHIP_PROVISIONED",req);
       res.setHeader("Cache-Control","private, no-store");
-      return res.status(201).json({success:true,staff:{membershipId:id,institutionId,institutionName:institution.name,userId:user.id,email:user.email,role:"reviewer",displayRole:"Teacher / Staff",status:"active",joinedAt:now}});
+      return res.status(201).json({success:true,staff:{membershipId:id,institutionId,institutionName:institution.name,userId:user.id,email:user.email,role:"staff",displayRole:"Teacher / Staff",status:"active",joinedAt:now}});
+    } catch(error){next(error);}
+  });
+
+  app.patch("/api/institutions/:institutionId/staff-memberships/:membershipId", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=String(req.params.institutionId||"");
+      const membershipId=String(req.params.membershipId||"");
+      const status=String(req.body?.status||"");
+      const actor=getInstitutionMembership(req.user.id,institutionId);
+      if(!hasInstitutionRole(actor,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
+      if(!hasInstitutionFeature(institutionId,"staff_management")) return res.status(403).json({success:false,message:"Staff management is not enabled for this institution."});
+      if(!["active","suspended"].includes(status)) return res.status(400).json({success:false,message:"Choose active or suspended staff access."});
+      const target=database.prepare("SELECT m.id,m.user_id AS userId,m.status,u.email FROM institution_memberships m INNER JOIN institution_staff_access s ON s.membership_id=m.id INNER JOIN users u ON u.id=m.user_id WHERE m.id=? AND m.institution_id=?").get(membershipId,institutionId);
+      if(!target) return res.status(404).json({success:false,message:"Staff membership was not found."});
+      if(target.userId===req.user.id) return res.status(409).json({success:false,message:"You cannot change your own staff membership."});
+      if(target.status===status) return res.json({success:true,membership:{membershipId,status}});
+      const now=new Date().toISOString();
+      database.transaction(() => {
+        database.prepare("UPDATE institution_memberships SET status=?,updated_at=? WHERE id=? AND institution_id=?").run(status,now,membershipId,institutionId);
+        database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,from_role,to_role,from_status,to_status,created_at) VALUES(?,?,?,?,?,'staff_membership_status_changed','staff','staff',?,?,?)").run(crypto.randomUUID(),institutionId,membershipId,req.user.id,target.userId,target.status,status,now);
+      })();
+      if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_MEMBERSHIP_STATUS_CHANGED",req);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.json({success:true,membership:{membershipId,status,email:target.email}});
     } catch(error){next(error);}
   });
 

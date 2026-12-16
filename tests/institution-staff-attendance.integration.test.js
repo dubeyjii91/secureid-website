@@ -48,13 +48,16 @@ test("staff QR attendance is institution-scoped, short-lived, camera-token-only,
     CREATE TABLE institutions(id TEXT PRIMARY KEY,name TEXT NOT NULL,created_at TEXT NOT NULL);
     CREATE TABLE institution_subscriptions(institution_id TEXT PRIMARY KEY,plan_key TEXT,status TEXT,features_json TEXT,starts_at TEXT,ends_at TEXT,updated_at TEXT);
     CREATE TABLE institution_memberships(id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,user_id TEXT NOT NULL,role TEXT NOT NULL,status TEXT NOT NULL);
+    CREATE TABLE institution_staff_access(membership_id TEXT PRIMARY KEY,granted_by TEXT NOT NULL,created_at TEXT NOT NULL);
     CREATE TABLE institution_staff_attendance(id TEXT PRIMARY KEY,institution_id TEXT,staff_id TEXT,checked_in_at TEXT);
-    INSERT INTO users VALUES('teacher-a','teacher@example.test'),('admin-a','admin@example.test'),('student-a','student@example.test'),('teacher-b','other@example.test');
+    INSERT INTO users VALUES('teacher-a','teacher@example.test'),('admin-a','admin@example.test'),('student-a','student@example.test'),('teacher-b','other@example.test'),('staff-c','staff@example.test');
     INSERT INTO institutions VALUES('college-a','Example College','2026-01-01'),('college-b','Other College','2026-01-01');
     INSERT INTO institution_memberships VALUES('member-teacher-a','college-a','teacher-a','reviewer','active');
     INSERT INTO institution_memberships VALUES('member-admin-a','college-a','admin-a','institution_admin','active');
     INSERT INTO institution_memberships VALUES('member-student-a','college-a','student-a','student','active');
     INSERT INTO institution_memberships VALUES('member-teacher-b','college-b','teacher-b','reviewer','active');
+    INSERT INTO institution_memberships VALUES('member-staff-c','college-a','staff-c','read_only','active');
+    INSERT INTO institution_staff_access VALUES('member-staff-c','admin-a','2026-11-22T08:00:00.000Z');
     INSERT INTO institution_staff_attendance VALUES('legacy-attendance','college-a','legacy-staff','2025-01-01T00:00:00.000Z');
   `);
   const app = express();
@@ -65,7 +68,7 @@ test("staff QR attendance is institution-scoped, short-lived, camera-token-only,
     req.user = {id,mfaVerified:req.get("x-test-mfa") !== "false"};
     _next();
   });
-  const getInstitutionMembership = (userId,institutionId) => database.prepare("SELECT id,institution_id AS institutionId,user_id AS userId,role,status FROM institution_memberships WHERE user_id=? AND institution_id=?").get(userId,institutionId);
+  const getInstitutionMembership = (userId,institutionId) => database.prepare("SELECT m.id,m.institution_id AS institutionId,m.user_id AS userId,CASE WHEN EXISTS(SELECT 1 FROM institution_staff_access s WHERE s.membership_id=m.id) THEN 'staff' ELSE m.role END AS role,m.status FROM institution_memberships m WHERE m.user_id=? AND m.institution_id=?").get(userId,institutionId);
   registerInstitutionModules({
     app,database,
     requireAuth:(req,res,next) => next(),
@@ -89,9 +92,15 @@ test("staff QR attendance is institution-scoped, short-lived, camera-token-only,
   const start = await post("/api/institutions/college-a/attendance/sessions","teacher-a",{title:"Morning attendance"});
   assert.equal(start.status,201,await start.clone().text());
   const session = (await start.json()).session;
+  const staffSessionList = await fetch(base+"/api/institutions/college-a/attendance/sessions",{headers:headers("staff-c")});
+  assert.equal(staffSessionList.status,403,"Teacher / Staff cannot list or manage school attendance sessions");
+  const staffQrCreate = await post(`/api/institutions/college-a/attendance/sessions/${session.id}/qr`,"staff-c");
+  assert.equal(staffQrCreate.status,403,"Teacher / Staff cannot issue attendance QR challenges");
 
   const studentStart = await post("/api/institutions/college-a/attendance/sessions","student-a",{title:"Not allowed"});
   assert.equal(studentStart.status,403);
+  const staffStart = await post("/api/institutions/college-a/attendance/sessions","staff-c",{title:"Staff must not manage sessions"});
+  assert.equal(staffStart.status,403,"Teacher / Staff may check in but must not create attendance sessions");
   const noMfaStart = await post("/api/institutions/college-a/attendance/sessions","teacher-a",{title:"No MFA"},false);
   assert.equal(noMfaStart.status,403);
 
@@ -119,10 +128,10 @@ test("staff QR attendance is institution-scoped, short-lived, camera-token-only,
   const secondChallenge = (await (await rotate()).json()).challenge;
   const oldCodeCheckIn = await post("/api/institutions/attendance/check-in","teacher-a",{qrValue:firstChallenge.qrValue});
   assert.equal(oldCodeCheckIn.status,410);
-  const checkIn = await post("/api/institutions/attendance/check-in","teacher-a",{qrValue:secondChallenge.qrValue});
+  const checkIn = await post("/api/institutions/attendance/check-in","staff-c",{qrValue:secondChallenge.qrValue});
   assert.equal(checkIn.status,201,await checkIn.clone().text());
   assert.equal((await checkIn.json()).attendance.sessionTitle,"Morning attendance");
-  const repeated = await post("/api/institutions/attendance/check-in","teacher-a",{qrValue:secondChallenge.qrValue});
+  const repeated = await post("/api/institutions/attendance/check-in","staff-c",{qrValue:secondChallenge.qrValue});
   assert.equal(repeated.status,409);
 
   const expiringSessionResponse = await post("/api/institutions/college-a/attendance/sessions","teacher-a",{title:"Expiry check"});
@@ -134,12 +143,12 @@ test("staff QR attendance is institution-scoped, short-lived, camera-token-only,
   const expiredCheckIn = await post("/api/institutions/attendance/check-in","teacher-a",{qrValue:expiringChallenge.qrValue});
   assert.equal(expiredCheckIn.status,410);
 
-  const myAttendance = await fetch(base+"/api/institutions/college-a/attendance/my",{headers:headers("teacher-a")});
+  const myAttendance = await fetch(base+"/api/institutions/college-a/attendance/my",{headers:headers("staff-c")});
   assert.equal(myAttendance.status,200);
   assert.equal((await myAttendance.json()).attendance.length,1);
   const records = await fetch(base+`/api/institutions/college-a/attendance/sessions/${session.id}/records`,{headers:headers("admin-a")});
   assert.equal(records.status,200);
-  assert.equal((await records.json()).records[0].email,"teacher@example.test");
+  assert.equal((await records.json()).records[0].email,"staff@example.test");
 
   const close = await post(`/api/institutions/college-a/attendance/sessions/${session.id}/close`,"teacher-a");
   assert.equal(close.status,200);

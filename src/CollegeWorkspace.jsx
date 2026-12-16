@@ -90,6 +90,21 @@ export default function CollegeWorkspace() {
     }
   }
 
+  async function updateStaffStatus(item, status) {
+    const institutionId = activeInstitutionAdmins[0]?.institutionId;
+    if (!institutionId || !item?.membershipId) return;
+    setStaffBusy(true); setError(""); setMessage("");
+    try {
+      await api(`/api/institutions/${encodeURIComponent(institutionId)}/staff-memberships/${encodeURIComponent(item.membershipId)}`, {
+        method: "PATCH", body: JSON.stringify({ status })
+      });
+      setStaffDirectory(current => current.map(row => row.membershipId === item.membershipId ? { ...row, status } : row));
+      setMessage(status === "active" ? "Staff access restored." : "Staff access suspended.");
+    } catch (err) {
+      setError(err.message || "Staff access could not be updated.");
+    } finally { setStaffBusy(false); }
+  }
+
   async function addStaff(event) {
     event.preventDefault();
     const institutionId = activeInstitutionAdmins[0]?.institutionId;
@@ -217,7 +232,7 @@ export default function CollegeWorkspace() {
         <button className="primary" type="submit" disabled={staffBusy || !staffEmail.trim()}>{staffBusy ? "Activating access…" : "Activate teacher / staff access"}</button>
       </form>
       <h3>Active staff memberships</h3>
-      {staffDirectory.length === 0 ? <p className="lead">No staff accounts are linked yet. After activation, staff can sign in to the native SecureID app.</p> : <div className="collegeRequestList">{staffDirectory.map(item => <article className="collegeRequest" key={item.membershipId}><strong>{item.email}</strong><span className="collegeStatus">{item.status === "active" ? "Active" : "Suspended"}</span><small>Teacher / Staff · Added {new Date(item.joinedAt).toLocaleDateString()}</small></article>)}</div>}
+      {staffDirectory.length === 0 ? <p className="lead">No staff accounts are linked yet. After activation, staff can sign in to the native SecureID app.</p> : <div className="collegeRequestList">{staffDirectory.map(item => <article className="collegeRequest" key={item.membershipId}><strong>{item.email}</strong><span className="collegeStatus">{item.status === "active" ? "Active" : "Suspended"}</span><small>Teacher / Staff · Added {new Date(item.joinedAt).toLocaleDateString()}</small><button type="button" className="secondary" disabled={staffBusy} onClick={() => updateStaffStatus(item, item.status === "active" ? "suspended" : "active")}>{item.status === "active" ? "Suspend access" : "Restore access"}</button></article>)}</div>}
       <p className="collegePrivacyNote">Only an active Institution Admin with MFA can activate staff. Unverified accounts, unknown emails and duplicate school memberships are rejected.</p>
     </section>}
     {isInstitutionAdminWorkspace && <section className="collegeValueGrid institutionAdminOverview" aria-label="Institution administration overview">

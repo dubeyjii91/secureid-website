@@ -56,7 +56,7 @@ export default function AttendanceScreen() {
     (membership) => membership.status === "active" && STAFF_ROLES.has(membership.role),
   ), [memberships]);
   const selectedMembership = activeMemberships.find((item) => item.institutionId === institutionId);
-  const canManage = Boolean(selectedMembership);
+  const canManage = Boolean(selectedMembership && ["institution_admin", "reviewer", "warden"].includes(selectedMembership.role));
 
   const loadWorkspace = useCallback(async () => {
     setError("");
