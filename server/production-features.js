@@ -1874,7 +1874,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const user=database.prepare("SELECT id,email FROM users WHERE lower(email)=?").get(email);
       if(!user) return res.status(404).json({success:false,message:"No SecureID account found for this email. Ask the staff member to register first."});
       const verified=database.prepare("SELECT verified_at FROM email_verification_state WHERE user_id=?").get(user.id);
-      if(verified && !verified.verified_at) return res.status(403).json({success:false,message:"Staff member must verify their email before school activation."});
+      if(!verified?.verified_at) return res.status(403).json({success:false,code:"STAFF_EMAIL_NOT_VERIFIED",message:"Staff member must verify their email before school activation."});
       if(user.id===req.user.id || (process.env.OWNER_EMAIL && email===String(process.env.OWNER_EMAIL).trim().toLowerCase())) return res.status(403).json({success:false,code:"PLATFORM_OWNER_ISOLATED",message:"The SecureID Platform Owner cannot be assigned a school staff membership."});
       if(database.prepare("SELECT id FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,user.id)) return res.status(409).json({success:false,message:"This account already has a membership in the selected institution."});
       const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(institutionId);
