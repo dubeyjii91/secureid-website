@@ -1759,10 +1759,11 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
         SELECT
           m.institution_id AS institutionId,
           i.name AS institutionName,
-          CASE WHEN EXISTS (
-            SELECT 1 FROM institution_membership_role_grants g
-            WHERE g.membership_id=m.id AND g.role='warden'
-          ) THEN 'warden' ELSE m.role END AS role,
+          CASE
+            WHEN EXISTS (SELECT 1 FROM institution_membership_role_grants g WHERE g.membership_id=m.id AND g.role='warden') THEN 'warden'
+            WHEN EXISTS (SELECT 1 FROM institution_staff_access s WHERE s.membership_id=m.id) THEN 'staff'
+            ELSE m.role
+          END AS role,
           m.role AS baseRole,
           m.status AS status,
           m.created_at AS joinedAt
@@ -1896,7 +1897,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       })();
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_MEMBERSHIP_PROVISIONED",req);
       res.setHeader("Cache-Control","private, no-store");
-      return res.status(201).json({success:true,staff:{membershipId:id,institutionId,institutionName:institution.name,userId:user.id,email:user.email,role:"reviewer",displayRole:"Teacher / Staff",status:"active",joinedAt:now}});
+      return res.status(201).json({success:true,staff:{membershipId:id,institutionId,institutionName:institution.name,userId:user.id,email:user.email,role:"staff",displayRole:"Teacher / Staff",status:"active",joinedAt:now}});
     } catch(error){next(error);}
   });
 
