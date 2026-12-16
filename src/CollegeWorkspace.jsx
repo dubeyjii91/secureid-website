@@ -30,6 +30,9 @@ export default function CollegeWorkspace() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffDirectory, setStaffDirectory] = useState([]);
+  const [staffBusy, setStaffBusy] = useState(false);
 
   async function loadRequests() {
     setLoading(true);
@@ -75,6 +78,34 @@ export default function CollegeWorkspace() {
   }
 
   useEffect(() => { loadRequests(); }, []);
+
+  async function loadStaff(institutionId) {
+    if (!institutionId) { setStaffDirectory([]); return; }
+    try {
+      const data = await api(`/api/institutions/${encodeURIComponent(institutionId)}/staff-memberships`, { cache: "no-store" });
+      setStaffDirectory(data.staff || []);
+    } catch (err) {
+      setStaffDirectory([]);
+      setError(err.message || "Staff directory could not be loaded.");
+    }
+  }
+
+  async function addStaff(event) {
+    event.preventDefault();
+    const institutionId = activeInstitutionAdmins[0]?.institutionId;
+    if (!institutionId || !staffEmail.trim()) return;
+    setStaffBusy(true); setError(""); setMessage("");
+    try {
+      const data = await api(`/api/institutions/${encodeURIComponent(institutionId)}/staff-memberships`, {
+        method: "POST", body: JSON.stringify({ email: staffEmail.trim() })
+      });
+      setStaffEmail("");
+      setStaffDirectory(current => [...current.filter(item => item.userId !== data.staff.userId), data.staff]);
+      setMessage("Teacher / staff access activated. The staff member can now sign in to the SecureID app.");
+    } catch (err) {
+      setError(err.message || "Staff access could not be activated.");
+    } finally { setStaffBusy(false); }
+  }
 
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
   const toggleWorkflow = workflow => update("workflows", form.workflows.includes(workflow)
@@ -168,6 +199,7 @@ export default function CollegeWorkspace() {
   const hasActiveInstitutionMembership = memberships.some(item => item.status === "active");
   const activeMembershipCount = memberships.filter(item => item.status === "active").length;
   const institutionNames = [...new Set(activeInstitutionAdmins.map(item => item.institutionName))];
+  useEffect(() => { if (isInstitutionAdminWorkspace) loadStaff(activeInstitutionAdmins[0]?.institutionId); else setStaffDirectory([]); }, [isInstitutionAdminWorkspace, activeInstitutionAdmins[0]?.institutionId]);
 
   return <section className="content collegeWorkspace">
     <div className="functionHero">
@@ -176,6 +208,18 @@ export default function CollegeWorkspace() {
     </div>
     {!hasActiveInstitutionMembership && !hasActiveWarden && <SchoolRegistrationPanel />}
     {isInstitutionAdminWorkspace && <InstitutionPartnershipStatus />}
+    {isInstitutionAdminWorkspace && <section className="panel collegeReviewPanel" aria-labelledby="staff-onboarding-heading">
+      <div className="eyebrow dark">SCHOOL STAFF ACCESS</div>
+      <h2 id="staff-onboarding-heading">Teachers & staff</h2>
+      <p className="lead">Staff must first create a SecureID account and verify their email. Add the same verified email here to activate Teacher / Staff attendance access for this school.</p>
+      <form className="collegeSubmissionForm" onSubmit={addStaff}>
+        <label>Verified SecureID staff email<input type="email" autoComplete="email" required maxLength={254} value={staffEmail} onChange={event => setStaffEmail(event.target.value)} placeholder="teacher@example.com" /></label>
+        <button className="primary" type="submit" disabled={staffBusy || !staffEmail.trim()}>{staffBusy ? "Activating access…" : "Activate teacher / staff access"}</button>
+      </form>
+      <h3>Active staff memberships</h3>
+      {staffDirectory.length === 0 ? <p className="lead">No staff accounts are linked yet. After activation, staff can sign in to the native SecureID app.</p> : <div className="collegeRequestList">{staffDirectory.map(item => <article className="collegeRequest" key={item.membershipId}><strong>{item.email}</strong><span className="collegeStatus">{item.status === "active" ? "Active" : "Suspended"}</span><small>Teacher / Staff · Added {new Date(item.joinedAt).toLocaleDateString()}</small></article>)}</div>}
+      <p className="collegePrivacyNote">Only an active Institution Admin with MFA can activate staff. Unverified accounts, unknown emails and duplicate school memberships are rejected.</p>
+    </section>}
     {isInstitutionAdminWorkspace && <section className="collegeValueGrid institutionAdminOverview" aria-label="Institution administration overview">
       <article className="panel"><span className="collegeStep">01</span><h3>Institution access</h3><p>{institutionNames.length ? institutionNames.join(" · ") : "Your assigned institution"}</p><small>{activeMembershipCount} active membership{activeMembershipCount === 1 ? "" : "s"} on this account</small></article>
       <article className="panel"><span className="collegeStep">02</span><h3>Student review queue</h3><p>{reviewQueue.length} submission{reviewQueue.length === 1 ? "" : "s"} currently visible to your institution role.</p><small>Review decisions are audited</small></article>
