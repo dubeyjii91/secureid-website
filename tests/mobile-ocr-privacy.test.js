@@ -47,3 +47,14 @@ test("OCR is opt-in, image-only, and does not save extracted text to the profile
   assert.doesNotMatch(vault, /saveIdentityProfile\s*\(/);
   assert.doesNotMatch(vault, /updateDocumentExpiry\([^\n]*ocrPreview/);
 });
+
+
+test("normal document downloads use a dedicated prefix and stale plaintext files are cleaned at app startup", () => {
+  const cleanup = functionBlock(api, "export async function cleanupLocalDownloadCache()", "export async function downloadDocument(");
+  const download = functionBlock(api, "export async function downloadDocument(", "export type InstitutionWorkspaceOverview");
+  assert.match(cleanup, /readDirectoryAsync/);
+  assert.match(cleanup, /entry\.startsWith\("secureid-download-"\)/);
+  assert.match(cleanup, /FileSystem\.deleteAsync/);
+  assert.match(download, /cacheDirectory\}secureid-download-/);
+  assert.match(layout, /cleanupLocalDownloadCache\(\)/);
+});
