@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const api = await readFile(new URL("../mobile/src/api.ts", import.meta.url), "utf8");
 const vault = await readFile(new URL("../mobile/app/vault.tsx", import.meta.url), "utf8");
+const layout = await readFile(new URL("../mobile/app/_layout.tsx", import.meta.url), "utf8");
 
 function functionBlock(source, signature, nextSignature) {
   const start = source.indexOf(signature);
@@ -46,4 +47,15 @@ test("OCR is opt-in, image-only, and does not save extracted text to the profile
   assert.match(vault, /Extracted text preview/);
   assert.doesNotMatch(vault, /saveIdentityProfile\s*\(/);
   assert.doesNotMatch(vault, /updateDocumentExpiry\([^\n]*ocrPreview/);
+});
+
+
+test("normal document downloads use a dedicated prefix and stale plaintext files are cleaned at app startup", () => {
+  const cleanup = functionBlock(api, "export async function cleanupLocalDownloadCache()", "export async function downloadDocument(");
+  const download = functionBlock(api, "export async function downloadDocument(", "export type InstitutionWorkspaceOverview");
+  assert.match(cleanup, /readDirectoryAsync/);
+  assert.match(cleanup, /entry\.startsWith\("secureid-download-"\)/);
+  assert.match(cleanup, /FileSystem\.deleteAsync/);
+  assert.match(download, /cacheDirectory\}secureid-download-/);
+  assert.match(layout, /cleanupLocalDownloadCache\(\)/);
 });

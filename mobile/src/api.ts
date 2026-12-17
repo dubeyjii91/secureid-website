@@ -305,12 +305,23 @@ export async function downloadDocumentForLocalOcr(id: string) {
   return result.uri;
 }
 
+// Remove stale plaintext download files left behind if Android terminated the app mid-share.
+export async function cleanupLocalDownloadCache() {
+  if (!FileSystem.cacheDirectory) return;
+  try {
+    const entries = await FileSystem.readDirectoryAsync(FileSystem.cacheDirectory);
+    await Promise.all(entries
+      .filter((entry) => entry.startsWith("secureid-download-"))
+      .map((entry) => FileSystem.deleteAsync(`${FileSystem.cacheDirectory}${entry}`, { idempotent: true }).catch(() => {})));
+  } catch {}
+}
+
 export async function downloadDocument(id: string, name: string, mimeType: string) {
   const token = await SecureStore.getItemAsync(TOKEN_KEY);
   if (!token) throw new Error("Sign in to download this document.");
   if (!FileSystem.cacheDirectory) throw new Error("Device storage is unavailable.");
   const safeName = name.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 100) || "secureid-document";
-  const destination = `${FileSystem.cacheDirectory}${Date.now()}-${safeName}`;
+  const destination = `${FileSystem.cacheDirectory}secureid-download-${Date.now()}-${safeName}`;
   let result: FileSystem.FileSystemDownloadResult;
   try {
     result = await FileSystem.downloadAsync(
