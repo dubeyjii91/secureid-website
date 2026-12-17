@@ -1880,7 +1880,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const membership=getInstitutionMembership(req.user.id,institutionId);
       if(!hasInstitutionRole(membership,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
       if(!hasInstitutionFeature(institutionId,"staff_management")) return res.status(403).json({success:false,message:"Staff management is not enabled for this institution."});
-      if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254) return res.status(400).json({success:false,message:"Enter a valid staff email address."});
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254) return res.status(400).json({success:false,message:"Enter a valid staff email address."});
       const user=database.prepare("SELECT id,email FROM users WHERE lower(email)=?").get(email);
       if(!user) return res.status(404).json({success:false,message:"No SecureID account found for this email. Ask the staff member to register first."});
       const verified=database.prepare("SELECT verified_at FROM email_verification_state WHERE user_id=?").get(user.id);
