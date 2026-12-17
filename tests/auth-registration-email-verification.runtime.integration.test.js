@@ -44,7 +44,7 @@ async function waitForVerificationToken(getOutput, child) {
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`Isolated SecureID server exited early: ${getOutput()}`);
-    const match = getOutput().match(/https?:\\/\\/[^\\s"]+\\/\\?verify_email=([A-Za-z0-9_-]{40,})/);
+    const match = getOutput().match(/verify_email=([A-Za-z0-9_-]{40,})/);
     if (match) return decodeURIComponent(match[1]);
     await delay(50);
   }
