@@ -1890,11 +1890,16 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(institutionId);
       if(!institution) return res.status(404).json({success:false,message:"Institution was not found."});
       const id=crypto.randomUUID(),now=new Date().toISOString();
-      database.transaction(() => {
+      database.exec("BEGIN IMMEDIATE");
+      try {
         database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,'read_only','active',?,?)").run(id,institutionId,user.id,now,now);
         database.prepare("INSERT INTO institution_staff_access(membership_id,granted_by,created_at) VALUES(?,?,?)").run(id,req.user.id,now);
         database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,to_role,to_status,created_at) VALUES(?,?,?,?,?,'staff_membership_provisioned','staff','active',?)").run(crypto.randomUUID(),institutionId,id,req.user.id,user.id,now);
-      })();
+      database.exec("COMMIT");
+      } catch (transactionError) {
+        try { database.exec("ROLLBACK"); } catch {}
+        throw transactionError;
+      }
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_MEMBERSHIP_PROVISIONED",req);
       res.setHeader("Cache-Control","private, no-store");
       return res.status(201).json({success:true,staff:{membershipId:id,institutionId,institutionName:institution.name,userId:user.id,email:user.email,role:"staff",displayRole:"Teacher / Staff",status:"active",joinedAt:now}});
@@ -1915,10 +1920,15 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       if(target.userId===req.user.id) return res.status(409).json({success:false,message:"You cannot change your own staff membership."});
       if(target.status===status) return res.json({success:true,membership:{membershipId,status}});
       const now=new Date().toISOString();
-      database.transaction(() => {
+      database.exec("BEGIN IMMEDIATE");
+      try {
         database.prepare("UPDATE institution_memberships SET status=?,updated_at=? WHERE id=? AND institution_id=?").run(status,now,membershipId,institutionId);
         database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,from_role,to_role,from_status,to_status,created_at) VALUES(?,?,?,?,?,'staff_membership_status_changed','staff','staff',?,?,?)").run(crypto.randomUUID(),institutionId,membershipId,req.user.id,target.userId,target.status,status,now);
-      })();
+      database.exec("COMMIT");
+      } catch (transactionError) {
+        try { database.exec("ROLLBACK"); } catch {}
+        throw transactionError;
+      }
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_MEMBERSHIP_STATUS_CHANGED",req);
       res.setHeader("Cache-Control","private, no-store");
       return res.json({success:true,membership:{membershipId,status,email:target.email}});
