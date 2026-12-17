@@ -12,6 +12,8 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  CREATE TABLE institution_student_profiles(institution_id TEXT,user_id TEXT,student_number TEXT,department TEXT,program TEXT,academic_year TEXT,status TEXT);
  CREATE TABLE institution_courses(id TEXT PRIMARY KEY,institution_id TEXT,course_code TEXT,title TEXT,department TEXT,academic_year TEXT,created_by TEXT,created_at TEXT,updated_at TEXT);
  CREATE TABLE institution_attendance(id TEXT PRIMARY KEY,institution_id TEXT,course_id TEXT,student_user_id TEXT,attendance_date TEXT,status TEXT);
+ CREATE TABLE institution_attendance_sessions(id TEXT PRIMARY KEY,institution_id TEXT,title TEXT,status TEXT,created_by TEXT,created_at TEXT,expires_at TEXT,closed_at TEXT);
+ CREATE TABLE institution_staff_qr_attendance(id TEXT PRIMARY KEY,institution_id TEXT,session_id TEXT,user_id TEXT,challenge_id TEXT,checked_in_at TEXT);
  CREATE TABLE institution_library_books(id TEXT PRIMARY KEY,institution_id TEXT,accession_number TEXT,title TEXT);
  CREATE TABLE institution_library_loans(id TEXT PRIMARY KEY,institution_id TEXT,book_id TEXT,student_user_id TEXT,issued_at TEXT,due_at TEXT,status TEXT,fine_paise INTEGER,fine_status TEXT);
  CREATE TABLE institution_exams(id TEXT PRIMARY KEY,institution_id TEXT,title TEXT,academic_year TEXT,starts_at TEXT,status TEXT);
@@ -36,6 +38,8 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  INSERT INTO institution_student_profiles VALUES('college','student','=2+2','Computer Science','B.Tech','2026-27','active');
  INSERT INTO institution_courses VALUES('course','college','CS101','Computer Science','AIML','2026-27','admin','2026-01-01','2026-01-01');
  INSERT INTO institution_attendance VALUES('attendance','college','course','student','2026-11-14','present');
+ INSERT INTO institution_attendance_sessions VALUES('qr-session','college','Morning check-in','closed','admin','2026-11-14T07:00:00.000Z','2026-11-14T08:00:00.000Z','2026-11-14T08:00:00.000Z');
+ INSERT INTO institution_staff_qr_attendance VALUES('qr-row','college','qr-session','student','challenge','2026-11-14T07:45:00.000Z');
  INSERT INTO institution_library_books VALUES('book','college','LIB-001','Database Systems');
  INSERT INTO institution_library_loans VALUES('loan','college','book','student','2026-11-01','2026-11-15','issued',0,'none');
  INSERT INTO institution_exams VALUES('exam','college','Semester 1','2026-27','2026-11-20','published');
@@ -67,6 +71,7 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,1);
  response=await request("admin","/api/institutions/college/reports/unknown.csv");assert.equal(response.status,404);
  response=await request("admin","/api/institutions/college/reports/finance.csv");assert.equal(response.status,200);const financeCsv=await response.text();assert.match(financeCsv,/500/);assert.match(financeCsv,/1500/);assert.doesNotMatch(financeCsv,/2600/);
+ response=await request("admin","/api/institutions/college/reports/qr-attendance.csv");assert.equal(response.status,200);const qrCsv=await response.text();assert.match(qrCsv,/Morning check-in/);assert.match(qrCsv,/student@test/);assert.match(qrCsv,/2026-11-14T07:45:00.000Z/);assert.match(qrCsv,/closed/);
  response=await request("admin","/api/institutions/college/reports/hostel.csv");assert.equal(response.status,200);assert.match(await response.text(),/North Block/);
  response=await request("admin","/api/institutions/college/reports/hr.csv");assert.equal(response.status,200);const hrCsv=await response.text();assert.match(hrCsv,/EMP-01/);assert.match(hrCsv,/present/);
  response=await request("admin","/api/institutions/college/reports/payroll.csv");assert.equal(response.status,200);assert.match(await response.text(),/UTR-001/);
