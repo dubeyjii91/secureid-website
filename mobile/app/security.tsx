@@ -86,8 +86,22 @@ export default function SecurityScreen() {
                 { text: "OK", onPress: () => router.replace("/login") },
               ]);
             } catch (error: any) {
-              if (error?.status === 403) router.replace("/mfa");
-              else Alert.alert("Account not deleted", error?.message || "SecureID could not delete your account. Please try again.");
+              if (error?.status === 403) {
+                router.replace("/mfa");
+              } else if (error?.status === 409 && error?.payload?.code === "INSTITUTION_RECORDS_REQUIRE_RETENTION") {
+                const blockers = Array.isArray(error?.payload?.blockers)
+                  ? error.payload.blockers
+                      .filter((item: any) => item && typeof item.label === "string")
+                      .map((item: any) => `• ${item.label} (${Number(item.count) || 0})`)
+                  : [];
+                const details = blockers.length ? `\n\nRecords that need to be transferred or retained:\n${blockers.join("\n")}` : "";
+                Alert.alert(
+                  "Account linked to institution records",
+                  `${error?.message || "Your account still manages institution records."}${details}`,
+                );
+              } else {
+                Alert.alert("Account not deleted", error?.message || "SecureID could not delete your account. Please try again.");
+              }
             } finally {
               setDeleteBusy(false);
             }
