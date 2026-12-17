@@ -1,6 +1,6 @@
 # SecureID Production Security Test Plan
 
-Last updated: 2026-12-14
+Last updated: 2026-12-17
 
 This is a repeatable release checklist, not a claim that every item has passed. Record evidence for each test and rerun after authentication, storage, sharing, or deployment changes. Use synthetic data and a separate test account. Never use real PAN/Aadhaar values in test fixtures.
 
@@ -13,6 +13,7 @@ This is a repeatable release checklist, not a claim that every item has passed. 
 - Synthetic document recovery: PR #261 merged as `65b6cba247673d0e55e7c983cd624cacde05fcf5`; its isolated integration test restores a synthetic AES-256-GCM document, decrypts it with the application's actual document helper, and rejects tampered ciphertext. This does not prove recovery of a real user document.
 - Passive OWASP ZAP report: 0 High, 0 Medium, 0 Low alerts and 4 informational alerts. This is passive scanning, not a penetration test.
 - CI for PR #261 passed all 7 required checks. Android APK/AAB build and OTA publishing were not part of that verification.
+- PR #301 (`7110954eb59eea7977bebc1d6ce13761a2d93226`) merged 2026-12-17 and adds startup cleanup for stale plaintext document-download cache files. The merged commit's SecureID CI and CodeQL passed; fresh Android APK jobs were still running at the time of this evidence update.
 
 ## Historical automated checks — 2026-11-11
 
@@ -58,6 +59,7 @@ Run on the exact release commit in CI:
 - [x] Security unit tests (`npm test`) completed in CI.
 - [x] CI results are attached to the exact release commit (links above).
 - [ ] Confirm a committed lockfile and reproducible installs for every separately built app/package; native EAS artifact steps were skipped in this run.
+- [x] PR #301's merged commit passed the full SecureID CI build-and-lint job and CodeQL static analysis on 2026-12-17.
 
 ## 2. Authentication, sessions and MFA
 - [ ] New account registration with a valid email; duplicate email/phone behavior is safe and non-enumerating.
@@ -88,7 +90,7 @@ Run on the exact release commit in CI:
 - [ ] Empty claims display a safe empty state rather than blank claim cards.
 - [ ] Share pages send no-store/no-referrer protections and do not expose tokens to analytics/logging.
 - [x] Focused document-sharing integration test verifies revoke/expiry denial, invalid expiry metadata denial, and cross-account revoke denial for document and identity shares (`tests/document-sharing.integration.test.js`). Production acceptance remains separate.
-- [ ] Cross-account authorization is tested against every share-management endpoint.
+- [ ] Cross-account authorization is tested against every share-management endpoint; current integration coverage verifies cross-account revoke denial for document shares, not every management endpoint.
 
 ## 5. Backups, restore and data durability
 - [ ] Backup artifact is encrypted, access-controlled, and stored outside the application source tree.

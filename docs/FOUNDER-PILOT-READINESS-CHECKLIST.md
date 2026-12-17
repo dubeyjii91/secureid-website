@@ -1,6 +1,6 @@
 # SecureID founder pilot-readiness checklist
 
-Last evidence review: 2026-12-14 (updated after off-site restore, document-decryption tests, and production security checks)
+Last evidence review: 2026-12-17 (updated after off-site restore, document-decryption tests, and production security checks)
 
 This checklist separates verified engineering evidence from operator decisions and external proof. A checked item means the specific evidence exists; it does not imply that the whole product is certified or ready for a public launch.
 
@@ -42,7 +42,8 @@ Status: **Recent automated security checks passed; independent and device/operat
 - [x] PRs #258–#261 strengthened restored blob-byte verification, exact record-to-blob mapping, portable restored paths, application AES-GCM decryption, and tamper rejection.
 - [x] The 2026-12-14 passive OWASP ZAP report contained 0 High, 0 Medium and 0 Low alerts (4 informational alerts); this was a passive scan, not an independent penetration test.
 - [x] Recent CI for PR #261 passed all 7 required checks, including build/lint, CodeQL, owner-console browser and visual smoke checks.
-- [ ] Complete remaining authenticated acceptance coverage for registration, email verification, session revocation, document ownership, share expiry/revocation and account deletion using controlled test accounts.
+- [x] Automated CI coverage exists for logout/session revocation with old-token replay, account-scoped document listing and cross-account document-download denial, plus share expiry/revocation and cross-account document-share revoke denial.
+- [ ] Complete controlled-account acceptance for registration, email verification, account deletion and all share-management endpoints; production acceptance remains separate from synthetic CI coverage.
 - [ ] Verify alert delivery end-to-end and missed-backup alerting.
 - [ ] Continue reviewing privacy-minimized production logs, 5xx rates and cold-start behavior.
 - [ ] Commission an independent security/penetration test before broad public onboarding.
@@ -77,7 +78,7 @@ Status: **Manual evidence required**
 
 ## 6. Native mobile integration
 
-Status: **Backend integration and owner-reported physical-device core flow verified; file-cleanup and fresh-build checks remain**
+Status: **Backend integration and owner-reported physical-device core flow verified; cleanup fix merged, fresh-build/device checks remain**
 
 - [x] Mobile API client targets the current SecureID Railway API.
 - [x] Mobile TypeScript check passed in PR #209 CI.
@@ -85,8 +86,9 @@ Status: **Backend integration and owner-reported physical-device core flow verif
 - [x] Mobile client includes session, MFA, identity profile, document upload/download/delete, sharing and security/session API calls.
 - [x] Mobile screens use the API client for the Vault and Secure Sharing flows.
 - [x] Owner confirmed physical-device acceptance with a synthetic account: sign in, receive/verify MFA, upload, list, download, share, revoke, logout and re-login.
-- [ ] Verify plaintext temporary-file cleanup and behavior after interrupted downloads.
-- [ ] Complete a fresh internal Android build and test the exact build against production without using real identity documents. EAS preview APK, OTA, and production AAB steps were skipped in the documentation PR CI; no new mobile artifact was created.
+- [x] PR #301 merged as `7110954eb59eea7977bebc1d6ce13761a2d93226`; normal document downloads now use a dedicated cache prefix and stale files are cleaned at app startup.
+- [ ] Verify the cleanup behavior on the exact fresh Android build, including app termination during an interrupted download.
+- [ ] Complete a fresh internal Android build and test the exact build against production without using real identity documents. EAS-signed and standalone APK builds for the PR #301 merge commit were started on 2026-12-17; artifact availability and device acceptance remain unverified.
 - [ ] Do not publish an APK/AAB or claim store readiness until the owner explicitly approves release preparation.
 
 ## 7. Scale preparation and controlled college pilot
