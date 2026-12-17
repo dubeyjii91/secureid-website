@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
+import { activateInstitutionStaffAccess, getInstitutionStaffAccess, updateInstitutionStaffAccess, type InstitutionStaffAccess } from "../src/api";
 import {
   getInstitutionWorkspaceOverview, listInstitutionMemberships,
   getInstitutionStudents, getInstitutionStaff, getInstitutionCourses,
@@ -42,6 +43,9 @@ export default function SchoolWorkspaceScreen() {
   const [sections, setSections] = useState<InstitutionSection[]>([]);
   const [timetable, setTimetable] = useState<InstitutionTimetableEntry[]>([]);
   const [invoices, setInvoices] = useState<InstitutionInvoice[]>([]);
+  const [staffAccess, setStaffAccess] = useState<InstitutionStaffAccess[]>([]);
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffAccessBusy, setStaffAccessBusy] = useState(false);
 
   const load = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true); else setBusy(true);
@@ -56,10 +60,10 @@ export default function SchoolWorkspaceScreen() {
       const tasks = await Promise.allSettled([
         getInstitutionStudents(admin.institutionId), getInstitutionStaff(admin.institutionId),
         getInstitutionCourses(admin.institutionId), getInstitutionSections(admin.institutionId),
-        getInstitutionTimetable(admin.institutionId), getInstitutionInvoices(admin.institutionId)
+        getInstitutionTimetable(admin.institutionId), getInstitutionInvoices(admin.institutionId), getInstitutionStaffAccess(admin.institutionId)
       ]);
-      const setters = [setStudents, setStaff, setCourses, setSections, setTimetable, setInvoices] as const;
-      const labels = ["Student directory", "Staff directory", "Academics", "Sections", "Timetable", "Finance"];
+      const setters = [setStudents, setStaff, setCourses, setSections, setTimetable, setInvoices, setStaffAccess] as const;
+      const labels = ["Student directory", "Staff directory", "Academics", "Sections", "Timetable", "Finance", "Teacher / Staff app access"];
       const failed: string[] = [];
       tasks.forEach((task, index) => {
         if (task.status === "fulfilled") setters[index](task.value as never);
@@ -80,6 +84,30 @@ export default function SchoolWorkspaceScreen() {
     : area === "Administration"
       ? [{ key: "Staff" as Module, label: "Staff directory", icon: "briefcase-outline" as const, count: staff.length }, { key: "Finance" as Module, label: "Fees & finance", icon: "wallet-outline" as const, count: invoices.length }]
       : [], [area, students.length, courses.length, timetable.length, sections.length, staff.length, invoices.length]);
+
+  const activateStaff = async () => {
+    const email = staffEmail.trim().toLowerCase();
+    if (!membership || !email) return;
+    setStaffAccessBusy(true); setModuleError("");
+    try {
+      const result = await activateInstitutionStaffAccess(membership.institutionId, email);
+      setStaffAccess((current) => [...current.filter((item) => item.userId !== result.staff.userId), result.staff].sort((a,b) => a.email.localeCompare(b.email)));
+      setStaffEmail("");
+    } catch (e: any) {
+      setModuleError(e?.message || "Teacher / staff access could not be activated.");
+    } finally { setStaffAccessBusy(false); }
+  };
+  const changeStaffAccess = async (item: InstitutionStaffAccess) => {
+    if (!membership) return;
+    const status = item.status === "active" ? "suspended" : "active";
+    setStaffAccessBusy(true); setModuleError("");
+    try {
+      await updateInstitutionStaffAccess(membership.institutionId, item.membershipId, status);
+      setStaffAccess((current) => current.map((row) => row.membershipId === item.membershipId ? { ...row, status } : row));
+    } catch (e: any) {
+      setModuleError(e?.message || "Teacher / staff access could not be updated.");
+    } finally { setStaffAccessBusy(false); }
+  };
 
   const chooseArea = (next: Area) => { setArea(next); setSelected(next === "Overview" ? "Overview" : next === "Academic" ? "Students" : "Staff"); };
   const heading = selected === "Students" ? "Student directory" : selected === "Staff" ? "Staff directory" : selected === "Academics" ? "Classes & subjects" : selected === "Timetable" ? "Timetable & sections" : selected === "Finance" ? "Fees & finance" : "School overview";
@@ -122,6 +150,29 @@ export default function SchoolWorkspaceScreen() {
             {selected === "Timetable" ? <>{sections.map(item => <Row key={item.id} title={item.sectionName} subtitle={item.courseTitle + " · " + item.sectionCode} trailing={item.enrolledCount + (item.capacity ? "/" + item.capacity : "")}/>)}{timetable.map(item => <Row key={item.id} title={item.courseTitle} subtitle={["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][item.weekday-1] + " · " + item.startsAt + "–" + item.endsAt + (item.room ? " · " + item.room : "")} trailing={item.staffName || ""}/>)}{!sections.length && !timetable.length ? <Empty message="No sections or timetable entries are available yet."/> : null}</> : null}
             {selected === "Finance" ? invoices.length ? invoices.slice(0,100).map(item => <Row key={item.id} title={item.studentEmail} subtitle={item.feeHead + " · " + (item.dueDate || "No due date")} trailing={money(item.amountPaise)}/> ) : <Empty message="No fee invoices are available yet."/> : null}
           </View>
+          {selected === "Staff" ? <View style={styles.listCard}>
+            <Text style={styles.listTitle}>Teacher / Staff app access</Text>
+            <Text style={styles.muted}>Link a verified SecureID account so teachers and staff can use the mobile QR attendance scanner.</Text>
+            <TextInput
+              accessibilityLabel="Verified SecureID staff email"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              placeholder="teacher@example.com"
+              placeholderTextColor={colors.muted}
+              value={staffEmail}
+              onChangeText={setStaffEmail}
+              editable={!staffAccessBusy}
+              style={styles.staffInput}
+            />
+            <Pressable accessibilityRole="button" disabled={staffAccessBusy || !staffEmail.trim()} onPress={activateStaff} style={[styles.staffAction, (staffAccessBusy || !staffEmail.trim()) && styles.staffActionDisabled]}>
+              <Text style={styles.staffActionText}>{staffAccessBusy ? "Please wait…" : "Activate teacher / staff access"}</Text>
+            </Pressable>
+            {staffAccess.length ? staffAccess.map((item) => <View key={item.membershipId} style={styles.staffAccessRow}>
+              <View style={{flex:1}}><Text style={styles.dataTitle}>{item.email}</Text><Text style={styles.dataSubtitle}>{item.status === "active" ? "Mobile attendance access active" : "Access suspended"}</Text></View>
+              <Pressable accessibilityRole="button" disabled={staffAccessBusy} onPress={() => changeStaffAccess(item)} style={styles.staffStatusButton}><Text style={styles.staffStatusText}>{item.status === "active" ? "Suspend" : "Restore"}</Text></Pressable>
+            </View>) : <Empty message="No teacher or staff app accounts are linked yet."/>}
+          </View> : null}
           {moduleError ? <View style={styles.softNotice}><Ionicons name="information-circle-outline" size={18} color={colors.warning}/><Text style={styles.softNoticeText}>{moduleError}</Text></View> : null}
           <Text style={styles.readOnlyNote}>This mobile release provides secure record viewing. Record creation, editing, approvals and financial transactions remain in the full institution website until their mobile workflows are implemented and tested.</Text>
         </>}
@@ -142,6 +193,6 @@ const styles=StyleSheet.create({
  summaryCard:{padding:16,borderRadius:16,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,marginTop:14,marginBottom:22},summaryTitle:{color:colors.text,fontSize:14,fontWeight:"800",marginBottom:10},financeLine:{flexDirection:"row",justifyContent:"space-between",paddingVertical:7},financeLabel:{color:colors.muted,fontSize:12},financeValue:{color:colors.text,fontSize:13,fontWeight:"800"},
  areaCard:{flexDirection:"row",alignItems:"center",gap:12,padding:15,borderRadius:16,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,marginBottom:10},areaIcon:{width:42,height:42,borderRadius:13,backgroundColor:"#153444",alignItems:"center",justifyContent:"center"},areaCardTitle:{color:colors.text,fontSize:14,fontWeight:"800"},areaCardSub:{color:colors.muted,fontSize:11,lineHeight:16,marginTop:4},
  moduleHeading:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:12},count:{color:colors.accent,fontSize:11,fontWeight:"800"},moduleGrid:{flexDirection:"row",flexWrap:"wrap",gap:9,marginBottom:14},moduleCard:{width:"48%",flexGrow:1,padding:13,borderRadius:15,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,minHeight:96},moduleCardActive:{borderColor:colors.accent,backgroundColor:"#102c38"},moduleLabel:{color:colors.text,fontSize:12,fontWeight:"800",marginTop:8},moduleCount:{color:colors.muted,fontSize:10,marginTop:4},
- listCard:{padding:14,borderRadius:16,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border},listTitle:{color:colors.text,fontSize:15,fontWeight:"800",marginBottom:7},dataRow:{flexDirection:"row",alignItems:"center",paddingVertical:12,borderBottomWidth:1,borderBottomColor:colors.border,gap:8},dataCopy:{flex:1},dataTitle:{color:colors.text,fontSize:12,fontWeight:"700"},dataSubtitle:{color:colors.muted,fontSize:10,marginTop:4,lineHeight:15},trailing:{color:colors.accent,fontSize:10,fontWeight:"800",maxWidth:85,textAlign:"right"},empty:{alignItems:"center",padding:24,gap:8},emptyText:{color:colors.muted,fontSize:12,textAlign:"center"},
+ listCard:{padding:14,borderRadius:16,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border},listTitle:{color:colors.text,fontSize:15,fontWeight:"800",marginBottom:7},staffInput:{marginTop:12,marginBottom:9,paddingHorizontal:13,paddingVertical:12,borderRadius:11,borderWidth:1,borderColor:colors.border,backgroundColor:colors.background,color:colors.text,fontSize:13},staffAction:{alignItems:"center",paddingVertical:12,paddingHorizontal:14,borderRadius:11,backgroundColor:colors.accent,marginBottom:12},staffActionDisabled:{opacity:0.5},staffActionText:{color:"#07111f",fontSize:12,fontWeight:"900"},staffAccessRow:{flexDirection:"row",alignItems:"center",gap:10,paddingVertical:11,borderTopWidth:1,borderTopColor:colors.border},staffStatusButton:{paddingHorizontal:12,paddingVertical:8,borderRadius:9,borderWidth:1,borderColor:colors.border},staffStatusText:{color:colors.accent,fontSize:11,fontWeight:"800"},dataRow:{flexDirection:"row",alignItems:"center",paddingVertical:12,borderBottomWidth:1,borderBottomColor:colors.border,gap:8},dataCopy:{flex:1},dataTitle:{color:colors.text,fontSize:12,fontWeight:"700"},dataSubtitle:{color:colors.muted,fontSize:10,marginTop:4,lineHeight:15},trailing:{color:colors.accent,fontSize:10,fontWeight:"800",maxWidth:85,textAlign:"right"},empty:{alignItems:"center",padding:24,gap:8},emptyText:{color:colors.muted,fontSize:12,textAlign:"center"},
  notice:{padding:15,borderRadius:15,backgroundColor:"#24251f",borderWidth:1,borderColor:"#51482c",gap:10},noticeText:{color:"#e8d7a7",fontSize:12,lineHeight:18},retry:{alignSelf:"flex-start",paddingHorizontal:14,paddingVertical:9,borderRadius:9,backgroundColor:"#153444"},retryText:{color:colors.accent,fontWeight:"800",fontSize:12},softNotice:{flexDirection:"row",gap:8,padding:12,marginTop:12,borderRadius:12,backgroundColor:"#24251f"},softNoticeText:{color:"#e8d7a7",fontSize:11,lineHeight:17,flex:1},attendanceShortcut:{flexDirection:"row",alignItems:"center",gap:12,padding:13,borderRadius:15,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.accent,marginBottom:14},readOnlyNote:{color:colors.muted,fontSize:10,lineHeight:16,marginTop:13}
 });

@@ -31,6 +31,7 @@ This document describes what the code currently contains and separates productio
 These require the appropriate active institution membership/role; they are not all shown to every ordinary account.
 - School/College Management and institution membership/workspace.
 - Institution admissions, student records, institution staff and academic workflows.
+- Native Android School workspace includes institution-scoped teacher/staff app access management: principals can link verified SecureID accounts and suspend or restore mobile attendance access.
 - Institution Management modules in the current source: Students, Staff, Academics, Finance/Fees, Homework/Assignments, Notices, Service Queue, Library, Academic Calendar, Examinations, Grievances/Helpdesk, Certificates, Reports/Exports, HR and School Posts.
 - Hostel/Warden inventory and occupancy/history workflows.
 - Parent Portal with authorized linked-child access to published attendance, fee, homework and result records. Parent access is read-only and requires an active link/membership.

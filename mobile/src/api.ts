@@ -388,6 +388,27 @@ async function institutionGet<T>(institutionId: string, path: string, key: strin
 
 export const getInstitutionStudents = (id: string) => institutionGet<InstitutionStudent>(id, "students", "students");
 export const getInstitutionStaff = (id: string) => institutionGet<InstitutionStaff>(id, "staff", "staff");
+
+export type InstitutionStaffAccess = { membershipId: string; institutionId: string; institutionName?: string; userId: string; email: string; role: "staff"; displayRole?: string; status: "active" | "suspended"; joinedAt: string };
+export async function getInstitutionStaffAccess(institutionId: string) {
+  const id = encodeURIComponent(institutionId);
+  const result = await request<{ success: boolean; staff: InstitutionStaffAccess[] }>(`/api/institutions/${id}/staff-memberships`);
+  if (!result.success || !Array.isArray(result.staff)) throw new Error("Teacher / staff app access could not be loaded.");
+  return result.staff;
+}
+export async function activateInstitutionStaffAccess(institutionId: string, email: string) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; staff: InstitutionStaffAccess }>(`/api/institutions/${id}/staff-memberships`, {
+    method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+}
+export async function updateInstitutionStaffAccess(institutionId: string, membershipId: string, status: "active" | "suspended") {
+  const id = encodeURIComponent(institutionId), membership = encodeURIComponent(membershipId);
+  return request<{ success: boolean; membership: { membershipId: string; status: "active" | "suspended" } }>(
+    `/api/institutions/${id}/staff-memberships/${membership}`,
+    { method: "PATCH", body: JSON.stringify({ status }) },
+  );
+}
 export const getInstitutionCourses = (id: string) => institutionGet<InstitutionCourse>(id, "courses", "courses");
 export const getInstitutionSections = (id: string) => institutionGet<InstitutionSection>(id, "sections", "sections");
 export const getInstitutionTimetable = (id: string) => institutionGet<InstitutionTimetableEntry>(id, "timetable", "entries");
