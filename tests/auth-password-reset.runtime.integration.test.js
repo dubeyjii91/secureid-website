@@ -41,8 +41,8 @@ async function waitForResetToken(output, child, email) {
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`Isolated SecureID server exited early: ${output()}`);
     const relevant = output().split("\n").filter((line) => line.includes(email)).join("\n");
-    const match = relevant.match(/reset_password=([A-Za-z0-9_-]{40,})/);
-    if (match) return match[1];
+    const matches = [...relevant.matchAll(/reset_password=([A-Za-z0-9_-]{40,})/g)];
+    if (matches.length) return matches.at(-1)[1];
     await delay(50);
   }
   throw new Error(`Password reset email was not emitted for the isolated account: ${email}`);
