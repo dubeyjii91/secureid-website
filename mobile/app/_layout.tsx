@@ -4,9 +4,11 @@ import { Stack, router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { isBiometricLockEnabled, lockBiometricSession } from "../src/biometric";
+import { cleanupLocalDownloadCache } from "../src/api";
 
 export default function RootLayout() {
   useEffect(() => {
+    void cleanupLocalDownloadCache();
     let previousState = AppState.currentState;
     const subscription = AppState.addEventListener("change", (nextState) => {
       if (previousState === "active" && nextState !== "active") {
