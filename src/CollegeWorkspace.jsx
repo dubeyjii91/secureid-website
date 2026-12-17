@@ -108,18 +108,28 @@ export default function CollegeWorkspace() {
 
   async function addStaff(event) {
     event.preventDefault();
+    setError("");
+    setMessage("");
     const institutionId = activeInstitutionAdmins[0]?.institutionId;
-    if (!institutionId || !staffEmail.trim()) return;
-    setStaffBusy(true); setError(""); setMessage("");
+    const email = staffEmail.trim();
+    if (!institutionId) {
+      setError("This account does not have an active Institution Admin membership for this school. Ask the SecureID owner to verify the principal's institution membership.");
+      return;
+    }
+    if (!email) {
+      setError("Enter the staff member's verified SecureID email address.");
+      return;
+    }
+    setStaffBusy(true);
     try {
       const data = await api(`/api/institutions/${encodeURIComponent(institutionId)}/staff-memberships`, {
-        method: "POST", body: JSON.stringify({ email: staffEmail.trim() })
+        method: "POST", body: JSON.stringify({ email })
       });
       setStaffEmail("");
       setStaffDirectory(current => [...current.filter(item => item.userId !== data.staff.userId), data.staff]);
       setMessage("Teacher / staff access activated. The staff member can now sign in to the SecureID app.");
     } catch (err) {
-      setError(err.message || "Staff access could not be activated.");
+      setError(err.message || "Teacher / staff access could not be activated. Check the institution connection and permissions, then retry.");
     } finally { setStaffBusy(false); }
   }
 
