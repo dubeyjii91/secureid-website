@@ -228,6 +228,17 @@ test("document ownership isolation, share access, revocation, and expiry", async
     body: JSON.stringify({ type: "document", id: String(documentShareRow.id) })
   });
   assert.equal(crossAccountDocumentRevoke.status, 404, await crossAccountDocumentRevoke.clone().text());
+
+  // The dedicated token-based revoke endpoint must also be owner-scoped.
+  const directCrossAccountDocumentRevoke = await fetch(base + "/api/document-share/revoke", {
+    method: "POST",
+    headers: { ...asUser("user-b"), "content-type": "application/json" },
+    body: JSON.stringify({ shareToken: share.shareToken })
+  });
+  assert.equal(directCrossAccountDocumentRevoke.status, 404, await directCrossAccountDocumentRevoke.clone().text());
+  assert.equal((await fetch(base + `/api/document-share/${share.shareToken}`)).status, 200,
+    "direct cross-account document revoke must not affect the owner's share");
+
   const stillAccessibleAfterCrossAccountAttempt = await fetch(base + `/api/document-share/${share.shareToken}`);
   assert.equal(stillAccessibleAfterCrossAccountAttempt.status, 200, "failed cross-account revoke must leave owner's document share valid");
 
@@ -333,6 +344,15 @@ test("document ownership isolation, share access, revocation, and expiry", async
   });
   assert.equal(crossAccountRevoke.status, 404, await crossAccountRevoke.clone().text());
   assert.match(crossAccountRevoke.headers.get("cache-control") || "", /private, no-store/i);
+
+  // The legacy revoke-all identity endpoint must be scoped to the caller as well.
+  const otherAccountIdentityRevokeAll = await fetch(base + "/api/wallet/share/revoke", {
+    method: "POST",
+    headers: asUser("user-b")
+  });
+  assert.equal(otherAccountIdentityRevokeAll.status, 200, await otherAccountIdentityRevokeAll.clone().text());
+  assert.equal((await fetch(base + `/api/share/${identityShare.shareToken}`)).status, 200,
+    "another account's revoke-all request must not revoke the owner's identity share");
 
   // A request without an authenticated session must not revoke any share.
   const unauthenticatedRevoke = await fetch(base + "/api/security/shares/revoke", {
