@@ -60,7 +60,7 @@ export default function SchoolWorkspaceScreen() {
       const tasks = await Promise.allSettled([
         getInstitutionStudents(admin.institutionId), getInstitutionStaff(admin.institutionId),
         getInstitutionCourses(admin.institutionId), getInstitutionSections(admin.institutionId),
-        getInstitutionTimetable(admin.institutionId), getInstitutionInvoices(admin.institutionId)
+        getInstitutionTimetable(admin.institutionId), getInstitutionInvoices(admin.institutionId), getInstitutionStaffAccess(admin.institutionId)
       ]);
       const setters = [setStudents, setStaff, setCourses, setSections, setTimetable, setInvoices, setStaffAccess] as const;
       const labels = ["Student directory", "Staff directory", "Academics", "Sections", "Timetable", "Finance", "Teacher / Staff app access"];
