@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const api = await readFile(new URL("../mobile/src/api.ts", import.meta.url), "utf8");
 const vault = await readFile(new URL("../mobile/app/vault.tsx", import.meta.url), "utf8");
+const layout = await readFile(new URL("../mobile/app/_layout.tsx", import.meta.url), "utf8");
 
 function functionBlock(source, signature, nextSignature) {
   const start = source.indexOf(signature);
