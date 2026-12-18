@@ -121,7 +121,7 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
     {offboarding?<article className="collegeRequest">
      <strong>{offboarding.student?.status||"active"} · {offboarding.retentionStatus||"retained"}</strong>
      <small>Institution membership: {offboarding.membershipStatus} · Automatic deletion: {offboarding.automaticDeletion?"enabled":"disabled"}</small>
-     <p>{offboarding.records?.courseEnrollments||0} course enrolments · {offboarding.records?.attendance||0} attendance records · {offboarding.records?.feeInvoices||0} fee invoices · {offboarding.records?.assessmentResults||0} exam results · {offboarding.records?.parentLinks||0} parent links</p>
+     <p>{offboarding.records?.courseEnrollments||0} course enrolments · {offboarding.records?.attendance||0} attendance records · {offboarding.records?.feeInvoices||0} fee invoices · {offboarding.records?.assessmentResults||0} exam results · {offboarding.records?.reviewSubmissions||0} review submissions · {offboarding.records?.parentLinks||0} parent links</p>
      <p className="collegePrivacyNote">Historical school records remain retained after offboarding. The institution must follow its applicable record-retention policy; SecureID does not automatically purge these records.</p>
      {offboarding.history?.map(item=><small key={item.id}>Offboarded {new Date(item.createdAt).toLocaleString()} · {item.details?.status} · {item.details?.courseEnrollmentsWithdrawn||0} course enrolments withdrawn · {item.details?.parentLinksRevoked||0} parent links revoked</small>)}
     </article>:<p>Offboarding summary unavailable.</p>}
