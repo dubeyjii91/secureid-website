@@ -2241,6 +2241,106 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       res.status(201).json({success:true,submission:{id,institutionId,documentId,documentName:doc.original_name,documentCategory:doc.document_category,purpose,status:"submitted",consentedAt:now,consentVersion:COLLEGE_REVIEW_CONSENT_VERSION,fileAccessConsentedAt:fileAccessConsent?now:null,fileAccessConsentVersion:fileAccessConsent?COLLEGE_REVIEW_FILE_CONSENT_VERSION:null,fileAccessExpiresAt,createdAt:now}});
     } catch(error){next(error);}
   });
+  app.post("/api/institutions/review-submissions/:id/file-access-consent", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const submissionId=String(req.params.id||"");
+      const row=database.prepare("SELECT id,institution_id,student_user_id,document_id,status FROM institution_review_submissions WHERE id=? AND student_user_id=?").get(submissionId,req.user.id);
+      if(!row) return res.status(404).json({success:false,message:"Review submission was not found."});
+      if(req.body?.consent!==true||req.body?.consentVersion!==COLLEGE_REVIEW_FILE_CONSENT_VERSION) return res.status(400).json({success:false,code:"FILE_ACCESS_CONSENT_REQUIRED",message:"Explicit document-viewing consent is required."});
+      if(!["submitted","needs_correction","approved"].includes(row.status)) return res.status(409).json({success:false,message:"This submission is closed and cannot receive document-viewing consent."});
+      const membership=getInstitutionMembership(req.user.id,row.institution_id);
+      if(!membership||membership.status!=="active"||membership.role!=="student") return res.status(403).json({success:false,code:"ACTIVE_STUDENT_MEMBERSHIP_REQUIRED",message:"An active student membership is required."});
+      const document=database.prepare("SELECT id FROM secure_documents WHERE id=? AND user_id=? AND deleted_at IS NULL").get(row.document_id,req.user.id);
+      if(!document) return res.status(404).json({success:false,message:"The selected Vault document is no longer available."});
+      const now=new Date().toISOString(),expiresAt=new Date(Date.now()+COLLEGE_REVIEW_FILE_ACCESS_MS).toISOString();
+      database.prepare("UPDATE institution_review_submissions SET file_access_consented_at=?,file_access_consent_version=?,file_access_expires_at=?,updated_at=? WHERE id=? AND student_user_id=?")
+        .run(now,COLLEGE_REVIEW_FILE_CONSENT_VERSION,expiresAt,now,row.id,req.user.id);
+      addInstitutionReviewAudit(row.id,row.institution_id,req.user.id,"student_file_access_consented",row.status,row.status);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.json({success:true,fileAccessConsentedAt:now,fileAccessConsentVersion:COLLEGE_REVIEW_FILE_CONSENT_VERSION,fileAccessExpiresAt:expiresAt});
+    } catch(error){next(error);}
+  });
+  app.delete("/api/institutions/review-submissions/:id/file-access-consent", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const submissionId=String(req.params.id||"");
+      const row=database.prepare("SELECT id,institution_id,student_user_id,status,file_access_consented_at FROM institution_review_submissions WHERE id=? AND student_user_id=?").get(submissionId,req.user.id);
+      if(!row) return res.status(404).json({success:false,message:"Review submission was not found."});
+      if(!row.file_access_consented_at) return res.json({success:true,revoked:false});
+      const now=new Date().toISOString();
+      database.prepare("UPDATE institution_review_submissions SET file_access_consented_at=NULL,file_access_consent_version=NULL,file_access_expires_at=NULL,updated_at=? WHERE id=? AND student_user_id=?")
+        .run(now,row.id,req.user.id);
+      addInstitutionReviewAudit(row.id,row.institution_id,req.user.id,"student_file_access_revoked",row.status,row.status);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.json({success:true,revoked:true});
+    } catch(error){next(error);}
+  });
+  app.get("/api/institutions/review-submissions/:id/document", requireAuth, requireMfaProduction, async (req,res,next) => {
+    let auditContext=null;
+    try {
+      const submissionId=String(req.params.id||"");
+      const row=database.prepare("SELECT id,institution_id,student_user_id,document_id,status,file_access_consented_at,file_access_consent_version,file_access_expires_at FROM institution_review_submissions WHERE id=?").get(submissionId);
+      if(!row) return res.status(404).json({success:false,message:"Review submission was not found."});
+      auditContext=row;
+      if(!hasInstitutionFeature(row.institution_id,"student_submissions")) {
+        addInstitutionReviewDocumentAccessAudit(req,row,"denied");
+        return res.status(403).json({success:false,code:"FEATURE_NOT_ENTITLED",message:"Student document review is not enabled for this institution."});
+      }
+      const member=getInstitutionMembership(req.user.id,row.institution_id);
+      if(!member||member.status!=="active"||!["reviewer","institution_admin","read_only"].includes(member.role)) {
+        addInstitutionReviewDocumentAccessAudit(req,row,"denied");
+        return res.status(403).json({success:false,message:"An active institution reviewer, administrator or read-only member is required."});
+      }
+      if(!["submitted","needs_correction","approved"].includes(row.status)) {
+        addInstitutionReviewDocumentAccessAudit(req,row,"denied");
+        return res.status(403).json({success:false,code:"REVIEW_DOCUMENT_NOT_AVAILABLE",message:"This review is closed and its document is not available."});
+      }
+      if(!row.file_access_consented_at||row.file_access_consent_version!==COLLEGE_REVIEW_FILE_CONSENT_VERSION) {
+        addInstitutionReviewDocumentAccessAudit(req,row,"denied");
+        return res.status(403).json({success:false,code:"STUDENT_FILE_ACCESS_NOT_CONSENTED",message:"The student has not authorized the institution to view this document."});
+      }
+      const now=Date.now(),expiresAt=Date.parse(row.file_access_expires_at||"");
+      if(!Number.isFinite(expiresAt)||expiresAt<=now) {
+        addInstitutionReviewDocumentAccessAudit(req,row,"expired");
+        return res.status(403).json({success:false,code:"STUDENT_FILE_ACCESS_EXPIRED",message:"The student's 30-day document-viewing authorization has expired."});
+      }
+      const studentMembership=database.prepare("SELECT status FROM institution_memberships WHERE institution_id=? AND user_id=? AND role='student'").get(row.institution_id,row.student_user_id);
+      if(!studentMembership||studentMembership.status!=="active") {
+        addInstitutionReviewDocumentAccessAudit(req,row,"denied");
+        return res.status(403).json({success:false,code:"STUDENT_INSTITUTION_ACCESS_INACTIVE",message:"The student's institution access is no longer active."});
+      }
+      enforceShareRateLimit(database,req,req.user.id);
+      const document=database.prepare("SELECT id,user_id,original_name,mime_type,size_bytes,encrypted_path FROM secure_documents WHERE id=? AND user_id=? AND deleted_at IS NULL").get(row.document_id,row.student_user_id);
+      if(!document||!fs.existsSync(document.encrypted_path)) {
+        addInstitutionReviewDocumentAccessAudit(req,row,"not_found");
+        return res.status(404).json({success:false,message:"The student's selected Vault document is no longer available."});
+      }
+      const encrypted=JSON.parse(fs.readFileSync(document.encrypted_path,"utf8"));
+      const buffer=decryptBuffer(encrypted,key);
+      if(buffer.length!==Number(document.size_bytes)||buffer.length===0||buffer.length>MAX_DOCUMENT_BYTES||!ALLOWED_MIME.has(document.mime_type)) {
+        addInstitutionReviewDocumentAccessAudit(req,row,"error");
+        return res.status(422).json({success:false,message:"The stored document failed its integrity checks."});
+      }
+      const actual=await fileTypeFromBuffer(buffer);
+      if(!actual||actual.mime!==document.mime_type||!ALLOWED_MIME.has(actual.mime)) {
+        addInstitutionReviewDocumentAccessAudit(req,row,"error");
+        return res.status(422).json({success:false,message:"The document content does not match its stored file type."});
+      }
+      addInstitutionReviewDocumentAccessAudit(req,row,"success");
+      addInstitutionReviewAudit(row.id,row.institution_id,req.user.id,"document_previewed",row.status,row.status);
+      if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_REVIEW_DOCUMENT_VIEWED",req);
+      res.setHeader("Cache-Control","private, no-store, max-age=0");
+      res.setHeader("Pragma","no-cache");
+      res.setHeader("X-Content-Type-Options","nosniff");
+      res.setHeader("Content-Security-Policy","sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+      res.setHeader("Content-Disposition",`inline; filename="${safeFilename(document.original_name)}"`);
+      res.type(document.mime_type);
+      return res.status(200).send(buffer);
+    } catch(error) {
+      if(auditContext) { try { addInstitutionReviewDocumentAccessAudit(req,auditContext,"error"); } catch {} }
+      next(error);
+    }
+  });
+
   app.delete("/api/institutions/review-submissions/:id", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const row=database.prepare("SELECT id,institution_id,student_user_id,status FROM institution_review_submissions WHERE id=?").get(String(req.params.id||""));
