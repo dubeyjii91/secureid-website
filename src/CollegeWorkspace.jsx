@@ -207,7 +207,7 @@ export default function CollegeWorkspace() {
       });
       setConsent(false);
       setFileAccessConsent(false);
-      setMessage(fileAccessConsent ? "Your document reference was submitted. The institution can preview the selected file for 30 days under your separate file-sharing consent." : "Your document reference was submitted. The institution receives metadata only; the file remains private.");
+      setMessage(fileAccessConsent ? "Your document reference was submitted to the selected school / college. The institution can preview the selected file for 30 days under your separate file-sharing consent." : "Your document reference was submitted to the selected school / college. The institution receives metadata only; the file remains private.");
       await loadRequests();
     } catch (err) {
       setError(err.message || "Document submission could not be created.");
