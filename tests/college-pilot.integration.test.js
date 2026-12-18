@@ -346,7 +346,9 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
 
   const auditHistory = await fetch(base + `/api/institutions/review-submissions/${submission.id}/audit`, { headers: headers("user-c") });
   assert.equal(auditHistory.status, 200);
-  assert.deepEqual((await auditHistory.json()).audit.map(item => item.action).sort(), ["student_submitted","student_file_access_consented","student_file_access_revoked","student_file_access_consented","document_previewed","document_previewed","review_queue_viewed","review_queue_viewed","review_status_changed"].sort());
+  const auditHistoryData = await auditHistory.json();
+  assert.deepEqual(auditHistoryData.audit.map(item => item.action).sort(), ["student_submitted","student_file_access_consented","student_file_access_revoked","student_file_access_consented","document_previewed","document_previewed","review_queue_viewed","review_queue_viewed","review_status_changed"].sort());
+  assert.deepEqual(auditHistoryData.documentAccess.map(item => item.outcome).sort(), ["denied","denied","denied","denied","success","success","expired"].sort());
 
   const readOnlyAudit = await fetch(base + `/api/institutions/review-submissions/${submission.id}/audit`, { headers: headers("user-b") });
   assert.equal(readOnlyAudit.status, 200);
