@@ -12,7 +12,7 @@ export type InstitutionMembership = { institutionId: string; institutionName: st
 export type StaffAttendanceSession = { id: string; title: string; status: "open" | "closed"; createdAt: string; expiresAt: string; closedAt?: string | null; checkInCount?: number };
 export type StaffAttendanceRecord = { id: string; sessionId: string; sessionTitle: string; checkedInAt: string; userId?: string; email?: string };
 export type DocumentRecord = { id: string; name: string; mimeType: string; sizeBytes: number; category?: string; expiryDate?: string | null; createdAt: number | string };
-export type ShareRecord = { id: string; type: "identity" | "document"; name?: string; contextLabel?: string; createdAt: string; expiresAt: string; revokedAt?: string | null; accessCount?: number };
+export type ShareRecord = { id: string; type: "identity" | "document"; name?: string; contextLabel?: string; claims?: string[]; createdAt: string; expiresAt: string; revokedAt?: string | null; accessCount?: number };
 
 let csrfToken = "";
 
