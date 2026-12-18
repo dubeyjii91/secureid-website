@@ -4,20 +4,22 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
-import { API_BASE_URL, createDocumentShare, listDocuments, listShares, revokeShare, type DocumentRecord, type ShareRecord } from "../src/api";
+import { API_BASE_URL, createDocumentShare, createInstitutionCredentialShare, getIssuedCredentials, listDocuments, listShares, revokeShare, type DocumentRecord, type InstitutionIssuedCredential, type ShareRecord } from "../src/api";
 
 export default function ShareScreen() {
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [shares, setShares] = useState<ShareRecord[]>([]);
+  const [credentials, setCredentials] = useState<InstitutionIssuedCredential[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [docs, links] = await Promise.all([listDocuments(), listShares()]);
+      const [docs, links, issued] = await Promise.all([listDocuments(), listShares(), getIssuedCredentials()]);
       setDocuments(docs.documents || []);
       setShares(links.shares || []);
+      setCredentials(issued || []);
     } catch (error: any) {
       if (error?.status === 401) router.replace("/login");
       else if (error?.status === 403) router.replace("/mfa");
@@ -36,6 +38,18 @@ export default function ShareScreen() {
       await load();
     } catch (error: any) {
       Alert.alert("Share creation failed", error?.message || "Please try again.");
+    } finally { setBusyId(""); }
+  }
+
+  async function shareCredential(credential: InstitutionIssuedCredential) {
+    setBusyId(credential.certificateId);
+    try {
+      const result = await createInstitutionCredentialShare(credential.certificateId);
+      const url = API_BASE_URL + "/share/" + result.shareToken;
+      await Share.share({ title: "SecureID credential: " + credential.certificateType, message: "Institution-issued credential verification link (expires " + new Date(result.shareExpiresAt).toLocaleString() + "):\n" + url });
+      await load();
+    } catch (error: any) {
+      Alert.alert("Credential share failed", error?.message || "Please try again.");
     } finally { setBusyId(""); }
   }
 
@@ -72,6 +86,15 @@ export default function ShareScreen() {
             </Pressable>
           </View>
         ))}
+        <Text style={styles.sectionTitle}>Institution-issued credentials</Text>
+        {credentials.length===0?<View style={styles.empty}><Text style={styles.emptyText}>No active institution-issued credentials are available yet. Ask your institution to issue a certificate first.</Text></View>:credentials.map(credential=><View key={credential.certificateId} style={styles.document}>
+          <View style={styles.fileIcon}><Ionicons name="ribbon-outline" size={20} color={colors.accent}/></View>
+          <View style={styles.copy}><Text numberOfLines={1} style={styles.documentName}>{credential.institutionName} · {credential.certificateType.replaceAll("_"," ")}</Text><Text style={styles.documentMeta}>Serial {credential.serialNumber} · Student no. {credential.studentNumber}</Text><Text style={styles.documentMeta}>Issued {new Date(credential.issuedAt).toLocaleDateString("en-IN")}</Text></View>
+          <Pressable disabled={!!busyId} onPress={()=>shareCredential(credential)} style={styles.shareButton}>
+            {busyId===credential.certificateId?<ActivityIndicator color={colors.background}/>:<Ionicons name="share-outline" size={19} color={colors.background}/>}
+          </Pressable>
+        </View>)}
+        <Text style={styles.noticeText}>Credential links expire after 15 minutes, can be revoked individually, and re-check the institution's active certificate record whenever opened.</Text>
         <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Active share links</Text><Text style={styles.count}>{activeShares.length}</Text></View>
         {shares.length === 0 && !loading ? <View style={styles.empty}><Text style={styles.emptyText}>No share links have been created yet.</Text></View> : shares.map(share => {
           const active = !share.revokedAt && Date.parse(share.expiresAt) > Date.now();
