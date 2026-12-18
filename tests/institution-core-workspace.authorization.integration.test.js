@@ -226,6 +226,10 @@ test("attendance and assessment result selectors are backed by active course enr
 test("graduation and withdrawal offboard student access while retaining school records",async t=>{
   const {database,request}=await setup(t);
   database.exec(`
+    CREATE TABLE institution_student_status_history(
+      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,student_user_id TEXT NOT NULL,from_status TEXT NOT NULL,
+      to_status TEXT NOT NULL,reason TEXT NOT NULL,actor_user_id TEXT NOT NULL,changed_at TEXT NOT NULL
+    );
     CREATE TABLE institution_parent_links(
       id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,parent_user_id TEXT NOT NULL,student_user_id TEXT NOT NULL,
       status TEXT NOT NULL,revoked_at TEXT
