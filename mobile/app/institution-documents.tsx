@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
 import {
-  createInstitutionReviewSubmission, grantInstitutionReviewFileAccess, listDocuments,
+  createInstitutionReviewSubmission, getInstitutionReviewSubmissionAudit, grantInstitutionReviewFileAccess, listDocuments,
   listInstitutionMemberships, listMyInstitutionReviewSubmissions, revokeInstitutionReviewFileAccess,
   type DocumentRecord, type InstitutionMembership, type InstitutionReviewSubmission
 } from "../src/api";
@@ -16,6 +16,7 @@ export default function InstitutionDocumentSubmissionScreen() {
   const [documents,setDocuments]=useState<DocumentRecord[]>([]);
   const [memberships,setMemberships]=useState<InstitutionMembership[]>([]);
   const [submissions,setSubmissions]=useState<InstitutionReviewSubmission[]>([]);
+  const [auditBySubmission,setAuditBySubmission]=useState<Record<string,Array<{action:string;outcome?:string;createdAt:string;actorEmail:string}>>>({});
   const [institutionId,setInstitutionId]=useState("");
   const [documentId,setDocumentId]=useState("");
   const [purpose,setPurpose]=useState(purposes[0]);
@@ -55,6 +56,16 @@ export default function InstitutionDocumentSubmissionScreen() {
     finally{setBusy(false);}
   }
 
+  async function showAudit(item:InstitutionReviewSubmission){
+    try{
+      const result=await getInstitutionReviewSubmissionAudit(item.id);
+      const events=[
+        ...result.audit.map(entry=>({action:entry.action,outcome:undefined,createdAt:entry.createdAt,actorEmail:entry.actorEmail})),
+        ...result.documentAccess.map(entry=>({action:"document_preview",outcome:entry.outcome,createdAt:entry.createdAt,actorEmail:entry.actorEmail}))
+      ].sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
+      setAuditBySubmission(current=>({...current,[item.id]:events}));
+    }catch(error:any){Alert.alert("Access history unavailable",error?.message||"Please try again.");}
+  }
   async function grant(item:InstitutionReviewSubmission){
     setBusy(true);
     try{await grantInstitutionReviewFileAccess(item.id);Alert.alert("Access authorized","The selected institution can preview this file for 30 days.");await load();}
@@ -104,6 +115,8 @@ export default function InstitutionDocumentSubmissionScreen() {
         <Text style={styles.access}>{activeFileAccess(item)?`File preview authorized until ${new Date(item.fileAccessExpiresAt!).toLocaleString()}`:"Metadata only · file not shared"}</Text>
         {item.fileAccessConsentedAt?<Pressable disabled={busy} onPress={()=>revoke(item)} style={styles.secondary}><Text style={styles.secondaryText}>Revoke saved file consent</Text></Pressable>:["submitted","needs_correction","approved"].includes(item.status)?<Pressable disabled={busy} onPress={()=>grant(item)} style={styles.secondary}><Text style={styles.secondaryText}>Authorize file preview for 30 days</Text></Pressable>:null}
         {item.reviewNote?<Text style={styles.meta}>Institution note: {item.reviewNote}</Text>:null}
+        <Pressable onPress={()=>showAudit(item)} style={styles.secondary}><Text style={styles.secondaryText}>View access audit</Text></Pressable>
+        {auditBySubmission[item.id]?.map((entry,index)=><Text key={index} style={styles.auditText}>{entry.action.replaceAll("_"," ")}{entry.outcome?` · ${entry.outcome}`:""} · {entry.actorEmail} · {new Date(entry.createdAt).toLocaleString("en-IN")}</Text>)}
       </View>)}
     </ScrollView>
   </SafeAreaView>;
@@ -124,5 +137,5 @@ const styles=StyleSheet.create({
  button:{marginTop:16,minHeight:50,borderRadius:14,backgroundColor:colors.accent,alignItems:"center",justifyContent:"center"},disabled:{opacity:.45},buttonText:{color:"#fff",fontWeight:"900"},
  submission:{padding:15,borderRadius:14,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,marginBottom:10},
  submissionTop:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10},submissionName:{flex:1,color:colors.text,fontWeight:"900"},status:{fontSize:11,fontWeight:"800",color:colors.accent,textTransform:"capitalize"},
- access:{fontSize:12,color:colors.text,marginTop:8},secondary:{alignSelf:"flex-start",marginTop:10,paddingVertical:9,paddingHorizontal:12,borderRadius:10,borderWidth:1,borderColor:colors.border},secondaryText:{fontSize:12,fontWeight:"800",color:colors.text}
+ access:{fontSize:12,color:colors.text,marginTop:8},auditText:{fontSize:11,color:colors.muted,marginTop:6,lineHeight:16},secondary:{alignSelf:"flex-start",marginTop:10,paddingVertical:9,paddingHorizontal:12,borderRadius:10,borderWidth:1,borderColor:colors.border},secondaryText:{fontSize:12,fontWeight:"800",color:colors.text}
 });
