@@ -137,6 +137,10 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   assert.equal(credentialShareResponse.status,200);
   const credentialShare=await credentialShareResponse.json();
   assert.ok(credentialShare.shareToken);
+  const crossUserCredentialShare=await fetch(base+"/api/wallet/share",{
+    method:"POST",headers:headers("user-d"),body:JSON.stringify({institutionCredentialId:credentialId})
+  });
+  assert.equal(crossUserCredentialShare.status,404,"a different SecureID account cannot share another student's certificate");
   assert.ok(Date.parse(credentialShare.shareExpiresAt)>Date.now());
   assert.ok(Date.parse(credentialShare.shareExpiresAt)<Date.now()+16*60*1000,"credential share must use the existing 15-minute expiry");
   const activeCredentialShare=await fetch(base+`/api/share/${credentialShare.shareToken}`,{headers:headers("user-d")});
