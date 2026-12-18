@@ -2409,7 +2409,12 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
         FROM institution_review_audit a INNER JOIN users u ON u.id=a.actor_user_id
         WHERE a.submission_id=? ORDER BY a.created_at ASC LIMIT 200
       `).all(row.id);
-      res.setHeader("Cache-Control","private, no-store");res.json({success:true,audit});
+      const documentAccess=database.prepare(`
+        SELECT a.outcome,a.created_at AS createdAt,u.email AS actorEmail
+        FROM institution_review_document_access_audit a INNER JOIN users u ON u.id=a.actor_user_id
+        WHERE a.submission_id=? ORDER BY a.created_at ASC LIMIT 200
+      `).all(row.id);
+      res.setHeader("Cache-Control","private, no-store");res.json({success:true,audit,documentAccess});
     } catch(error){next(error);}
   });
 
