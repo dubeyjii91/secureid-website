@@ -1908,10 +1908,14 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const membershipId=crypto.randomUUID();
       database.exec("BEGIN IMMEDIATE");
       try {
-        database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,'read_only','active',?,?)").run(membershipId,invite.institution_id,req.user.id,now,now);
-        database.prepare("INSERT INTO institution_staff_access(membership_id,granted_by,created_at) VALUES(?,?,?)").run(membershipId,invite.invited_by,now);
-        database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,to_role,to_status,created_at) VALUES(?,?,?,?,?,'staff_invitation_accepted','staff','active',?)").run(crypto.randomUUID(),invite.institution_id,membershipId,invite.invited_by,req.user.id,now);
-        database.prepare("UPDATE institution_staff_invitations SET accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").run(now,invite.id);
+        const freshInvite=database.prepare("SELECT * FROM institution_staff_invitations WHERE id=? AND token_hash=? AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?").get(invite.id,tokenHash,email,now);
+        if(!freshInvite){database.exec("ROLLBACK");return res.status(404).json({success:false,message:"This invitation has already been used or is no longer valid."});}
+        if(database.prepare("SELECT id FROM institution_memberships WHERE institution_id=? AND user_id=?").get(freshInvite.institution_id,req.user.id)){database.exec("ROLLBACK");return res.status(409).json({success:false,message:"Your account already has a membership in this institution."});}
+        database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,'read_only','active',?,?)").run(membershipId,freshInvite.institution_id,req.user.id,now,now);
+        database.prepare("INSERT INTO institution_staff_access(membership_id,granted_by,created_at) VALUES(?,?,?)").run(membershipId,freshInvite.invited_by,now);
+        database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,to_role,to_status,created_at) VALUES(?,?,?,?,?,'staff_invitation_accepted','staff','active',?)").run(crypto.randomUUID(),freshInvite.institution_id,membershipId,freshInvite.invited_by,req.user.id,now);
+        const consumed=database.prepare("UPDATE institution_staff_invitations SET accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").run(now,freshInvite.id);
+        if(!consumed.changes) throw new Error("Staff invitation was already consumed.");
         database.exec("COMMIT");
       } catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_INVITATION_ACCEPTED",req);
