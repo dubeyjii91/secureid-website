@@ -13,7 +13,8 @@ export default function StaffInvitationScreen() {
 
   const accept = async () => {
     const raw = value.trim();
-    const match = raw.match(/[?&]token=([^&]+)/);\n    const token = match ? decodeURIComponent(match[1]) : raw;
+    const match = raw.match(/[?&]token=([^&]+)/);
+    const token = match ? decodeURIComponent(match[1]) : raw;
     if (!token) { setError("Paste the invitation link or token."); return; }
     setBusy(true); setError(""); setMessage("");
     try {
