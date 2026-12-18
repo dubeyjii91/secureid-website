@@ -113,7 +113,7 @@ const styles=StyleSheet.create({
  title:{fontSize:25,fontWeight:"900",color:colors.text,marginTop:18},subtitle:{fontSize:14,lineHeight:21,color:colors.muted,marginTop:8,marginBottom:18},
  sectionTitle:{fontSize:16,fontWeight:"900",color:colors.text,marginTop:22,marginBottom:10},
  choice:{flexDirection:"row",alignItems:"center",gap:10,padding:13,borderWidth:1,borderColor:colors.border,borderRadius:13,backgroundColor:colors.surface,marginBottom:8},
- choiceActive:{borderColor:colors.accent,backgroundColor:colors.card},choiceText:{color:colors.text,fontWeight:"700",flex:1},choiceCopy:{flex:1},meta:{fontSize:12,color:colors.muted,marginTop:4},
+ choiceActive:{borderColor:colors.accent,backgroundColor:colors.surfaceRaised},choiceText:{color:colors.text,fontWeight:"700",flex:1},choiceCopy:{flex:1},meta:{fontSize:12,color:colors.muted,marginTop:4},
  empty:{padding:15,color:colors.muted,backgroundColor:colors.surface,borderRadius:12},
  consentCard:{marginTop:20,padding:15,borderRadius:15,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border},
  consentTitle:{fontSize:14,fontWeight:"900",color:colors.text,marginBottom:6},consentText:{fontSize:13,lineHeight:20,color:colors.muted,marginBottom:14},
