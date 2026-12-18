@@ -266,7 +266,8 @@ export default function CollegeWorkspace() {
   async function showAudit(id) {
     try {
       const data = await api(`/api/institutions/review-submissions/${encodeURIComponent(id)}/audit`, { cache: "no-store" });
-      setAuditHistory(current => ({ ...current, [id]: data.audit || [] }));
+      const previewEvents = (data.documentAccess || []).map(entry => ({ action: `document_preview_${entry.outcome}`, fromStatus: null, toStatus: null, createdAt: entry.createdAt, actorEmail: entry.actorEmail }));
+      setAuditHistory(current => ({ ...current, [id]: [...(data.audit || []), ...previewEvents].sort((a,b) => String(a.createdAt).localeCompare(String(b.createdAt))) }));
     } catch (err) {
       setError(err.message || "Audit history could not be loaded.");
     }
