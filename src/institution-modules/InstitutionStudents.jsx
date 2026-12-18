@@ -26,7 +26,7 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
 
 
  async function loadDetails(userId){
-  setSelectedStudentId(userId);setLoadingDetails(true);setError("");setNotice("");
+  setSelectedStudentId(userId);setLoadingDetails(true);setError("");setNotice("");setOffboarding(null);
   try{
    const [g,h,o]=await Promise.all([
     api(`/api/institutions/${encodeURIComponent(institutionId)}/students/${encodeURIComponent(userId)}/guardians`,{cache:"no-store"}),
@@ -96,7 +96,7 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
     <label>Record status<select disabled={!canManageStudents} value={profileDrafts[s.userId]?.status||"active"} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],status:e.target.value}}))}><option value="active">Active</option><option value="graduated">Graduated</option><option value="suspended">Suspended — institution access blocked</option><option value="withdrawn">Withdrawn — institution access blocked</option></select></label>
     {["graduated","withdrawn"].includes(profileDrafts[s.userId]?.status||"")&&<p className="collegePrivacyNote">Offboarding will suspend this student's school access, withdraw active class/course enrolments and revoke parent-portal links. Attendance, fee, exam and review history will be retained; no records are automatically deleted.</p>}
     <label>Status-change reason<input disabled={!canManageStudents} minLength="5" maxLength="500" placeholder="Required only when changing status" value={profileDrafts[s.userId]?.statusReason||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],statusReason:e.target.value}}))}/></label>
-    {canManageStudents&&<button type="button" className="secondary" disabled={busy} onClick={()=>saveStudentProfile(s.userId)}>Save student record</button>}
+    {canManageStudents&&<button type="button" className="secondary" disabled={busy} onClick={async()=>{await saveStudentProfile(s.userId);if(selectedStudentId===s.userId)await loadDetails(s.userId);}}>Save student record</button>}
     {canManageStudents&&/^class\s*[1-6](?:\b|[- ])?/i.test(profileDrafts[s.userId]?.program||"")&&<button type="button" className="secondary" disabled={busy} onClick={()=>{const current=profileDrafts[s.userId]?.program||"";const match=current.match(/^(class\s*)([1-6])(.*)$/i);if(match&&window.confirm("Promote this student from "+current+" to "+match[1]+(Number(match[2])+1)+match[3]+"?"))promoteStudent(s.userId,match[1]+(Number(match[2])+1)+match[3]);}}>Promote to next class</button>}
     <button type="button" className="secondary" disabled={loadingDetails||savingGuardian} onClick={()=>selectedStudentId===s.userId?setSelectedStudentId(""):loadDetails(s.userId)}>{selectedStudentId===s.userId?"Close lifecycle records":"Manage guardians & status history"}</button>
    </div>
