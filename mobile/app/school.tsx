@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
-import { activateInstitutionStaffAccess, getInstitutionStaffAccess, updateInstitutionStaffAccess, type InstitutionStaffAccess } from "../src/api";
+import { API_BASE_URL, activateInstitutionStaffAccess, createInstitutionStaffInvitation, getInstitutionStaffAccess, updateInstitutionStaffAccess, type InstitutionStaffAccess } from "../src/api";
 import {
   getInstitutionWorkspaceOverview, listInstitutionMemberships,
   getInstitutionStudents, getInstitutionStaff, getInstitutionCourses,
@@ -46,6 +46,7 @@ export default function SchoolWorkspaceScreen() {
   const [staffAccess, setStaffAccess] = useState<InstitutionStaffAccess[]>([]);
   const [staffEmail, setStaffEmail] = useState("");
   const [staffAccessBusy, setStaffAccessBusy] = useState(false);
+  const [staffInviteLink, setStaffInviteLink] = useState("");
 
   const load = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true); else setBusy(true);
@@ -95,6 +96,18 @@ export default function SchoolWorkspaceScreen() {
       setStaffEmail("");
     } catch (e: any) {
       setModuleError(e?.message || "Teacher / staff access could not be activated.");
+    } finally { setStaffAccessBusy(false); }
+  };
+  const inviteStaff = async () => {
+    const email = staffEmail.trim().toLowerCase();
+    if (!membership || !email) return;
+    setStaffAccessBusy(true); setModuleError(""); setStaffInviteLink("");
+    try {
+      const result = await createInstitutionStaffInvitation(membership.institutionId, email);
+      setStaffInviteLink(API_BASE_URL + result.invitation.acceptancePath);
+      setStaffEmail("");
+    } catch (e: any) {
+      setModuleError(e?.message || "Staff invitation could not be created.");
     } finally { setStaffAccessBusy(false); }
   };
   const changeStaffAccess = async (item: InstitutionStaffAccess) => {
@@ -165,6 +178,10 @@ export default function SchoolWorkspaceScreen() {
               editable={!staffAccessBusy}
               style={styles.staffInput}
             />
+            <Pressable accessibilityRole="button" disabled={staffAccessBusy || !staffEmail.trim()} onPress={inviteStaff} style={[styles.staffAction, (staffAccessBusy || !staffEmail.trim()) && styles.staffActionDisabled]}>
+              <Text style={styles.staffActionText}>{staffAccessBusy ? "Please wait…" : "Invite new staff member"}</Text>
+            </Pressable>
+            {staffInviteLink ? <Text selectable style={styles.dataSubtitle}>Share this one-time invitation link with the teacher: {staffInviteLink}</Text> : null}
             <Pressable accessibilityRole="button" disabled={staffAccessBusy || !staffEmail.trim()} onPress={activateStaff} style={[styles.staffAction, (staffAccessBusy || !staffEmail.trim()) && styles.staffActionDisabled]}>
               <Text style={styles.staffActionText}>{staffAccessBusy ? "Please wait…" : "Activate teacher / staff access"}</Text>
             </Pressable>

@@ -138,7 +138,7 @@ function App() {
   const [authPassword, setAuthPassword] = useState("");
   const [authMessage, setAuthMessage] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
-  const [page, setPage] = useState("dashboard");
+  const [page, setPage] = useState(() => new URLSearchParams(window.location.search).get("page") === "college" ? "college" : "dashboard");
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaVerified, setMfaVerified] = useState(false);
   const [otp, setOtp] = useState("");
