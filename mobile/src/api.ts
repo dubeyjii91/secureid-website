@@ -127,6 +127,36 @@ export async function getSession() {
   return request<{ success: boolean; user: SessionUser; wallet: any }>("/api/auth/session");
 }
 
+export type InstitutionReviewSubmission = {
+  id: string; institutionId: string; institutionName: string; documentId: string; documentName: string;
+  documentCategory: string; purpose: string; status: "submitted" | "needs_correction" | "approved" | "rejected" | "withdrawn";
+  consentedAt: string; consentVersion: string; fileAccessConsentedAt: string | null;
+  fileAccessConsentVersion: string | null; fileAccessExpiresAt: string | null; reviewNote?: string; createdAt: string;
+};
+export async function listMyInstitutionReviewSubmissions() {
+  const result = await request<{ success: boolean; submissions: InstitutionReviewSubmission[] }>("/api/institutions/my-review-submissions");
+  if (!result.success || !Array.isArray(result.submissions)) throw new Error("Institution document submissions could not be loaded.");
+  return result.submissions;
+}
+export async function createInstitutionReviewSubmission(payload: { institutionId: string; documentId: string; purpose: string; fileAccessConsent: boolean }) {
+  return request<{ success: boolean; submission: InstitutionReviewSubmission }>("/api/institutions/review-submissions", {
+    method: "POST", body: JSON.stringify({
+      ...payload, consent: true,
+      ...(payload.fileAccessConsent ? { fileAccessConsentVersion: "college-review-file-v1" } : {}),
+    }),
+  });
+}
+export async function grantInstitutionReviewFileAccess(submissionId: string) {
+  const id = encodeURIComponent(submissionId);
+  return request<{ success: boolean; fileAccessConsentedAt: string; fileAccessConsentVersion: string; fileAccessExpiresAt: string }>(
+    `/api/institutions/review-submissions/${id}/file-access-consent`,
+    { method: "POST", body: JSON.stringify({ consent: true, consentVersion: "college-review-file-v1" }) },
+  );
+}
+export async function revokeInstitutionReviewFileAccess(submissionId: string) {
+  const id = encodeURIComponent(submissionId);
+  return request<{ success: boolean; revoked: boolean }>(`/api/institutions/review-submissions/${id}/file-access-consent`, { method: "DELETE" });
+}
 export async function listInstitutionMemberships() {
   return request<{ success: boolean; memberships: InstitutionMembership[] }>("/api/institutions/memberships");
 }
