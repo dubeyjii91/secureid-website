@@ -303,6 +303,22 @@ export async function uploadDocument(file: { uri: string; name: string; mimeType
   });
 }
 
+export type InstitutionIssuedCredential = {
+  certificateId: string; institutionId: string; institutionName: string;
+  certificateType: "bonafide" | "character" | "transfer" | "fee_clearance";
+  serialNumber: string; studentName: string; studentNumber: string; purpose: string; issuedAt: string;
+};
+export async function getIssuedCredentials() {
+  const result = await request<{ success: boolean; credentials: InstitutionIssuedCredential[] }>("/api/identity/issued-credentials");
+  if (!result.success || !Array.isArray(result.credentials)) throw new Error("Issued institution credentials could not be loaded.");
+  return result.credentials;
+}
+export async function createInstitutionCredentialShare(certificateId: string, shareReason = "Institution credential verification") {
+  return request<{ success: boolean; shareToken: string; shareExpiresAt: string }>("/api/wallet/share", {
+    method: "POST", body: JSON.stringify({ institutionCredentialId: certificateId, share_reason: shareReason }),
+  });
+}
+
 export async function createDocumentShare(documentId: string, reasonText = "") {
   return request<{ success: boolean; shareToken: string; shareExpiresAt: string; document: { id: string; name: string } }>("/api/document-share", {
     method: "POST", body: JSON.stringify({ documentId, share_reason: reasonText }),
