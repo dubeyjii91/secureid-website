@@ -8,6 +8,7 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
  const [guardians,setGuardians]=useState([]);
  const [canManageGuardians,setCanManageGuardians]=useState(false);
  const [history,setHistory]=useState([]);
+ const [offboarding,setOffboarding]=useState(null);
  const [guardianDraft,setGuardianDraft]=useState(emptyGuardian);
  const [editingGuardianId,setEditingGuardianId]=useState("");
  const [loadingDetails,setLoadingDetails]=useState(false);
@@ -27,11 +28,12 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
  async function loadDetails(userId){
   setSelectedStudentId(userId);setLoadingDetails(true);setError("");setNotice("");
   try{
-   const [g,h]=await Promise.all([
+   const [g,h,o]=await Promise.all([
     api(`/api/institutions/${encodeURIComponent(institutionId)}/students/${encodeURIComponent(userId)}/guardians`,{cache:"no-store"}),
-    api(`/api/institutions/${encodeURIComponent(institutionId)}/students/${encodeURIComponent(userId)}/status-history`,{cache:"no-store"})
+    api(`/api/institutions/${encodeURIComponent(institutionId)}/students/${encodeURIComponent(userId)}/status-history`,{cache:"no-store"}),
+    api(`/api/institutions/${encodeURIComponent(institutionId)}/students/${encodeURIComponent(userId)}/offboarding`,{cache:"no-store"})
    ]);
-   setGuardians(g.guardians||[]);setCanManageGuardians(!!g.canManage);setHistory(h.history||[]);
+   setGuardians(g.guardians||[]);setCanManageGuardians(!!g.canManage);setHistory(h.history||[]);setOffboarding(o);
   }catch(err){setError(err.message||"Student lifecycle records could not be loaded.");}
   finally{setLoadingDetails(false);}
  }
@@ -61,7 +63,7 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
  }
  return <>
   <h3>Student directory</h3>
-  <p className="collegePrivacyNote">Only students with active or institution-suspended memberships are listed. A suspended/withdrawn record blocks that student's institution access; changing status requires a reason and creates a permanent history entry.</p>
+  <p className="collegePrivacyNote">Only active or institution-suspended student memberships are listed. Graduating or withdrawing a student blocks institution access, withdraws active course enrolments, revokes parent-portal links and retains historical records. No automatic deletion occurs.</p>
   {canManageStudents&&<form className="collegeSubmissionForm" onSubmit={async event=>{
    event.preventDefault();setError("");setNotice("");
    const emails=[...new Set(enrollmentEmails.split(/[\n,;]+/).map(value=>value.trim().toLowerCase()).filter(Boolean))];
@@ -92,6 +94,7 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
     <label>Class / grade or program<input disabled={!canManageStudents} value={profileDrafts[s.userId]?.program||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],program:e.target.value}}))}/></label>
     <label>Academic year<input disabled={!canManageStudents} placeholder="2026-2027" value={profileDrafts[s.userId]?.academicYear||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],academicYear:e.target.value}}))}/></label>
     <label>Record status<select disabled={!canManageStudents} value={profileDrafts[s.userId]?.status||"active"} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],status:e.target.value}}))}><option value="active">Active</option><option value="graduated">Graduated</option><option value="suspended">Suspended — institution access blocked</option><option value="withdrawn">Withdrawn — institution access blocked</option></select></label>
+    {["graduated","withdrawn"].includes(profileDrafts[s.userId]?.status||"")&&<p className="collegePrivacyNote">Offboarding will suspend this student's school access, withdraw active class/course enrolments and revoke parent-portal links. Attendance, fee, exam and review history will be retained; no records are automatically deleted.</p>}
     <label>Status-change reason<input disabled={!canManageStudents} minLength="5" maxLength="500" placeholder="Required only when changing status" value={profileDrafts[s.userId]?.statusReason||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],statusReason:e.target.value}}))}/></label>
     {canManageStudents&&<button type="button" className="secondary" disabled={busy} onClick={()=>saveStudentProfile(s.userId)}>Save student record</button>}
     {canManageStudents&&/^class\s*[1-6](?:\b|[- ])?/i.test(profileDrafts[s.userId]?.program||"")&&<button type="button" className="secondary" disabled={busy} onClick={()=>{const current=profileDrafts[s.userId]?.program||"";const match=current.match(/^(class\s*)([1-6])(.*)$/i);if(match&&window.confirm("Promote this student from "+current+" to "+match[1]+(Number(match[2])+1)+match[3]+"?"))promoteStudent(s.userId,match[1]+(Number(match[2])+1)+match[3]);}}>Promote to next class</button>}
@@ -114,6 +117,14 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
      <div className="institutionModuleHeader"><button className="primary" disabled={savingGuardian}>{savingGuardian?"Saving…":"Save guardian"}</button><button type="button" className="secondary" disabled={savingGuardian} onClick={()=>{setGuardianDraft(emptyGuardian);setEditingGuardianId("");}}>Clear</button></div>
      <small>At least one guardian email or phone number is required. Only an institution administrator can edit these records.</small>
     </form>}
+    <h4>Offboarding & record retention</h4>
+    {offboarding?<article className="collegeRequest">
+     <strong>{offboarding.student?.status||"active"} · {offboarding.retentionStatus||"retained"}</strong>
+     <small>Institution membership: {offboarding.membershipStatus} · Automatic deletion: {offboarding.automaticDeletion?"enabled":"disabled"}</small>
+     <p>{offboarding.records?.courseEnrollments||0} course enrolments · {offboarding.records?.attendance||0} attendance records · {offboarding.records?.feeInvoices||0} fee invoices · {offboarding.records?.assessmentResults||0} exam results · {offboarding.records?.parentLinks||0} parent links</p>
+     <p className="collegePrivacyNote">Historical school records remain retained after offboarding. The institution must follow its applicable record-retention policy; SecureID does not automatically purge these records.</p>
+     {offboarding.history?.map(item=><small key={item.id}>Offboarded {new Date(item.createdAt).toLocaleString()} · {item.details?.status} · {item.details?.courseEnrollmentsWithdrawn||0} course enrolments withdrawn · {item.details?.parentLinksRevoked||0} parent links revoked</small>)}
+    </article>:<p>Offboarding summary unavailable.</p>}
     <h4>Student status history</h4>
     {history.length===0?<p>No status changes recorded yet.</p>:history.map(item=><article className="collegeRequest" key={item.id}><strong>{item.fromStatus} → {item.toStatus}</strong><small>{new Date(item.changedAt).toLocaleString()} · {item.changedBy}</small><p>{item.reason}</p></article>)}
    </section>}
