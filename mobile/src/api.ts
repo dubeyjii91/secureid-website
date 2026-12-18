@@ -550,7 +550,7 @@ export type InstitutionStudentOffboardingSummary = {
   retentionStatus: "retained";
   automaticDeletion: false;
   records: { courseEnrollments: number; activeCourseEnrollments: number; withdrawnCourseEnrollments: number; attendance: number; feeInvoices: number; assessmentResults: number; reviewSubmissions: number; parentLinks: number; activeParentLinks: number; revokedParentLinks: number };
-  history: Array<{ id: string; createdAt: string; details: { status?: string; courseEnrollmentsWithdrawn?: number; parentLinksRevoked?: number } }>;
+  history: Array<{ id: string; createdAt: string; details: { status?: string; courseEnrollmentsWithdrawn?: number; parentLinksRevoked?: number; fileConsentsRevoked?: number } }>;
 };
 export async function getStudentOffboardingSummary(institutionId: string, studentUserId: string) {
   const id = encodeURIComponent(institutionId), student = encodeURIComponent(studentUserId);
