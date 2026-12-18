@@ -118,6 +118,52 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
     "x-test-role": role,
     "content-type": "application/json"
   });
+  const credentialRequestId="credential-request-c";
+  const credentialId="credential-c";
+  const credentialIssuedAt=new Date().toISOString();
+  database.prepare("INSERT INTO institution_certificate_requests(id,institution_id,student_user_id,certificate_type,student_name,student_number,purpose,status,requested_at,updated_at,reviewed_by,review_note) VALUES(?,?,?,?,?,?,?,'issued',?,?,?,?)")
+    .run(credentialRequestId,"college-a","user-c","bonafide","Student C","STU-100","Enrollment",credentialIssuedAt,credentialIssuedAt,"user-a",null);
+  database.prepare("INSERT INTO institution_certificates(id,institution_id,request_id,student_user_id,certificate_type,serial_number,verification_token_hash,student_name,student_number,purpose,issued_by,issued_at,revoked_at,revocation_reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)")
+    .run(credentialId,"college-a",credentialRequestId,"user-c","bonafide","SEC-CERT-100","credential-verification-hash","Student C","STU-100","Enrollment","user-a",credentialIssuedAt);
+
+  const issuedCredentialsResponse=await fetch(base+"/api/identity/issued-credentials",{headers:headers("user-c")});
+  assert.equal(issuedCredentialsResponse.status,200);
+  const issuedCredentials=await issuedCredentialsResponse.json();
+  assert.equal(issuedCredentials.credentials.length,1);
+  assert.equal(issuedCredentials.credentials[0].certificateId,credentialId);
+  const credentialShareResponse=await fetch(base+"/api/wallet/share",{
+    method:"POST",headers:headers("user-c"),body:JSON.stringify({institutionCredentialId:credentialId,share_reason:"College verification"})
+  });
+  assert.equal(credentialShareResponse.status,201);
+  const credentialShare=await credentialShareResponse.json();
+  assert.ok(credentialShare.shareToken);
+  assert.ok(Date.parse(credentialShare.shareExpiresAt)>Date.now());
+  const activeCredentialShare=await fetch(base+`/api/share/${credentialShare.shareToken}`,{headers:headers("user-d")});
+  assert.equal(activeCredentialShare.status,200);
+  const activeCredentialPayload=await activeCredentialShare.json();
+  assert.equal(activeCredentialPayload.institutionCredential.serialNumber,"SEC-CERT-100");
+  assert.equal(activeCredentialPayload.credentialVerification.verified,true);
+  const shareManagement=await fetch(base+"/api/security/shares",{headers:headers("user-c")});
+  const managedShares=(await shareManagement.json()).shares;
+  const managedCredentialShare=managedShares.find(item=>item.type==="identity"&&item.claims.includes("institutionCredential"));
+  assert.ok(managedCredentialShare);
+  database.prepare("UPDATE institution_certificates SET revoked_at=?,revocation_reason=? WHERE id=?").run(new Date().toISOString(),"Institution revoked credential",credentialId);
+  const revokedCredentialShare=await fetch(base+`/api/share/${credentialShare.shareToken}`,{headers:headers("user-d")});
+  assert.equal(revokedCredentialShare.status,200);
+  const revokedCredentialPayload=await revokedCredentialShare.json();
+  assert.equal(revokedCredentialPayload.institutionCredential,null);
+  assert.equal(revokedCredentialPayload.credentialVerification.verified,false);
+  const revokedCredentialShareCreation=await fetch(base+"/api/wallet/share",{
+    method:"POST",headers:headers("user-c"),body:JSON.stringify({institutionCredentialId:credentialId})
+  });
+  assert.equal(revokedCredentialShareCreation.status,404);
+  const revokeCredentialShare=await fetch(base+"/api/security/shares/revoke",{
+    method:"POST",headers:headers("user-c"),body:JSON.stringify({id:managedCredentialShare.id,type:"identity"})
+  });
+  assert.equal(revokeCredentialShare.status,200);
+  const revokedShareToken=await fetch(base+`/api/share/${credentialShare.shareToken}`,{headers:headers("user-d")});
+  assert.equal(revokedShareToken.status,404);
+
   const payload = {
     institutionName: "Example College Confidential",
     role: "College administrator",
