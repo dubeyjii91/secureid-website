@@ -25,7 +25,7 @@ test("offboarding summary reports retained school records without exposing docum
 
 test("website and Android school workspaces can manage and review offboarding", () => {
   assert.match(webStudents, /Offboarding & record retention/);
-  assert.match(webStudents, /No records are automatically deleted/);
+  assert.match(webStudents, /no records are automatically deleted/i);
   assert.match(mobileApi, /getStudentOffboardingSummary/);
   assert.match(mobileApi, /saveInstitutionStudentProfile/);
   assert.match(mobileDetails, /Student offboarding & retention/);
