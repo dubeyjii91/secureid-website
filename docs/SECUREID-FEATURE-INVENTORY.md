@@ -38,7 +38,7 @@ These require the appropriate active institution membership/role; they are not a
 - Institution staff invitations: principals can create expiring one-time invitation links for new SecureID accounts; acceptance requires a verified matching email and MFA, with token hashes stored server-side.
 - Student offboarding and retention: graduation/withdrawal suspends institution access, withdraws active course enrolments and revokes parent-portal links. Attendance, fees, exam and review history remain retained; SecureID does not automatically delete institutional records.
 - Student-facing Scholarship Finder: domicile/study-level filters, official Bihar PMS/Jharkhand e-Kalyan/NSP links, and a local document-readiness checklist. Students still submit on the government portal; SecureID does not submit the form.
-- Partner/institution-funded scholarship publishing, applications and consented document-reference review. This is not a government scholarship submission service.
+- Partner/institution-funded scholarship publishing and applications. Student institution review shares metadata by default; an optional, separate 30-day consent lets active institution reviewers preview the encrypted file. Students can revoke access, and every preview attempt is audited. This is not a government scholarship submission service.
 
 ### Owner / Admin
 Owner-only and MFA-protected controls include:
