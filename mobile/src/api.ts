@@ -150,7 +150,7 @@ export async function requestInstitutionCertificate(institutionId: string, paylo
 }
 export async function reviewInstitutionCertificate(institutionId: string, requestId: string, status: "approved" | "rejected", reviewNote: string) {
   const id = encodeURIComponent(institutionId), request = encodeURIComponent(requestId);
-  return request<{ success: boolean; status: string }>(`/api/institutions/${id}/certificates/${request}/`, {
+  return request<{ success: boolean; status: string }>(`/api/institutions/${id}/certificates/${request}`, {
     method: "PATCH", body: JSON.stringify({ status, reviewNote }),
   });
 }
