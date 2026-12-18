@@ -8,6 +8,8 @@ function remaining(expiresAt) {
   const total = Math.floor(ms / 1000);
   return `Expires in ${Math.floor(total / 60)}:${String(total % 60).padStart(2,"0")}`;
 }
+const SHARE_CLAIM_LABELS = { institutionCredential: "Institution-issued credential" };
+
 function ShareCard({share,onRevoke,busy}) {
   const [time,setTime]=useState(remaining(share.expiresAt));
   useEffect(()=>{const id=setInterval(()=>setTime(remaining(share.expiresAt)),1000);return()=>clearInterval(id)},[share.expiresAt]);
@@ -19,7 +21,7 @@ function ShareCard({share,onRevoke,busy}) {
     <div className="managedShareBody">
       <div className="managedShareTitle"><strong>{share.type==="identity"?"Identity share":"Document share"}</strong>{share.type==="identity"&&share.verificationBadge?.verified&&<span className="miniVerifiedBadge">✓ Verified</span>}{share.type==="document"&&<span>{share.name}</span>}<em className={inactive?"statusOff":"statusLive"}>{share.revokedAt?"Revoked":time==="Expired"?"Expired":"Active"}</em></div>
       {purpose&&<div className="sharePurposeLine"><strong>Purpose:</strong> {purpose}</div>}
-      <div className="shareClaims">{share.type==="identity" ? `Shared: ${share.claims?.length ? share.claims.map(x=>x.replaceAll(/([A-Z])/g," $1").trim()).join(", ") : "Selected identity claims"}` : "Secure document access"}</div>
+      <div className="shareClaims">{share.type==="identity" ? `Shared: ${share.claims?.length ? share.claims.map(x=>SHARE_CLAIM_LABELS[x] || x.replaceAll(/([A-Z])/g," $1").trim()).join(", ") : "Selected identity claims"}` : "Secure document access"}</div>
       <small>Created {new Date(share.createdAt).toLocaleString()} · {time}</small>
       <small>{share.accessCount ? `Opened ${share.accessCount} time${share.accessCount===1?"":"s"} · Last opened ${new Date(share.accessedAt).toLocaleString()}` : "Not opened yet"}</small>
     </div>
