@@ -1887,6 +1887,10 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
     database.prepare("INSERT INTO institution_review_audit (id,submission_id,institution_id,actor_user_id,action,from_status,to_status,created_at) VALUES (?,?,?,?,?,?,?,?)")
       .run(crypto.randomUUID(), submissionId, institutionId, actorUserId, action, fromStatus, toStatus, new Date().toISOString());
   }
+  function addInstitutionReviewDocumentAccessAudit(req,submission,outcome) {
+    database.prepare("INSERT INTO institution_review_document_access_audit(id,submission_id,institution_id,document_id,actor_user_id,outcome,request_id,created_at) VALUES(?,?,?,?,?,?,?,?)")
+      .run(crypto.randomUUID(),submission.id,submission.institution_id,submission.document_id,req.user.id,outcome,String(req.get("X-Request-Id")||"").slice(0,100)||null,new Date().toISOString());
+  }
   // Passwordless invitation handoff: the principal shares a one-time link; only the
   // signed-in, email-verified account matching the invitation can accept it.
   app.post("/api/institutions/:institutionId/staff-invitations", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
@@ -2204,7 +2208,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const rows=database.prepare(`
         SELECT s.id,s.institution_id AS institutionId,i.name AS institutionName,s.document_id AS documentId,
           d.original_name AS documentName,d.document_category AS documentCategory,s.purpose,s.status,
-          s.encrypted_review_note AS encryptedReviewNote,s.consent_version AS consentVersion,s.consented_at AS consentedAt,s.created_at AS createdAt,s.updated_at AS updatedAt
+          s.encrypted_review_note AS encryptedReviewNote,s.consent_version AS consentVersion,s.consented_at AS consentedAt,s.file_access_consented_at AS fileAccessConsentedAt,s.file_access_consent_version AS fileAccessConsentVersion,s.file_access_expires_at AS fileAccessExpiresAt,s.created_at AS createdAt,s.updated_at AS updatedAt
         FROM institution_review_submissions s
         JOIN institutions i ON i.id=s.institution_id
         JOIN secure_documents d ON d.id=s.document_id AND d.user_id=s.student_user_id
@@ -2219,6 +2223,8 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const institutionId=String(req.body?.institutionId||""), documentId=String(req.body?.documentId||""), purpose=String(req.body?.purpose||"").trim();
       const allowedPurposes = new Set(["College enrollment review","Scholarship application","Hostel admission","Exam registration","Student identity record"]);
       if(req.body?.consent!==true) return res.status(400).json({success:false,message:"Explicit consent is required before submitting a document for review."});
+      const fileAccessConsent=req.body?.fileAccessConsent===true;
+      if(fileAccessConsent&&req.body?.fileAccessConsentVersion!==COLLEGE_REVIEW_FILE_CONSENT_VERSION) return res.status(400).json({success:false,code:"FILE_ACCESS_CONSENT_VERSION_REQUIRED",message:"Review the document-viewing consent and confirm the current consent version."});
       if(!institutionId||institutionId.length>128||!documentId||documentId.length>128||!allowedPurposes.has(purpose)) return res.status(400).json({success:false,message:"Choose an institution, one of your documents and a purpose up to 160 characters."});
       if(!hasInstitutionFeature(institutionId,"student_submissions")) return res.status(403).json({success:false,code:"FEATURE_NOT_ENTITLED",message:"Student document submissions are not enabled for this institution's subscription."});
       const membership=getInstitutionMembership(req.user.id,institutionId);
@@ -2226,11 +2232,13 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const doc=database.prepare("SELECT id,original_name,document_category FROM secure_documents WHERE id=? AND user_id=? AND deleted_at IS NULL").get(documentId,req.user.id);
       if(!doc) return res.status(404).json({success:false,message:"Document was not found in your active Document Vault."});
       const id=crypto.randomUUID(),now=new Date().toISOString();
-      database.prepare("INSERT INTO institution_review_submissions(id,institution_id,student_user_id,document_id,purpose,status,consented_at,consent_version,created_at,updated_at) VALUES(?,?,?,?,?,'submitted',?,?,?,?)").run(id,institutionId,req.user.id,documentId,purpose,now,COLLEGE_REVIEW_CONSENT_VERSION,now,now);
+      const fileAccessExpiresAt=fileAccessConsent?new Date(Date.now()+COLLEGE_REVIEW_FILE_ACCESS_MS).toISOString():null;
+      database.prepare("INSERT INTO institution_review_submissions(id,institution_id,student_user_id,document_id,purpose,status,consented_at,consent_version,file_access_consented_at,file_access_consent_version,file_access_expires_at,created_at,updated_at) VALUES(?,?,?,?,?,'submitted',?,?,?,?,?,?,?)")
+        .run(id,institutionId,req.user.id,documentId,purpose,now,COLLEGE_REVIEW_CONSENT_VERSION,fileAccessConsent?now:null,fileAccessConsent?COLLEGE_REVIEW_FILE_CONSENT_VERSION:null,fileAccessExpiresAt,now,now);
       addInstitutionReviewAudit(id,institutionId,req.user.id,"student_submitted",null,"submitted");
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_DOCUMENT_SUBMITTED",req);
       res.setHeader("Cache-Control","private, no-store");
-      res.status(201).json({success:true,submission:{id,institutionId,documentId,documentName:doc.original_name,documentCategory:doc.document_category,purpose,status:"submitted",consentedAt:now,consentVersion:COLLEGE_REVIEW_CONSENT_VERSION,createdAt:now}});
+      res.status(201).json({success:true,submission:{id,institutionId,documentId,documentName:doc.original_name,documentCategory:doc.document_category,purpose,status:"submitted",consentedAt:now,consentVersion:COLLEGE_REVIEW_CONSENT_VERSION,fileAccessConsentedAt:fileAccessConsent?now:null,fileAccessConsentVersion:fileAccessConsent?COLLEGE_REVIEW_FILE_CONSENT_VERSION:null,fileAccessExpiresAt,createdAt:now}});
     } catch(error){next(error);}
   });
   app.delete("/api/institutions/review-submissions/:id", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
