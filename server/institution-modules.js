@@ -382,7 +382,12 @@ export function registerInstitutionModules({
         audit(institutionId,req.user.id,programChanged?"student_class_or_program_updated":"student_profile_updated","student",userId,{status,previousStatus,membershipStatus,statusReasonProvided:status!==previousStatus,previousProgram,nextProgram:program,programChanged});
         if(["graduated","withdrawn"].includes(status)&&!["graduated","withdrawn"].includes(previousStatus)){
           const enrollmentResult=database.prepare("UPDATE institution_course_enrollments SET status='withdrawn',updated_at=? WHERE institution_id=? AND student_user_id=? AND status='enrolled'").run(timestamp,institutionId,userId);
-          const parentResult=tableExists("institution_parent_links")?database.prepare("UPDATE institution_parent_links SET status='revoked',revoked_at=? WHERE institution_id=? AND student_user_id=? AND status='active'").run(timestamp,institutionId,userId):{changes:0};
+          let parentResult={changes:0};
+          if(tableExists("institution_parent_links")){
+            const parentLinks=database.prepare("SELECT id,parent_user_id FROM institution_parent_links WHERE institution_id=? AND student_user_id=? AND status='active'").all(institutionId,userId);
+            parentResult=database.prepare("UPDATE institution_parent_links SET status='revoked',revoked_at=? WHERE institution_id=? AND student_user_id=? AND status='active'").run(timestamp,institutionId,userId);
+            if(tableExists("institution_parent_portal_audit")) for(const link of parentLinks) database.prepare("INSERT INTO institution_parent_portal_audit(id,institution_id,actor_user_id,parent_user_id,student_user_id,action,created_at) VALUES(?,?,?,?,?,'parent_link_revoked',?)").run(crypto.randomUUID(),institutionId,req.user.id,link.parent_user_id,userId,timestamp);
+          }
           audit(institutionId,req.user.id,"student_offboarded","student",userId,{status,reason:statusReason,courseEnrollmentsWithdrawn:enrollmentResult.changes,parentLinksRevoked:parentResult.changes,retentionStatus:"retained",automaticDeletion:false});
         }
         database.exec("COMMIT");
