@@ -221,3 +221,68 @@ test("attendance and assessment result selectors are backed by active course enr
  assert.equal(allowedResult.status,200);
  assert.equal(database.prepare("SELECT marks_hundredths FROM institution_assessment_results WHERE assessment_id=? AND student_user_id='student'").get(assessment.id).marks_hundredths,4250);
 });
+
+
+test("graduation and withdrawal offboard student access while retaining school records",async t=>{
+  const {database,request}=await setup(t);
+  database.exec(`
+    CREATE TABLE institution_parent_links(
+      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,parent_user_id TEXT NOT NULL,student_user_id TEXT NOT NULL,
+      status TEXT NOT NULL,revoked_at TEXT
+    );
+    CREATE TABLE institution_parent_portal_audit(
+      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,actor_user_id TEXT NOT NULL,parent_user_id TEXT NOT NULL,
+      student_user_id TEXT NOT NULL,action TEXT NOT NULL,created_at TEXT NOT NULL
+    );
+    INSERT INTO institution_parent_links VALUES('parent-link-a','college-a','admin','student','active',NULL);
+  `);
+  const courseResponse=await request("admin","/api/institutions/college-a/courses",{method:"POST",body:JSON.stringify({courseCode:"RET101",title:"Retention Test",academicYear:"2026-2027"})});
+  assert.equal(courseResponse.status,201);
+  const courseId=(await courseResponse.json()).course.id;
+  const enrollment=await request("admin","/api/institutions/college-a/enrollments",{method:"POST",body:JSON.stringify({courseId,studentUserId:"student"})});
+  assert.equal(enrollment.status,201);
+  const timestamp=new Date().toISOString();
+  database.prepare("INSERT INTO institution_attendance(id,institution_id,course_id,student_user_id,attendance_date,status,marked_by,created_at,updated_at) VALUES(?,?,?,?,?,'present','admin',?,?)")
+    .run("attendance-a","college-a",courseId,"student","2026-12-18",timestamp,timestamp);
+  database.prepare("INSERT INTO institution_fee_invoices(id,institution_id,student_user_id,fee_head,amount_paise,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'unpaid','admin',?,?)")
+    .run("invoice-a","college-a","student","Tuition",100000,timestamp,timestamp);
+  database.prepare("INSERT INTO institution_assessments(id,institution_id,course_id,title,exam_date,total_marks_hundredths,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,'admin',?,?)")
+    .run("assessment-a","college-a",courseId,"Final exam","2026-12-18",10000,timestamp,timestamp);
+  database.prepare("INSERT INTO institution_assessment_results(id,institution_id,assessment_id,student_user_id,marks_hundredths,recorded_by,created_at,updated_at) VALUES(?,?,?,?,?,'admin',?,?)")
+    .run("result-a","college-a","assessment-a","student",8500,timestamp,timestamp);
+
+  const offboard=await request("admin","/api/institutions/college-a/students/student",{method:"PUT",body:JSON.stringify({
+    studentNumber:"A-001",department:"AIML",program:"B.Tech",academicYear:"2026-2027",status:"graduated",statusReason:"Student completed the programme."
+  })});
+  assert.equal(offboard.status,200);
+  assert.equal(database.prepare("SELECT status FROM institution_memberships WHERE institution_id='college-a' AND user_id='student'").get().status,"suspended");
+  assert.equal(database.prepare("SELECT status FROM institution_course_enrollments WHERE course_id=? AND student_user_id='student'").get(courseId).status,"withdrawn");
+  assert.equal(database.prepare("SELECT status FROM institution_parent_links WHERE id='parent-link-a'").get().status,"revoked");
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_parent_portal_audit WHERE action='parent_link_revoked'").get().n,1);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_attendance WHERE id='attendance-a'").get().n,1);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_fee_invoices WHERE id='invoice-a'").get().n,1);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_assessment_results WHERE id='result-a'").get().n,1);
+
+  const summaryResponse=await request("admin","/api/institutions/college-a/students/student/offboarding");
+  assert.equal(summaryResponse.status,200);
+  const summary=await summaryResponse.json();
+  assert.equal(summary.retentionStatus,"retained");
+  assert.equal(summary.automaticDeletion,false);
+  assert.equal(summary.student.status,"graduated");
+  assert.equal(summary.membershipStatus,"suspended");
+  assert.equal(summary.records.courseEnrollments,1);
+  assert.equal(summary.records.withdrawnCourseEnrollments,1);
+  assert.equal(summary.records.attendance,1);
+  assert.equal(summary.records.feeInvoices,1);
+  assert.equal(summary.records.assessmentResults,1);
+  assert.equal(summary.records.revokedParentLinks,1);
+  assert.equal(summary.history.length,1);
+
+  const reactivated=await request("admin","/api/institutions/college-a/students/student",{method:"PUT",body:JSON.stringify({
+    studentNumber:"A-001",department:"AIML",program:"B.Tech",academicYear:"2026-2027",status:"active",statusReason:"Reactivated after correction."
+  })});
+  assert.equal(reactivated.status,200);
+  assert.equal(database.prepare("SELECT status FROM institution_memberships WHERE institution_id='college-a' AND user_id='student'").get().status,"active");
+  assert.equal(database.prepare("SELECT status FROM institution_course_enrollments WHERE course_id=? AND student_user_id='student'").get(courseId).status,"withdrawn","reactivation must not silently re-enroll courses");
+  assert.equal(database.prepare("SELECT status FROM institution_parent_links WHERE id='parent-link-a'").get().status,"revoked","reactivation must not restore parent access without fresh authorization");
+});
