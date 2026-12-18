@@ -17,6 +17,7 @@ test("staff invitations are MFA-protected, institution-admin-only, expiring and 
   assert.match(production, /crypto\.createHash\("sha256"\)/);
   assert.match(production, /7\*24\*60\*60\*1000/);
   assert.match(production, /token_hash TEXT NOT NULL UNIQUE/);
+  assert.match(production, /idx_staff_invitations_one_pending/);
   assert.match(production, /STAFF_EMAIL_NOT_VERIFIED/);
 });
 
@@ -26,6 +27,8 @@ test("invitation acceptance binds the one-time token to the verified signed-in e
   assert.match(production, /PLATFORM_OWNER_ISOLATED/);
   assert.match(production, /staff_invitation_accepted/);
   assert.match(production, /UPDATE institution_staff_invitations SET accepted_at=\?/);
+  assert.match(production, /freshInvite=database\.prepare/);
+  assert.match(production, /if\(!consumed\.changes\)/);
   assert.match(production, /app\.delete\("\/api\/institutions\/:institutionId\/staff-invitations\/:invitationId"/);
 });
 
