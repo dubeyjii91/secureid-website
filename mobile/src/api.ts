@@ -131,6 +131,36 @@ export async function listInstitutionMemberships() {
   return request<{ success: boolean; memberships: InstitutionMembership[] }>("/api/institutions/memberships");
 }
 
+export type InstitutionCertificateRequest = {
+  id: string; studentUserId: string; studentEmail: string; certificateType: "bonafide" | "character" | "transfer" | "fee_clearance";
+  studentName: string; studentNumber: string; purpose: string; status: "pending" | "approved" | "rejected" | "issued";
+  requestedAt: string; reviewNote?: string | null; certificateId?: string | null; serialNumber?: string | null; issuedAt?: string | null; revokedAt?: string | null;
+};
+export async function getInstitutionCertificates(institutionId: string) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; requests: InstitutionCertificateRequest[] }>(`/api/institutions/${id}/certificates`);
+}
+export async function requestInstitutionCertificate(institutionId: string, payload: {
+  certificateType: InstitutionCertificateRequest["certificateType"]; studentName: string; studentNumber: string; purpose: string;
+}) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; request: { id: string; certificateType: string; status: string; requestedAt: string } }>(`/api/institutions/${id}/certificates`, {
+    method: "POST", body: JSON.stringify(payload),
+  });
+}
+export async function reviewInstitutionCertificate(institutionId: string, requestId: string, status: "approved" | "rejected", reviewNote: string) {
+  const id = encodeURIComponent(institutionId), request = encodeURIComponent(requestId);
+  return request<{ success: boolean; status: string }>(`/api/institutions/${id}/certificates/${request}/`, {
+    method: "PATCH", body: JSON.stringify({ status, reviewNote }),
+  });
+}
+export async function issueInstitutionCertificate(institutionId: string, requestId: string) {
+  const id = encodeURIComponent(institutionId), request = encodeURIComponent(requestId);
+  return request<{ success: boolean; certificate: { id: string; serialNumber: string; verificationToken: string; verificationPath: string; issuedAt: string; institutionName?: string } }>(
+    `/api/institutions/${id}/certificates/${request}/issue`, { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
 export async function startAttendanceSession(institutionId: string, title: string) {
   return request<{ success: boolean; session: StaffAttendanceSession }>(`/api/institutions/${encodeURIComponent(institutionId)}/attendance/sessions`, {
     method: "POST", body: JSON.stringify({ title }),
