@@ -379,6 +379,7 @@ export function registerProductionFeatures({
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_staff_invitations_email ON institution_staff_invitations(institution_id,email,created_at DESC);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_invitations_one_pending ON institution_staff_invitations(institution_id,email) WHERE accepted_at IS NULL AND revoked_at IS NULL;
 
   `);
 
@@ -1885,8 +1886,12 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const now=new Date(),expiresAt=new Date(now.getTime()+7*24*60*60*1000).toISOString();
       const rawToken=crypto.randomBytes(32).toString("base64url"),tokenHash=crypto.createHash("sha256").update(rawToken).digest("hex");
       const inviteId=crypto.randomUUID(),createdAt=now.toISOString();
-      database.prepare("UPDATE institution_staff_invitations SET revoked_at=? WHERE institution_id=? AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL").run(createdAt,institutionId,email);
-      database.prepare("INSERT INTO institution_staff_invitations(id,institution_id,email,token_hash,invited_by,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").run(inviteId,institutionId,email,tokenHash,req.user.id,expiresAt,createdAt);
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        database.prepare("UPDATE institution_staff_invitations SET revoked_at=? WHERE institution_id=? AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL").run(createdAt,institutionId,email);
+        database.prepare("INSERT INTO institution_staff_invitations(id,institution_id,email,token_hash,invited_by,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").run(inviteId,institutionId,email,tokenHash,req.user.id,expiresAt,createdAt);
+        database.exec("COMMIT");
+      } catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_INVITATION_CREATED",req);
       res.setHeader("Cache-Control","private, no-store");
       return res.status(201).json({success:true,invitation:{id:inviteId,email,institutionName:institution.name,expiresAt,acceptancePath:"/?page=college&token="+encodeURIComponent(rawToken)}});
