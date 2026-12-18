@@ -311,6 +311,8 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   const queue = await reviewerQueue.json();
   assert.equal(queue.submissions.length, 1);
   assert.equal(queue.submissions[0].id, submission.id);
+  assert.equal(queue.submissions[0].fileAccessConsentVersion, "college-review-file-v1");
+  assert.ok(queue.submissions[0].fileAccessExpiresAt);
   assert.equal("encrypted_path" in queue.submissions[0], false);
 
   const noMfaQueue = await fetch(base + "/api/institutions/review-queue", { headers: headers("user-a", false) });
