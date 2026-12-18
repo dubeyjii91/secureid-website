@@ -48,5 +48,5 @@ const styles=StyleSheet.create({
  title:{fontSize:26,fontWeight:"900",color:colors.text,marginTop:22},copy:{fontSize:14,lineHeight:21,color:colors.muted,marginTop:10,marginBottom:22},
  input:{minHeight:110,borderWidth:1,borderColor:colors.border,borderRadius:14,padding:14,color:colors.text,backgroundColor:colors.surface,textAlignVertical:"top"},
  button:{marginTop:16,minHeight:50,borderRadius:14,backgroundColor:colors.accent,alignItems:"center",justifyContent:"center"},disabled:{opacity:.5},buttonText:{color:"#fff",fontWeight:"800"},
- error:{color:colors.danger,marginTop:16,lineHeight:20},success:{color:colors.success,marginTop:16,lineHeight:20}
+ error:{color:colors.danger,marginTop:16,lineHeight:20},success:{color:colors.accent,marginTop:16,lineHeight:20}
 });
