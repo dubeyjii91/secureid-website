@@ -299,6 +299,7 @@ test("graduation and withdrawal offboard student access while retaining school r
   assert.equal(summary.records.reviewSubmissions,1);
   assert.equal(summary.records.revokedParentLinks,1);
   assert.equal(summary.history.length,1);
+  assert.equal(summary.history[0].details.fileConsentsRevoked,1);
 
   const reactivated=await request("admin","/api/institutions/college-a/students/student",{method:"PUT",body:JSON.stringify({
     studentNumber:"A-001",department:"AIML",program:"B.Tech",academicYear:"2026-2027",status:"active",statusReason:"Reactivated after correction."
