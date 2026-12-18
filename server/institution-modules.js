@@ -338,6 +338,24 @@ export function registerInstitutionModules({
     } catch(error){next(error);}
   });
 
+  app.get("/api/institutions/:institutionId/students/:userId/offboarding", requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=safeText(req.params.institutionId,128),userId=safeText(req.params.userId,128);
+      if(!access(req,res,institutionId,"student_management")) return;
+      const membership=database.prepare("SELECT id,status FROM institution_memberships WHERE institution_id=? AND user_id=? AND role='student' AND status IN ('active','suspended')").get(institutionId,userId);
+      if(!membership) return fail(res,404,"Student membership was not found.");
+      const profile=database.prepare("SELECT status FROM institution_student_profiles WHERE institution_id=? AND user_id=?").get(institutionId,userId);
+      const enrollments=database.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='enrolled' THEN 1 ELSE 0 END) AS active,SUM(CASE WHEN status='withdrawn' THEN 1 ELSE 0 END) AS withdrawn FROM institution_course_enrollments WHERE institution_id=? AND student_user_id=?").get(institutionId,userId);
+      const attendance=Number(database.prepare("SELECT COUNT(*) AS n FROM institution_attendance WHERE institution_id=? AND student_user_id=?").get(institutionId,userId).n);
+      const invoices=Number(database.prepare("SELECT COUNT(*) AS n FROM institution_fee_invoices WHERE institution_id=? AND student_user_id=?").get(institutionId,userId).n);
+      const results=Number(database.prepare("SELECT COUNT(*) AS n FROM institution_assessment_results WHERE institution_id=? AND student_user_id=?").get(institutionId,userId).n);
+      const parentLinks=tableExists("institution_parent_links")?database.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active,SUM(CASE WHEN status='revoked' THEN 1 ELSE 0 END) AS revoked FROM institution_parent_links WHERE institution_id=? AND student_user_id=?").get(institutionId,userId):{total:0,active:0,revoked:0};
+      const history=database.prepare("SELECT id,action,details_json AS details,created_at AS createdAt FROM institution_operations_audit WHERE institution_id=? AND entity_type='student' AND entity_id=? AND action='student_offboarded' ORDER BY created_at DESC LIMIT 50").all(institutionId,userId).map(row=>({...row,details:(()=>{try{return JSON.parse(row.details||"{}");}catch{return {};}})()}));
+      res.setHeader("Cache-Control","private, no-store");
+      return res.json({success:true,studentStatus:profile?.status||"active",membershipStatus:membership.status,retentionStatus:"retained",automaticDeletion:false,records:{courseEnrollments:Number(enrollments.total||0),activeCourseEnrollments:Number(enrollments.active||0),withdrawnCourseEnrollments:Number(enrollments.withdrawn||0),attendance,feeInvoices:invoices,assessmentResults:results,parentLinks:Number(parentLinks.total||0),activeParentLinks:Number(parentLinks.active||0),revokedParentLinks:Number(parentLinks.revoked||0)},history});
+    } catch(error){next(error);}
+  });
+
   app.put("/api/institutions/:institutionId/students/:userId", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const institutionId=safeText(req.params.institutionId,128), userId=safeText(req.params.userId,128);
@@ -357,11 +375,16 @@ export function registerInstitutionModules({
         database.prepare(`INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at)
           VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(institution_id,user_id) DO UPDATE SET student_number=excluded.student_number,department=excluded.department,program=excluded.program,academic_year=excluded.academic_year,status=excluded.status,updated_at=excluded.updated_at`)
           .run(institutionId,userId,studentNumber||null,department||null,program||null,academicYear||null,status,timestamp,timestamp);
-        const membershipStatus=["suspended","withdrawn"].includes(status)?"suspended":"active";
+        const membershipStatus=["suspended","withdrawn","graduated"].includes(status)?"suspended":"active";
         database.prepare("UPDATE institution_memberships SET status=?,updated_at=? WHERE id=?").run(membershipStatus,timestamp,membership.id);
         if(status!==previousStatus) database.prepare("INSERT INTO institution_student_status_history(id,institution_id,student_user_id,from_status,to_status,reason,actor_user_id,changed_at) VALUES(?,?,?,?,?,?,?,?)")
           .run(crypto.randomUUID(),institutionId,userId,previousStatus,status,statusReason,req.user.id,timestamp);
         audit(institutionId,req.user.id,programChanged?"student_class_or_program_updated":"student_profile_updated","student",userId,{status,previousStatus,membershipStatus,statusReasonProvided:status!==previousStatus,previousProgram,nextProgram:program,programChanged});
+        if(["graduated","withdrawn"].includes(status)&&!["graduated","withdrawn"].includes(previousStatus)){
+          const enrollmentResult=database.prepare("UPDATE institution_course_enrollments SET status='withdrawn',updated_at=? WHERE institution_id=? AND student_user_id=? AND status='enrolled'").run(timestamp,institutionId,userId);
+          const parentResult=tableExists("institution_parent_links")?database.prepare("UPDATE institution_parent_links SET status='revoked',revoked_at=? WHERE institution_id=? AND student_user_id=? AND status='active'").run(timestamp,institutionId,userId):{changes:0};
+          audit(institutionId,req.user.id,"student_offboarded","student",userId,{status,reason:statusReason,courseEnrollmentsWithdrawn:enrollmentResult.changes,parentLinksRevoked:parentResult.changes,retentionStatus:"retained",automaticDeletion:false});
+        }
         database.exec("COMMIT");
       } catch(error) { try{database.exec("ROLLBACK");}catch{} throw error; }
       res.setHeader("Cache-Control","private, no-store");res.json({success:true});
