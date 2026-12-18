@@ -34,6 +34,10 @@ export default function CollegeWorkspace() {
   const [staffEmail, setStaffEmail] = useState("");
   const [staffDirectory, setStaffDirectory] = useState([]);
   const [staffBusy, setStaffBusy] = useState(false);
+  const [staffInviteEmail, setStaffInviteEmail] = useState("");
+  const [staffInviteLink, setStaffInviteLink] = useState("");
+  const [staffInviteBusy, setStaffInviteBusy] = useState(false);
+  const [staffInviteMessage, setStaffInviteMessage] = useState("");
 
   async function loadRequests() {
     setLoading(true);
@@ -131,6 +135,41 @@ export default function CollegeWorkspace() {
     } catch (err) {
       setError(err.message || "Teacher / staff access could not be activated. Check the institution connection and permissions, then retry.");
     } finally { setStaffBusy(false); }
+  }
+
+  async function createStaffInvitation(event) {
+    event.preventDefault();
+    const institutionId = activeInstitutionAdmins[0]?.institutionId;
+    const email = staffInviteEmail.trim().toLowerCase();
+    setError(""); setMessage(""); setStaffInviteMessage(""); setStaffInviteLink("");
+    if (!institutionId || !email) return;
+    setStaffInviteBusy(true);
+    try {
+      const data = await api(`/api/institutions/${encodeURIComponent(institutionId)}/staff-invitations`, {
+        method: "POST", body: JSON.stringify({ email })
+      });
+      setStaffInviteEmail("");
+      setStaffInviteLink(`${window.location.origin}${data.invitation.acceptancePath}`);
+      setStaffInviteMessage(`Invitation created for ${data.invitation.email}. Share the secure link with that person; it expires ${new Date(data.invitation.expiresAt).toLocaleString()}.`);
+    } catch (err) {
+      setError(err.message || "Staff invitation could not be created.");
+    } finally { setStaffInviteBusy(false); }
+  }
+
+  async function acceptStaffInvitation() {
+    const token = new URLSearchParams(window.location.search).get("token");
+    if (!token) return;
+    setStaffInviteBusy(true); setError(""); setMessage("");
+    try {
+      const data = await api("/api/institutions/staff-invitations/accept", {
+        method: "POST", body: JSON.stringify({ token })
+      });
+      window.history.replaceState({}, "", window.location.pathname);
+      setMessage(`Staff access activated for ${data.membership.institutionName}. You can now use SecureID staff attendance.`);
+      await loadRequests();
+    } catch (err) {
+      setError(err.message || "Invitation could not be accepted. Sign in with the invited verified email and retry.");
+    } finally { setStaffInviteBusy(false); }
   }
 
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
@@ -232,6 +271,11 @@ export default function CollegeWorkspace() {
       <div><div className="eyebrow dark">{isInstitutionAdminWorkspace ? "INSTITUTION ADMIN · CONTROL CENTER" : hasActiveWarden ? "WARDEN · HOSTEL OPERATIONS" : "INSTITUTIONAL WORKSPACE · PILOT"}</div><h2>{isInstitutionAdminWorkspace ? "Institution Admin Dashboard" : hasActiveWarden ? "Hostel Operations Workspace" : "School & College Management"}</h2><p>{isInstitutionAdminWorkspace ? "Manage school classes and sections, admissions, student and guardian records, teachers and staff, attendance, fees, exams and results, timetable, homework, notices, holidays, library, certificates and reports. All records and actions remain scoped to your active institution membership." : hasActiveWarden ? "Manage assigned hostel applications, buildings, rooms, occupancy and allocations. Scholarship and institution-wide administration remain unavailable to Warden accounts." : "Student-controlled document submissions, institution review tracking and accountable access boundaries. College staff do not receive file access through this review queue."}</p></div>
       <div className="collegeHeroIcon" aria-hidden="true">🏫</div>
     </div>
+    {new URLSearchParams(window.location.search).has("token") && <section className="panel collegeReviewPanel" aria-label="Accept school staff invitation">
+      <div className="eyebrow dark">STAFF INVITATION</div><h2>Join your school as Teacher / Staff</h2>
+      <p className="lead">Sign in with the email address the principal invited, verify that email, then accept the invitation to activate staff attendance access.</p>
+      <button type="button" className="primary" disabled={staffInviteBusy} onClick={acceptStaffInvitation}>{staffInviteBusy ? "Accepting invitation…" : "Accept staff invitation"}</button>
+    </section>}
     {!hasActiveInstitutionMembership && !hasActiveWarden && <SchoolRegistrationPanel />}
     {isInstitutionAdminWorkspace && <InstitutionPartnershipStatus />}
     {isInstitutionAdminWorkspace && <section className="panel collegeReviewPanel" aria-labelledby="staff-onboarding-heading">
@@ -242,6 +286,12 @@ export default function CollegeWorkspace() {
         <label>Verified SecureID staff email<input type="email" autoComplete="email" required maxLength={254} value={staffEmail} onChange={event => setStaffEmail(event.target.value)} placeholder="teacher@example.com" /></label>
         <button className="primary" type="submit" disabled={staffBusy || !staffEmail.trim()}>{staffBusy ? "Activating access…" : "Activate teacher / staff access"}</button>
       </form>
+      <form className="collegeSubmissionForm" onSubmit={createStaffInvitation}>
+        <label>Invite a new teacher / staff member<input type="email" autoComplete="email" required maxLength={254} value={staffInviteEmail} onChange={event => setStaffInviteEmail(event.target.value)} placeholder="teacher@example.com" /></label>
+        <button className="secondary" type="submit" disabled={staffInviteBusy || !staffInviteEmail.trim()}>{staffInviteBusy ? "Creating invitation…" : "Create staff invitation link"}</button>
+      </form>
+      {staffInviteMessage && <p className="collegePrivacyNote" role="status">{staffInviteMessage}</p>}
+      {staffInviteLink && <div className="collegeRequest"><label>Secure invitation link<input readOnly value={staffInviteLink} onFocus={event => event.target.select()} /></label><button type="button" className="secondary" onClick={() => navigator.clipboard?.writeText(staffInviteLink)}>Copy invitation link</button></div>}
       <h3>Active staff memberships</h3>
       {staffDirectory.length === 0 ? <p className="lead">No staff accounts are linked yet. After activation, staff can sign in to the native SecureID app.</p> : <div className="collegeRequestList">{staffDirectory.map(item => <article className="collegeRequest" key={item.membershipId}><strong>{item.email}</strong><span className="collegeStatus">{item.status === "active" ? "Active" : "Suspended"}</span><small>Teacher / Staff · Added {new Date(item.joinedAt).toLocaleDateString()}</small><button type="button" className="secondary" disabled={staffBusy} onClick={() => updateStaffStatus(item, item.status === "active" ? "suspended" : "active")}>{item.status === "active" ? "Suspend access" : "Restore access"}</button></article>)}</div>}
       <p className="collegePrivacyNote">Only an active Institution Admin with MFA can activate staff. Unverified accounts, unknown emails and duplicate school memberships are rejected.</p>
