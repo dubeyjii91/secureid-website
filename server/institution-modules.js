@@ -389,7 +389,13 @@ export function registerInstitutionModules({
             parentResult=database.prepare("UPDATE institution_parent_links SET status='revoked',revoked_at=? WHERE institution_id=? AND student_user_id=? AND status='active'").run(timestamp,institutionId,userId);
             if(tableExists("institution_parent_portal_audit")) for(const link of parentLinks) database.prepare("INSERT INTO institution_parent_portal_audit(id,institution_id,actor_user_id,parent_user_id,student_user_id,action,created_at) VALUES(?,?,?,?,?,'parent_link_revoked',?)").run(crypto.randomUUID(),institutionId,req.user.id,link.parent_user_id,userId,timestamp);
           }
-          audit(institutionId,req.user.id,"student_offboarded","student",userId,{status,reason:statusReason,courseEnrollmentsWithdrawn:enrollmentResult.changes,parentLinksRevoked:parentResult.changes,retentionStatus:"retained",automaticDeletion:false});
+          let fileConsentsRevoked=0;
+          if(tableExists("institution_review_submissions")){
+            const consentedSubmissions=database.prepare("SELECT id,status FROM institution_review_submissions WHERE institution_id=? AND student_user_id=? AND file_access_consented_at IS NOT NULL").all(institutionId,userId);
+            fileConsentsRevoked=database.prepare("UPDATE institution_review_submissions SET file_access_consented_at=NULL,file_access_consent_version=NULL,file_access_expires_at=NULL,updated_at=? WHERE institution_id=? AND student_user_id=? AND file_access_consented_at IS NOT NULL").run(timestamp,institutionId,userId).changes;
+            if(tableExists("institution_review_audit")) for(const submission of consentedSubmissions) database.prepare("INSERT INTO institution_review_audit(id,submission_id,institution_id,actor_user_id,action,from_status,to_status,created_at) VALUES(?,?,?,?,?,?,?,?)").run(crypto.randomUUID(),submission.id,institutionId,req.user.id,"student_file_access_revoked",submission.status,submission.status,timestamp);
+          }
+          audit(institutionId,req.user.id,"student_offboarded","student",userId,{status,reason:statusReason,courseEnrollmentsWithdrawn:enrollmentResult.changes,parentLinksRevoked:parentResult.changes,fileConsentsRevoked,retentionStatus:"retained",automaticDeletion:false});
         }
         database.exec("COMMIT");
       } catch(error) { try{database.exec("ROLLBACK");}catch{} throw error; }
