@@ -81,7 +81,7 @@ export default function ShareScreen() {
         <Pressable onPress={() => router.back()} style={styles.back}><Ionicons name="arrow-back" size={20} color={colors.text}/><Text style={styles.backText}>Back</Text></Pressable>
         <View style={styles.iconWrap}><Ionicons name="share-social-outline" size={29} color={colors.accent}/></View>
         <Text style={styles.title}>Secure sharing</Text>
-        <Text style={styles.subtitle}>Create expiring links for your documents and revoke access whenever you need to. The server enforces expiry and ownership.</Text>
+        <Text style={styles.subtitle}>Share your Document Vault files or institution-issued student credentials with expiring links. You can revoke each link whenever you need to.</Text>
         <Text style={styles.sectionTitle}>Create a document link</Text>
         {loading ? <ActivityIndicator color={colors.accent} style={{margin:22}}/> : documents.length === 0 ? (
           <View style={styles.empty}><Text style={styles.emptyText}>Upload a document to your vault before sharing it.</Text></View>
