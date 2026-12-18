@@ -1518,7 +1518,7 @@ app.post("/api/auth/forgot-password", enforceSameOrigin, perIpAuthLimit, perAcco
 
     res.json({
       success: true,
-      message: "If the account exists, a password reset email has been sent."
+      message: "If an account exists, a password reset email has been sent."
     });
   } catch (error) {
     next(error);
