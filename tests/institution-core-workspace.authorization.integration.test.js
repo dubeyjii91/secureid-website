@@ -269,6 +269,9 @@ test("graduation and withdrawal offboard student access while retaining school r
 
   const summaryResponse=await request("admin","/api/institutions/college-a/students/student/offboarding");
   assert.equal(summaryResponse.status,200);
+  assert.equal(summaryResponse.headers.get("cache-control"),"private, no-store");
+  const deniedSummary=await request("reviewer","/api/institutions/college-a/students/student/offboarding");
+  assert.equal(deniedSummary.status,403,"only the active institution administrator can read the offboarding summary");
   const summary=await summaryResponse.json();
   assert.equal(summary.retentionStatus,"retained");
   assert.equal(summary.automaticDeletion,false);
