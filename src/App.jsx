@@ -321,7 +321,11 @@ function App() {
       setSelectedCredentialId("");
       return;
     }
-    if (page !== "share" || !mfaVerified) return;
+    if (page !== "share" || !mfaVerified) {
+      setIssuedCredentials([]);
+      setSelectedCredentialId("");
+      return;
+    }
     let active = true;
     api("/api/identity/issued-credentials")
       .then((result) => { if (active) setIssuedCredentials(result.credentials || []); })
