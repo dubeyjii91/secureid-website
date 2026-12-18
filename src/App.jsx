@@ -316,7 +316,12 @@ function App() {
   }, [applySession, requestOtp]);
 
   useEffect(() => {
-    if (!isAuthenticated || page !== "share") return;
+    if (!isAuthenticated) {
+      setIssuedCredentials([]);
+      setSelectedCredentialId("");
+      return;
+    }
+    if (page !== "share") return;
     let active = true;
     api("/api/identity/issued-credentials")
       .then((result) => { if (active) setIssuedCredentials(result.credentials || []); })
