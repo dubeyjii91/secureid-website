@@ -279,6 +279,7 @@ test("graduation and withdrawal offboard student access while retaining school r
   assert.equal(summary.records.attendance,1);
   assert.equal(summary.records.feeInvoices,1);
   assert.equal(summary.records.assessmentResults,1);
+  assert.equal(summary.records.reviewSubmissions,0);
   assert.equal(summary.records.revokedParentLinks,1);
   assert.equal(summary.history.length,1);
 
