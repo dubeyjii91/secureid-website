@@ -99,7 +99,7 @@ export default function InstitutionDocumentSubmissionScreen() {
         <View style={styles.submissionTop}><Text style={styles.submissionName}>{item.documentName}</Text><Text style={styles.status}>{item.status.replaceAll("_"," ")}</Text></View>
         <Text style={styles.meta}>{item.institutionName} · {item.purpose}</Text>
         <Text style={styles.access}>{activeFileAccess(item)?`File preview authorized until ${new Date(item.fileAccessExpiresAt!).toLocaleString()}`:"Metadata only · file not shared"}</Text>
-        {activeFileAccess(item)?<Pressable disabled={busy} onPress={()=>revoke(item)} style={styles.secondary}><Text style={styles.secondaryText}>Revoke file access</Text></Pressable>:["submitted","needs_correction","approved"].includes(item.status)?<Pressable disabled={busy} onPress={()=>grant(item)} style={styles.secondary}><Text style={styles.secondaryText}>Authorize file preview for 30 days</Text></Pressable>:null}
+        {item.fileAccessConsentedAt?<Pressable disabled={busy} onPress={()=>revoke(item)} style={styles.secondary}><Text style={styles.secondaryText}>Revoke saved file consent</Text></Pressable>:["submitted","needs_correction","approved"].includes(item.status)?<Pressable disabled={busy} onPress={()=>grant(item)} style={styles.secondary}><Text style={styles.secondaryText}>Authorize file preview for 30 days</Text></Pressable>:null}
         {item.reviewNote?<Text style={styles.meta}>Institution note: {item.reviewNote}</Text>:null}
       </View>)}
     </ScrollView>
