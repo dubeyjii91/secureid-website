@@ -43,5 +43,5 @@ test("website and native school workspace can create staff invitations and prese
   assert.match(mobileInvite, /acceptInstitutionStaffInvitation/);
   assert.match(mobileHome, /Accept staff invitation/);
   assert.match(appShell, /get\("page"\) === "college"/);
-  assert.match(production, /acceptancePath:"\\\/?page=college&token="/);
+  assert.ok(production.includes('acceptancePath:"/?page=college&token="'));
 });
