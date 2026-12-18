@@ -149,6 +149,8 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   const managedCredentialShare=managedShares.find(item=>item.type==="identity"&&item.claims.includes("institutionCredential"));
   assert.ok(managedCredentialShare);
   database.prepare("UPDATE institution_certificates SET revoked_at=?,revocation_reason=? WHERE id=?").run(new Date().toISOString(),"Institution revoked credential",credentialId);
+  const credentialsAfterRevocation=await fetch(base+"/api/identity/issued-credentials",{headers:headers("user-c")});
+  assert.equal((await credentialsAfterRevocation.json()).credentials.length,0);
   const revokedCredentialShare=await fetch(base+`/api/share/${credentialShare.shareToken}`,{headers:headers("user-d")});
   assert.equal(revokedCredentialShare.status,200);
   const revokedCredentialPayload=await revokedCredentialShare.json();
