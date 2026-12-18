@@ -367,6 +367,19 @@ export function registerProductionFeatures({
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_institution_membership_audit_institution ON institution_membership_audit(institution_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS institution_staff_invitations (
+      id TEXT PRIMARY KEY,
+      institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      invited_by TEXT NOT NULL REFERENCES users(id),
+      expires_at TEXT NOT NULL,
+      accepted_at TEXT,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_staff_invitations_email ON institution_staff_invitations(institution_id,email,created_at DESC);
+
   `);
 
   try { database.exec("ALTER TABLE institution_review_submissions ADD COLUMN consent_version TEXT NOT NULL DEFAULT 'college-review-v1'"); } catch (error) { if (!String(error?.message || "").includes("duplicate column name")) throw error; }
@@ -1853,6 +1866,76 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
     database.prepare("INSERT INTO institution_review_audit (id,submission_id,institution_id,actor_user_id,action,from_status,to_status,created_at) VALUES (?,?,?,?,?,?,?,?)")
       .run(crypto.randomUUID(), submissionId, institutionId, actorUserId, action, fromStatus, toStatus, new Date().toISOString());
   }
+  // Passwordless invitation handoff: the principal shares a one-time link; only the
+  // signed-in, email-verified account matching the invitation can accept it.
+  app.post("/api/institutions/:institutionId/staff-invitations", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=String(req.params.institutionId||"");
+      const email=String(req.body?.email||"").trim().toLowerCase();
+      const actor=getInstitutionMembership(req.user.id,institutionId);
+      if(!hasInstitutionRole(actor,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
+      if(!hasInstitutionFeature(institutionId,"staff_management")) return res.status(403).json({success:false,message:"Staff management is not enabled for this institution."});
+      if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254) return res.status(400).json({success:false,message:"Enter a valid staff email address."});
+      if(email===String(req.user.email||"").trim().toLowerCase() || (process.env.OWNER_EMAIL && email===String(process.env.OWNER_EMAIL).trim().toLowerCase())) return res.status(403).json({success:false,code:"PLATFORM_OWNER_ISOLATED",message:"The Platform Owner cannot be invited as school staff."});
+      const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(institutionId);
+      if(!institution) return res.status(404).json({success:false,message:"Institution was not found."});
+      const existingUser=database.prepare("SELECT id FROM users WHERE lower(email)=?").get(email);
+      if(existingUser && database.prepare("SELECT id FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,existingUser.id)) return res.status(409).json({success:false,message:"This account already has a membership in the selected institution."});
+      const now=new Date(),expiresAt=new Date(now.getTime()+7*24*60*60*1000).toISOString();
+      const rawToken=crypto.randomBytes(32).toString("base64url"),tokenHash=crypto.createHash("sha256").update(rawToken).digest("hex");
+      const inviteId=crypto.randomUUID(),createdAt=now.toISOString();
+      database.prepare("UPDATE institution_staff_invitations SET revoked_at=? WHERE institution_id=? AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL").run(createdAt,institutionId,email);
+      database.prepare("INSERT INTO institution_staff_invitations(id,institution_id,email,token_hash,invited_by,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").run(inviteId,institutionId,email,tokenHash,req.user.id,expiresAt,createdAt);
+      if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_INVITATION_CREATED",req);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.status(201).json({success:true,invitation:{id:inviteId,email,institutionName:institution.name,expiresAt,acceptancePath:"/accept-staff-invite?token="+encodeURIComponent(rawToken)}});
+    } catch(error){next(error);}
+  });
+  app.post("/api/institutions/staff-invitations/accept", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const token=String(req.body?.token||"").trim(),email=String(req.user.email||"").trim().toLowerCase();
+      if(token.length<32||token.length>128) return res.status(400).json({success:false,message:"This staff invitation link is invalid."});
+      const verified=database.prepare("SELECT verified_at FROM email_verification_state WHERE user_id=?").get(req.user.id);
+      if(!verified?.verified_at) return res.status(403).json({success:false,code:"STAFF_EMAIL_NOT_VERIFIED",message:"Verify your SecureID email before accepting a school invitation."});
+      if(process.env.OWNER_EMAIL && email===String(process.env.OWNER_EMAIL).trim().toLowerCase()) return res.status(403).json({success:false,code:"PLATFORM_OWNER_ISOLATED",message:"The Platform Owner cannot accept a school staff invitation."});
+      const tokenHash=crypto.createHash("sha256").update(token).digest("hex"),now=new Date().toISOString();
+      const invite=database.prepare("SELECT * FROM institution_staff_invitations WHERE token_hash=? AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?").get(tokenHash,email,now);
+      if(!invite) return res.status(404).json({success:false,message:"This invitation is invalid, expired, revoked, or belongs to another email account."});
+      const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(invite.institution_id);
+      if(!institution || !hasInstitutionFeature(invite.institution_id,"staff_management")) return res.status(403).json({success:false,message:"Staff access is not currently enabled for this institution."});
+      if(database.prepare("SELECT id FROM institution_memberships WHERE institution_id=? AND user_id=?").get(invite.institution_id,req.user.id)) return res.status(409).json({success:false,message:"Your account already has a membership in this institution."});
+      const membershipId=crypto.randomUUID();
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,'read_only','active',?,?)").run(membershipId,invite.institution_id,req.user.id,now,now);
+        database.prepare("INSERT INTO institution_staff_access(membership_id,granted_by,created_at) VALUES(?,?,?)").run(membershipId,invite.invited_by,now);
+        database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,to_role,to_status,created_at) VALUES(?,?,?,?,?,'staff_invitation_accepted','staff','active',?)").run(crypto.randomUUID(),invite.institution_id,membershipId,invite.invited_by,req.user.id,now);
+        database.prepare("UPDATE institution_staff_invitations SET accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").run(now,invite.id);
+        database.exec("COMMIT");
+      } catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+      if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_INVITATION_ACCEPTED",req);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.status(201).json({success:true,membership:{membershipId,institutionId:institution.id,institutionName:institution.name,role:"staff",status:"active"}});
+    } catch(error){next(error);}
+  });
+  app.get("/api/institutions/:institutionId/staff-invitations", requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=String(req.params.institutionId||""),actor=getInstitutionMembership(req.user.id,institutionId);
+      if(!hasInstitutionRole(actor,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
+      const invitations=database.prepare("SELECT id,email,expires_at AS expiresAt,accepted_at AS acceptedAt,revoked_at AS revokedAt,created_at AS createdAt FROM institution_staff_invitations WHERE institution_id=? ORDER BY created_at DESC LIMIT 100").all(institutionId);
+      res.setHeader("Cache-Control","private, no-store");return res.json({success:true,invitations});
+    } catch(error){next(error);}
+  });
+  app.delete("/api/institutions/:institutionId/staff-invitations/:invitationId", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=String(req.params.institutionId||""),actor=getInstitutionMembership(req.user.id,institutionId);
+      if(!hasInstitutionRole(actor,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
+      const now=new Date().toISOString(),result=database.prepare("UPDATE institution_staff_invitations SET revoked_at=? WHERE id=? AND institution_id=? AND accepted_at IS NULL AND revoked_at IS NULL").run(now,String(req.params.invitationId||""),institutionId);
+      if(!result.changes) return res.status(404).json({success:false,message:"A pending invitation was not found."});
+      return res.json({success:true,revoked:true});
+    } catch(error){next(error);}
+  });
+
   // Institution-admin managed teacher/staff onboarding. Staff first create and verify
   // their own SecureID account; an active school admin then links that account.
   app.get("/api/institutions/:institutionId/staff-memberships", requireAuth, requireMfaProduction, (req,res,next) => {
