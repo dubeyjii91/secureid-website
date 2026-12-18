@@ -19,6 +19,7 @@ export default function InstitutionDocumentSubmissionScreen() {
   const [institutionId,setInstitutionId]=useState("");
   const [documentId,setDocumentId]=useState("");
   const [purpose,setPurpose]=useState(purposes[0]);
+  const [metadataConsent,setMetadataConsent]=useState(false);
   const [fileAccessConsent,setFileAccessConsent]=useState(false);
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
@@ -43,10 +44,11 @@ export default function InstitutionDocumentSubmissionScreen() {
 
   async function submit(){
     if(!institutionId||!documentId){Alert.alert("Select required details","Choose your school and a Document Vault file.");return;}
+    if(!metadataConsent){Alert.alert("Consent required","Agree to the metadata submission consent before submitting.");return;}
     setBusy(true);
     try{
-      await createInstitutionReviewSubmission({institutionId,documentId,purpose,fileAccessConsent});
-      setDocumentId("");setFileAccessConsent(false);
+      await createInstitutionReviewSubmission({institutionId,documentId,purpose,consent:metadataConsent,fileAccessConsent});
+      setDocumentId("");setMetadataConsent(false);setFileAccessConsent(false);
       Alert.alert("Submitted","Your document reference was submitted. "+(fileAccessConsent?"The selected school may preview the actual file for 30 days under your separate consent.":"Only document metadata was shared; the file remains private."));
       await load();
     }catch(error:any){Alert.alert("Submission failed",error?.message||"Please try again.");}
@@ -88,11 +90,12 @@ export default function InstitutionDocumentSubmissionScreen() {
         <View style={styles.consentCard}>
           <Text style={styles.consentTitle}>Required metadata consent</Text>
           <Text style={styles.consentText}>I consent to share the selected document's name, category, institution and stated purpose with {selectedInstitution?.institutionName||"the selected institution"} for this review. This does not share the file itself.</Text>
+          <Pressable onPress={()=>setMetadataConsent(v=>!v)} style={styles.consentToggle}><Ionicons name={metadataConsent?"checkbox":"square-outline"} size={22} color={colors.accent}/><Text style={styles.choiceText}>I agree to share the selected document metadata for this review (required).</Text></Pressable>
           <Text style={styles.consentTitle}>Optional file-preview consent · 30 days</Text>
           <Text style={styles.consentText}>I separately authorize active reviewers, institution administrators and read-only institution members at this institution to preview the actual selected document file. This access expires after 30 days, can be revoked at any time, and every preview attempt is audited. This is not document or identity verification.</Text>
           <Pressable onPress={()=>setFileAccessConsent(v=>!v)} style={styles.consentToggle}><Ionicons name={fileAccessConsent?"checkbox":"square-outline"} size={22} color={colors.accent}/><Text style={styles.choiceText}>I separately authorize secure file preview for 30 days.</Text></Pressable>
         </View>
-        <Pressable disabled={busy||!institutionId||!documentId||studentMemberships.length===0} onPress={submit} style={[styles.button,(busy||!institutionId||!documentId)&&styles.disabled]}>{busy?<ActivityIndicator color="#fff"/>:<Text style={styles.buttonText}>Submit document for review</Text>}</Pressable>
+        <Pressable disabled={busy||!institutionId||!documentId||!metadataConsent||studentMemberships.length===0} onPress={submit} style={[styles.button,(busy||!institutionId||!documentId)&&styles.disabled]}>{busy?<ActivityIndicator color="#fff"/>:<Text style={styles.buttonText}>Submit document for review</Text>}</Pressable>
       </>}
       <Text style={styles.sectionTitle}>Your submissions</Text>
       {submissions.length===0?<Text style={styles.empty}>No institution document submissions yet.</Text>:submissions.map(item=><View key={item.id} style={styles.submission}>
