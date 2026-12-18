@@ -1565,18 +1565,15 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
         });
       }
 
-      const row=database.prepare(
-        "SELECT encrypted_data FROM identity_profiles WHERE user_id=?"
-      ).get(req.user.id);
-
-      if(!row){
-        return res.status(404).json({
-          success:false,
-          message:"Identity profile not found."
-        });
+      const institutionCredentialId=String(req.body?.institutionCredentialId||"").trim();
+      let institutionCredential=null;
+      if(institutionCredentialId){
+        institutionCredential=database.prepare("SELECT c.id,c.institution_id AS institutionId,c.student_user_id AS studentUserId,c.certificate_type AS certificateType,c.serial_number AS serialNumber,c.student_name AS studentName,c.student_number AS studentNumber,c.purpose,c.issued_at AS issuedAt,i.name AS institutionName FROM institution_certificates c JOIN institutions i ON i.id=c.institution_id JOIN institution_memberships m ON m.institution_id=c.institution_id AND m.user_id=c.student_user_id AND m.role='student' WHERE c.id=? AND c.student_user_id=? AND c.revoked_at IS NULL AND m.status='active'").get(institutionCredentialId,req.user.id);
+        if(!institutionCredential) return res.status(404).json({success:false,code:"ACTIVE_INSTITUTION_CREDENTIAL_REQUIRED",message:"Only an active, non-revoked institution-issued credential linked to your account can be shared."});
       }
-
-      const profile=jsonDecrypt(JSON.parse(row.encrypted_data),key);
+      const row=database.prepare("SELECT encrypted_data FROM identity_profiles WHERE user_id=?").get(req.user.id);
+      if(!row&&!institutionCredential) return res.status(404).json({success:false,message:"Identity profile not found."});
+      const profile=row?jsonDecrypt(JSON.parse(row.encrypted_data),key):{};
       const share_reason=String(req.body?.share_reason || "").trim().replace(/\s+/g," ");
       if(share_reason.length>160) return res.status(400).json({success:false,message:"Share share_reason must be 160 characters or fewer."});
       const selected={};
@@ -1607,10 +1604,10 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
         }
       }
 
-      if(!Object.values(selected).some((value)=>String(value ?? "").trim())){
+      if(!Object.values(selected).some((value)=>String(value ?? "").trim())&&!institutionCredential){
         return res.status(400).json({
           success:false,
-          message:"Select at least one identity field to share."
+          message:"Select at least one identity field or an institution-issued credential to share."
         });
       }
 
@@ -1657,7 +1654,8 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
         JSON.stringify(jsonEncrypt({
           claims:selected,
           ownerUserId:req.user.id,
-          contextLabel:share_reason
+          contextLabel:share_reason,
+          institutionCredentialId:institutionCredential?.id || null
         },key)),
         new Date(now).toISOString(),
         expiresAt.toISOString(),
