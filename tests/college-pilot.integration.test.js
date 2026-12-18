@@ -138,6 +138,7 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   const credentialShare=await credentialShareResponse.json();
   assert.ok(credentialShare.shareToken);
   assert.ok(Date.parse(credentialShare.shareExpiresAt)>Date.now());
+  assert.ok(Date.parse(credentialShare.shareExpiresAt)<Date.now()+16*60*1000,"credential share must use the existing 15-minute expiry");
   const activeCredentialShare=await fetch(base+`/api/share/${credentialShare.shareToken}`,{headers:headers("user-d")});
   assert.equal(activeCredentialShare.status,200);
   const activeCredentialPayload=await activeCredentialShare.json();
