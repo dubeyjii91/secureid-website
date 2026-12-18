@@ -697,7 +697,6 @@ function App() {
   if (publicShare) {
     if (!publicShare.success) return <div className="authShell"><div className="authBrand"><span className="shield">S</span><span>SecureID</span></div><section className="authCard"><div className="eyebrow">SECURE SHARE</div><h1>Share unavailable</h1><p>{publicShare.message || "This secure share is no longer available."}</p><a className="textButton" href="/">Open SecureID</a></section></div>;
     const claims = publicShare.claims || {};
-    const claims = publicShare.claims || {};
     const hasClaims = Object.values(claims).some((value) => String(value ?? "").trim() !== "");
     return <div className="authShell"><div className="authBrand"><span className="shield">S</span><span>SecureID</span></div><section className="authCard">
       <div className="eyebrow">SECURE SHARE</div><h1>Shared identity & credential</h1>
