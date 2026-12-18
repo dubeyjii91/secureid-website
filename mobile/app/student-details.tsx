@@ -129,7 +129,7 @@ export default function StudentDetailsScreen() {
             </>:null}
             <Text style={styles.meta}>Retained records: {offboarding.records.courseEnrollments} course enrolments · {offboarding.records.attendance} attendance · {offboarding.records.feeInvoices} fee invoices · {offboarding.records.assessmentResults} exam results · {offboarding.records.reviewSubmissions} review submissions · {offboarding.records.parentLinks} parent links</Text>
             <Text style={styles.footnote}>Graduated/withdrawn students lose school access; active course enrolments are withdrawn and parent-portal links revoked. Attendance, fees, exams and review history remain retained. SecureID does not automatically delete these records.</Text>
-            {offboarding.history.map(item=><Text key={item.id} style={styles.small}>Offboarding: {item.details.status} · {item.details.courseEnrollmentsWithdrawn||0} courses withdrawn · {item.details.parentLinksRevoked||0} parent links revoked · {new Date(item.createdAt).toLocaleString("en-IN")}</Text>)}
+            {offboarding.history.map(item=><Text key={item.id} style={styles.small}>Offboarding: {item.details.status} · {item.details.courseEnrollmentsWithdrawn||0} courses withdrawn · {item.details.parentLinksRevoked||0} parent links revoked · {item.details.fileConsentsRevoked||0} file consents revoked · {new Date(item.createdAt).toLocaleString("en-IN")}</Text>)}
           </>:<Text style={styles.muted}>Offboarding summary is unavailable.</Text>}
         </View>
         <Text style={styles.sectionTitle}>Student status history</Text>
