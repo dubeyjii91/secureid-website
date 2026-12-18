@@ -362,7 +362,7 @@ export function registerProductionFeatures({
       id TEXT PRIMARY KEY,
       submission_id TEXT NOT NULL REFERENCES institution_review_submissions(id),
       institution_id TEXT NOT NULL REFERENCES institutions(id),
-      document_id TEXT NOT NULL REFERENCES secure_documents(id),
+      document_id TEXT NOT NULL,
       actor_user_id TEXT NOT NULL REFERENCES users(id),
       outcome TEXT NOT NULL CHECK(outcome IN ('success','denied','expired','not_found','error')),
       request_id TEXT,
