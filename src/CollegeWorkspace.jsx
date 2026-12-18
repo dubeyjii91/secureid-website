@@ -25,6 +25,7 @@ export default function CollegeWorkspace() {
   const [selectedDocumentId, setSelectedDocumentId] = useState("");
   const [submissionPurpose, setSubmissionPurpose] = useState("College enrollment review");
   const [consent, setConsent] = useState(false);
+  const [fileAccessConsent, setFileAccessConsent] = useState(false);
   const [reviewNotes, setReviewNotes] = useState({});
   const [auditHistory, setAuditHistory] = useState({});
   const [loading, setLoading] = useState(true);
@@ -202,10 +203,11 @@ export default function CollegeWorkspace() {
     try {
       await api("/api/institutions/review-submissions", {
         method: "POST",
-        body: JSON.stringify({ institutionId: selectedInstitutionId, documentId: selectedDocumentId, purpose: submissionPurpose, consent })
+        body: JSON.stringify({ institutionId: selectedInstitutionId, documentId: selectedDocumentId, purpose: submissionPurpose, consent, fileAccessConsent, ...(fileAccessConsent ? { fileAccessConsentVersion: "college-review-file-v1" } : {}) })
       });
       setConsent(false);
-      setMessage("Your document reference was submitted to the selected school / college. The institution receives document metadata only in this workflow; file access is not granted.");
+      setFileAccessConsent(false);
+      setMessage(fileAccessConsent ? "Your document reference was submitted. The institution can preview the selected file for 30 days under your separate file-sharing consent." : "Your document reference was submitted. The institution receives metadata only; the file remains private.");
       await loadRequests();
     } catch (err) {
       setError(err.message || "Document submission could not be created.");
@@ -224,6 +226,26 @@ export default function CollegeWorkspace() {
     } catch (err) {
       setError(err.message || "Could not withdraw this submission.");
     }
+  }
+
+  async function grantFileAccess(id) {
+    setError(""); setMessage("");
+    try {
+      await api(`/api/institutions/review-submissions/${encodeURIComponent(id)}/file-access-consent`, {
+        method: "POST", body: JSON.stringify({ consent: true, consentVersion: "college-review-file-v1" })
+      });
+      setMessage("Document preview access granted to this institution for 30 days.");
+      await loadRequests();
+    } catch (err) { setError(err.message || "Document-viewing consent could not be granted."); }
+  }
+
+  async function revokeFileAccess(id) {
+    setError(""); setMessage("");
+    try {
+      await api(`/api/institutions/review-submissions/${encodeURIComponent(id)}/file-access-consent`, { method: "DELETE" });
+      setMessage("Institution document-viewing access has been revoked.");
+      await loadRequests();
+    } catch (err) { setError(err.message || "Document-viewing access could not be revoked."); }
   }
 
   async function changeReview(id, status) {
@@ -315,18 +337,20 @@ export default function CollegeWorkspace() {
 
     {activeStudents.length > 0 && <section className="panel collegeReviewPanel">
       <div className="eyebrow dark">STUDENT DOCUMENT SUBMISSION</div><h2>Submit a document for school / college review</h2>
-      <p className="lead">Choose a document already in your SecureID Vault. Your school / college receives its name, category and submission purpose for tracking. This endpoint does not grant staff permission to download or view the encrypted file.</p>
+      <p className="lead">Choose a document already in your SecureID Vault. The default submission shares metadata only. You can separately authorize an encrypted file preview for 30 days and revoke that access at any time.</p>
       <form className="collegeSubmissionForm" onSubmit={submitDocument}>
         <label>Institution<select value={selectedInstitutionId} onChange={event => setSelectedInstitutionId(event.target.value)} required><option value="">Choose institution…</option>{activeStudents.map(item => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}</select><button type="button" className="secondary" disabled={!selectedInstitutionId || saving} onClick={() => setSelectedInstitutionId("")}>Clear selection</button></label>
         <label>Document from your vault<select value={selectedDocumentId} onChange={event => setSelectedDocumentId(event.target.value)} required><option value="">Choose a document</option>{documents.map(doc => <option key={doc.id} value={doc.id}>{doc.name} · {doc.category}</option>)}</select><button type="button" className="secondary" disabled={!selectedDocumentId || saving} onClick={() => setSelectedDocumentId("")}>Clear selection</button></label>
         <label>Purpose<select value={submissionPurpose} onChange={event => setSubmissionPurpose(event.target.value)} required><option>College enrollment review</option><option>Scholarship application</option><option>Hostel admission</option><option>Exam registration</option><option>Student identity record</option></select></label>
         <p className="collegePrivacyNote">Consent text (college-review-v1): “I consent to submit the selected document reference, filename, document category, selected institution, and stated review purpose to that institution for the purpose shown. I understand that this workflow shares document metadata only and does not grant the institution access to the document file itself. I can withdraw an open submission while it is still awaiting review or correction. An institution’s review outcome is an administrative decision and is not government or identity verification.”</p>
-        <label className="collegeConsent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />I agree to the college-review-v1 consent text above.</label>
+        <label className="collegeConsent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />I agree to the college-review-v1 metadata submission consent above.</label>
+        <p className="collegePrivacyNote">Optional separate permission (college-review-file-v1): “I authorize active reviewers, institution administrators and read-only institution members at the selected institution to preview the actual selected document file for this review. This permission expires after 30 days and I can revoke it at any time. Every preview attempt is audited. This does not verify the document or identity.”</p>
+        <label className="collegeConsent"><input type="checkbox" checked={fileAccessConsent} onChange={event => setFileAccessConsent(event.target.checked)} />I separately authorize secure document preview for 30 days.</label>
         <button className="primary" type="submit" disabled={saving || !selectedDocumentId || !consent}>Submit for college review</button>
       </form>
       {documents.length === 0 && <p className="collegeAlert">Your Document Vault is empty. Add a document there before submitting it for college review.</p>}
       <h3>Your submissions</h3>
-      {mySubmissions.length === 0 ? <p className="lead">You have not submitted any documents for college review.</p> : <div className="collegeRequestList">{mySubmissions.map(item => <article className="collegeRequest" key={item.id}><strong>{item.documentName}</strong><span className="collegeStatus">{item.status.replaceAll("_", " ")}</span><small>{item.institutionName} · {item.purpose} · Consent {item.consentVersion || "legacy"} · {new Date(item.consentedAt || item.createdAt).toLocaleString()}</small>{item.reviewNote && <p>{item.reviewNote}</p>}{["submitted", "needs_correction"].includes(item.status) && <button type="button" className="secondary" onClick={() => withdrawSubmission(item.id)}>Withdraw submission</button>}<button type="button" className="secondary" onClick={() => showAudit(item.id)}>View audit history</button>{auditHistory[item.id] && <ul className="collegeAuditList">{auditHistory[item.id].map((entry,index) => <li key={index}>{entry.action.replaceAll("_"," ")} · {entry.actorEmail || "account"} · {entry.toStatus || entry.fromStatus || "event"} · {new Date(entry.createdAt).toLocaleString()}</li>)}</ul>}</article>)}</div>}
+      {mySubmissions.length === 0 ? <p className="lead">You have not submitted any documents for college review.</p> : <div className="collegeRequestList">{mySubmissions.map(item => <article className="collegeRequest" key={item.id}><strong>{item.documentName}</strong><span className="collegeStatus">{item.status.replaceAll("_", " ")}</span><small>{item.institutionName} · {item.purpose} · Consent {item.consentVersion || "legacy"} · {new Date(item.consentedAt || item.createdAt).toLocaleString()}</small>{item.reviewNote && <p>{item.reviewNote}</p>}<small>Document file access: {item.fileAccessConsentedAt && item.fileAccessExpiresAt && Date.parse(item.fileAccessExpiresAt)>Date.now() ? `Authorized until ${new Date(item.fileAccessExpiresAt).toLocaleString()}` : "Metadata only — file not shared"}</small>{item.fileAccessConsentedAt && item.fileAccessExpiresAt && Date.parse(item.fileAccessExpiresAt)>Date.now() ? <button type="button" className="secondary" onClick={() => revokeFileAccess(item.id)}>Revoke document access</button> : ["submitted","needs_correction","approved"].includes(item.status) ? <button type="button" className="secondary" onClick={() => grantFileAccess(item.id)}>Authorize file preview for 30 days</button> : null}{["submitted", "needs_correction"].includes(item.status) && <button type="button" className="secondary" onClick={() => withdrawSubmission(item.id)}>Withdraw submission</button>}{item.fileAccessConsentedAt && item.fileAccessConsentVersion === "college-review-file-v1" && item.fileAccessExpiresAt && Date.parse(item.fileAccessExpiresAt)>Date.now() ? <a className="secondary" href={`/api/institutions/review-submissions/${encodeURIComponent(item.id)}/document`} target="_blank" rel="noreferrer">Preview student-authorized document</a> : <small>Metadata only · Student has not authorized file preview</small>}<button type="button" className="secondary" onClick={() => showAudit(item.id)}>View audit history</button>{auditHistory[item.id] && <ul className="collegeAuditList">{auditHistory[item.id].map((entry,index) => <li key={index}>{entry.action.replaceAll("_"," ")} · {entry.actorEmail || "account"} · {entry.toStatus || entry.fromStatus || "event"} · {new Date(entry.createdAt).toLocaleString()}</li>)}</ul>}</article>)}</div>}
     </section>}
 
     {memberships.filter(item => item.status === "active" && ["student","reviewer"].includes(item.role)).map(item => <section className="panel collegeReviewPanel institutionSchoolFeeds" key={item.institutionId}>
@@ -347,7 +371,7 @@ export default function CollegeWorkspace() {
 
     {activeReviewers.length > 0 && <section className="panel collegeReviewPanel">
       <div className="eyebrow dark">INSTITUTION REVIEW QUEUE</div><h2>Student submissions</h2>
-      <p className="lead">Queue access is limited to active institution reviewer, institution administrator and read-only memberships. File contents and encrypted storage paths are not exposed here.</p>
+      <p className="lead">Queue access is limited to active institution reviewer, institution administrator and read-only memberships. Actual file preview is available only when the student has separately authorized it and the 30-day consent is still valid.</p>
       {reviewQueue.length === 0 ? <p className="lead">No student submissions are waiting in your institution queue.</p> : <div className="collegeRequestList">{reviewQueue.map(item => <article className="collegeRequest" key={item.id}><strong>{item.documentName}</strong><span className="collegeStatus">{item.status.replaceAll("_"," ")}</span><small>{item.institutionName} · Student account: {item.studentUserId} · {item.documentCategory} · {item.purpose}</small><button type="button" className="secondary" onClick={() => showAudit(item.id)}>View audit history</button>{auditHistory[item.id] && <ul className="collegeAuditList">{auditHistory[item.id].map((entry,index)=><li key={index}>{entry.action.replaceAll("_"," ")} · {entry.actorEmail || "account"} · {entry.toStatus || entry.fromStatus || "event"} · {new Date(entry.createdAt).toLocaleString()}</li>)}</ul>}{canReview && ["submitted","needs_correction"].includes(item.status) && <div className="collegeReviewActions"><label>Review note (optional)<textarea maxLength={500} rows={2} value={reviewNotes[item.id] || ""} onChange={event => setReviewNotes(current => ({...current,[item.id]:event.target.value}))} placeholder="Give the student a concise administrative note." /></label><div className="collegeReviewButtons"><button type="button" className="secondary" onClick={() => changeReview(item.id,"needs_correction")}>Needs correction</button><button type="button" className="secondary" onClick={() => changeReview(item.id,"rejected")}>Reject</button><button type="button" className="primary" onClick={() => changeReview(item.id,"approved")}>Approve</button></div></div>}</article>)}</div>}
       <p className="collegePrivacyNote">“Approved” and “rejected” are institution workflow decisions only. They do not mean SecureID or a government authority has verified the document or the student's identity.</p>
     </section>}
