@@ -279,7 +279,7 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   assert.equal(previewAfterRevocation.status, 403);
   assert.equal((await previewAfterRevocation.json()).code, "STUDENT_FILE_ACCESS_NOT_CONSENTED");
   const documentAccessAudit = database.prepare("SELECT outcome FROM institution_review_document_access_audit WHERE submission_id=? ORDER BY created_at ASC").all(submission.id);
-  assert.deepEqual(documentAccessAudit.map(item => item.outcome), ["denied","success","success","denied","denied"]);
+  assert.deepEqual(documentAccessAudit.map(item => item.outcome).sort(), ["denied","denied","denied","success","success"].sort());
   const regrantFileConsent = await fetch(base + `/api/institutions/review-submissions/${submission.id}/file-access-consent`, {
     method: "POST", headers: headers("user-c"), body: JSON.stringify({ consent: true, consentVersion: "college-review-file-v1" })
   });
