@@ -2274,7 +2274,14 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       return res.json({success:true,revoked:true});
     } catch(error){next(error);}
   });
-  app.get("/api/institutions/review-submissions/:id/document", requireAuth, requireMfaProduction, async (req,res,next) => {
+  const institutionReviewDocumentPreviewLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 12,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { success: false, code: "RATE_LIMITED", message: "Too many document preview requests. Try again shortly." }
+  });
+  app.get("/api/institutions/review-submissions/:id/document", requireAuth, requireMfaProduction, institutionReviewDocumentPreviewLimiter, async (req,res,next) => {
     let auditContext=null;
     try {
       const submissionId=String(req.params.id||"");
