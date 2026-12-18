@@ -138,10 +138,10 @@ export async function listMyInstitutionReviewSubmissions() {
   if (!result.success || !Array.isArray(result.submissions)) throw new Error("Institution document submissions could not be loaded.");
   return result.submissions;
 }
-export async function createInstitutionReviewSubmission(payload: { institutionId: string; documentId: string; purpose: string; fileAccessConsent: boolean }) {
+export async function createInstitutionReviewSubmission(payload: { institutionId: string; documentId: string; purpose: string; consent: boolean; fileAccessConsent: boolean }) {
   return request<{ success: boolean; submission: InstitutionReviewSubmission }>("/api/institutions/review-submissions", {
     method: "POST", body: JSON.stringify({
-      ...payload, consent: true,
+      ...payload,
       ...(payload.fileAccessConsent ? { fileAccessConsentVersion: "college-review-file-v1" } : {}),
     }),
   });
