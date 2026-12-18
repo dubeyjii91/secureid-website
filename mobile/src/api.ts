@@ -146,6 +146,16 @@ export async function createInstitutionReviewSubmission(payload: { institutionId
     }),
   });
 }
+export type InstitutionReviewSubmissionAudit = {
+  audit: Array<{ action: string; fromStatus?: string | null; toStatus?: string | null; createdAt: string; actorEmail: string }>;
+  documentAccess: Array<{ outcome: "success" | "denied" | "expired" | "not_found" | "error"; createdAt: string; actorEmail: string }>;
+};
+export async function getInstitutionReviewSubmissionAudit(submissionId: string) {
+  const id = encodeURIComponent(submissionId);
+  const result = await request<{ success: boolean } & InstitutionReviewSubmissionAudit>(`/api/institutions/review-submissions/${id}/audit`);
+  if (!result.success) throw new Error("Document access history could not be loaded.");
+  return result;
+}
 export async function grantInstitutionReviewFileAccess(submissionId: string) {
   const id = encodeURIComponent(submissionId);
   return request<{ success: boolean; fileAccessConsentedAt: string; fileAccessConsentVersion: string; fileAccessExpiresAt: string }>(
