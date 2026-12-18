@@ -19,7 +19,7 @@ function ShareCard({share,onRevoke,busy}) {
   return <article className={`managedShare ${inactive?"inactive":""} ${urgent?"urgent":""}`}>
     <div className="shareTypeIcon">{share.type==="identity"?"ID":"DOC"}</div>
     <div className="managedShareBody">
-      <div className="managedShareTitle"><strong>{share.type==="identity"?"Identity share":"Document share"}</strong>{share.type==="identity"&&share.verificationBadge?.verified&&<span className="miniVerifiedBadge">✓ Verified</span>}{share.type==="document"&&<span>{share.name}</span>}<em className={inactive?"statusOff":"statusLive"}>{share.revokedAt?"Revoked":time==="Expired"?"Expired":"Active"}</em></div>
+      <div className="managedShareTitle"><strong>{share.type==="identity"?(share.claims?.includes("institutionCredential")?"Identity & credential share":"Identity share"):"Document share"}</strong>{share.type==="identity"&&share.verificationBadge?.verified&&<span className="miniVerifiedBadge">✓ Verified</span>}{share.type==="document"&&<span>{share.name}</span>}<em className={inactive?"statusOff":"statusLive"}>{share.revokedAt?"Revoked":time==="Expired"?"Expired":"Active"}</em></div>
       {purpose&&<div className="sharePurposeLine"><strong>Purpose:</strong> {purpose}</div>}
       <div className="shareClaims">{share.type==="identity" ? `Shared: ${share.claims?.length ? share.claims.map(x=>SHARE_CLAIM_LABELS[x] || x.replaceAll(/([A-Z])/g," $1").trim()).join(", ") : "Selected identity claims"}` : "Secure document access"}</div>
       <small>Created {new Date(share.createdAt).toLocaleString()} · {time}</small>
