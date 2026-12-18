@@ -1633,6 +1633,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       const expiresAt=new Date(now+SHARE_TTL_MS);
       const token=crypto.randomBytes(32).toString("base64url");
 
+      if(shareFields.some(field=>typeof req.body?.[field]==="boolean")){
       database.prepare(`
         UPDATE wallet_settings SET
           share_name=?,
@@ -1660,7 +1661,8 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
         req.body?.governmentId===true?1:0,
         req.body?.verificationStatus===true?1:0,
         req.user.id
-      );
+      );;
+      }
 
       database.prepare(`
         INSERT INTO secure_shares
