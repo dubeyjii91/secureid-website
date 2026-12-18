@@ -697,7 +697,31 @@ function App() {
   if (publicShare) {
     if (!publicShare.success) return <div className="authShell"><div className="authBrand"><span className="shield">S</span><span>SecureID</span></div><section className="authCard"><div className="eyebrow">SECURE SHARE</div><h1>Share unavailable</h1><p>{publicShare.message || "This secure share is no longer available."}</p><a className="textButton" href="/">Open SecureID</a></section></div>;
     const claims = publicShare.claims || {};
-    return <div className="authShell"><div className="authBrand"><span className="shield">S</span><span>SecureID</span></div><section className="authCard"><div className="eyebrow">SECURE SHARE</div><h1>Shared identity</h1>{publicShare.verificationBadge?.verified && <div className="verificationBadge" title="This badge is issued by SecureID for a valid share created after MFA verification."><span>✓</span><div><strong>{publicShare.verificationBadge.label || "SecureID Verified Share"}</strong><small>{publicShare.verificationBadge.assurance || "MFA-authenticated at creation"}</small></div></div>}<p>This page contains only the identity claims selected by the account owner.</p>{publicShare.contextLabel && <div className="shareContextPublic"><strong>Share purpose</strong><span>{publicShare.contextLabel}</span></div>}<div className="sharePublicGrid">{Object.entries(claims).filter(([, value]) => String(value ?? "").trim() !== "").map(([key,value]) => <div className="sharePublicItem" key={key}><span>{shareClaimLabels[key] || key.replace(/([A-Z])/g, " $1").replace(/^./, (m) => m.toUpperCase())}</span><strong>{String(value)}</strong></div>)}</div>{!Object.values(claims).some((value) => String(value ?? "").trim() !== "") && <div className="sharePublicEmpty" role="status"><strong>No identity details were included in this share.</strong><span>Ask the account owner to update the identity profile and create a new share with the required details selected.</span></div>}<p className="shareExpiry">Expires {publicShare.expiresAt ? new Date(publicShare.expiresAt).toLocaleString() : "soon"}.</p></section></div>;
+    const claims = publicShare.claims || {};
+    const hasClaims = Object.values(claims).some((value) => String(value ?? "").trim() !== "");
+    return <div className="authShell"><div className="authBrand"><span className="shield">S</span><span>SecureID</span></div><section className="authCard">
+      <div className="eyebrow">SECURE SHARE</div><h1>Shared identity & credential</h1>
+      {publicShare.verificationBadge?.verified && <div className="verificationBadge" title="This badge applies to the secure share session, not to the identity claims."><span>✓</span><div><strong>{publicShare.verificationBadge.label || "SecureID Verified Share"}</strong><small>{publicShare.verificationBadge.assurance || "MFA-authenticated at creation"}</small></div></div>}
+      <p>This page contains only the identity claims and institution credential selected by the account owner.</p>
+      {publicShare.contextLabel && <div className="shareContextPublic"><strong>Share purpose</strong><span>{publicShare.contextLabel}</span></div>}
+      {publicShare.credentialVerification && <div className={`verificationBadge ${publicShare.credentialVerification.verified ? "credentialVerified" : "credentialInactive"}`}><span>{publicShare.credentialVerification.verified ? "✓" : "!"}</span><div><strong>{publicShare.credentialVerification.label}</strong><small>{publicShare.credentialVerification.assurance}</small></div></div>}
+      {publicShare.institutionCredential && <section className="institutionCredentialPublic">
+        <div className="eyebrow">INSTITUTION-ISSUED CREDENTIAL</div>
+        <h2>{publicShare.institutionCredential.institutionName}</h2>
+        <div className="sharePublicGrid">
+          <div className="sharePublicItem"><span>Credential type</span><strong>{publicShare.institutionCredential.certificateType.replaceAll("_"," ")}</strong></div>
+          <div className="sharePublicItem"><span>Serial number</span><strong>{publicShare.institutionCredential.serialNumber}</strong></div>
+          <div className="sharePublicItem"><span>Student name</span><strong>{publicShare.institutionCredential.studentName}</strong></div>
+          <div className="sharePublicItem"><span>Student number</span><strong>{publicShare.institutionCredential.studentNumber}</strong></div>
+          <div className="sharePublicItem"><span>Purpose</span><strong>{publicShare.institutionCredential.purpose}</strong></div>
+          <div className="sharePublicItem"><span>Issued</span><strong>{new Date(publicShare.institutionCredential.issuedAt).toLocaleDateString()}</strong></div>
+        </div>
+      </section>}
+      {hasClaims && <div className="sharePublicGrid">{Object.entries(claims).filter(([, value]) => String(value ?? "").trim() !== "").map(([key,value]) => <div className="sharePublicItem" key={key}><span>{shareClaimLabels[key] || key.replace(/([A-Z])/g, " $1").replace(/^./, (m) => m.toUpperCase())}</span><strong>{String(value)}</strong></div>)}</div>}
+      {!hasClaims && !publicShare.institutionCredential && !publicShare.credentialVerification && <div className="sharePublicEmpty" role="status"><strong>No identity details were included in this share.</strong><span>Ask the account owner to select identity claims or an active institution credential.</span></div>}
+      <p className="shareExpiry">Expires {publicShare.expiresAt ? new Date(publicShare.expiresAt).toLocaleString() : "soon"}.</p>
+      <a className="textButton" href="/">Open SecureID</a>
+    </section></div>;
   }
 
   if (!isAuthenticated && page === "legal") {
