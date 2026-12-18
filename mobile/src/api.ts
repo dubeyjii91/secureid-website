@@ -149,15 +149,15 @@ export async function requestInstitutionCertificate(institutionId: string, paylo
   });
 }
 export async function reviewInstitutionCertificate(institutionId: string, requestId: string, status: "approved" | "rejected", reviewNote: string) {
-  const id = encodeURIComponent(institutionId), request = encodeURIComponent(requestId);
-  return request<{ success: boolean; status: string }>(`/api/institutions/${id}/certificates/${request}`, {
+  const id = encodeURIComponent(institutionId), requestPath = encodeURIComponent(requestId);
+  return request<{ success: boolean; status: string }>(`/api/institutions/${id}/certificates/${requestPath}`, {
     method: "PATCH", body: JSON.stringify({ status, reviewNote }),
   });
 }
 export async function issueInstitutionCertificate(institutionId: string, requestId: string) {
   const id = encodeURIComponent(institutionId), request = encodeURIComponent(requestId);
   return request<{ success: boolean; certificate: { id: string; serialNumber: string; verificationToken: string; verificationPath: string; issuedAt: string; institutionName?: string } }>(
-    `/api/institutions/${id}/certificates/${request}/issue`, { method: "POST", body: JSON.stringify({}) },
+    `/api/institutions/${id}/certificates/${requestPath}/issue`, { method: "POST", body: JSON.stringify({}) },
   );
 }
 
