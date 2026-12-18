@@ -1875,7 +1875,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const actor=getInstitutionMembership(req.user.id,institutionId);
       if(!hasInstitutionRole(actor,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
       if(!hasInstitutionFeature(institutionId,"staff_management")) return res.status(403).json({success:false,message:"Staff management is not enabled for this institution."});
-      if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254) return res.status(400).json({success:false,message:"Enter a valid staff email address."});
+      if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email)||email.length>254) return res.status(400).json({success:false,message:"Enter a valid staff email address."});
       if(email===String(req.user.email||"").trim().toLowerCase() || (process.env.OWNER_EMAIL && email===String(process.env.OWNER_EMAIL).trim().toLowerCase())) return res.status(403).json({success:false,code:"PLATFORM_OWNER_ISOLATED",message:"The Platform Owner cannot be invited as school staff."});
       const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(institutionId);
       if(!institution) return res.status(404).json({success:false,message:"Institution was not found."});
