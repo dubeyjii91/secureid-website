@@ -2366,7 +2366,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const rows=database.prepare(`
         SELECT s.id,s.institution_id AS institutionId,i.name AS institutionName,s.student_user_id AS studentUserId,
           s.document_id AS documentId,d.original_name AS documentName,d.document_category AS documentCategory,
-          d.size_bytes AS documentSizeBytes,s.purpose,s.status,s.created_at AS createdAt,s.updated_at AS updatedAt,
+          d.size_bytes AS documentSizeBytes,s.purpose,s.status,s.file_access_consented_at AS fileAccessConsentedAt,s.file_access_consent_version AS fileAccessConsentVersion,s.file_access_expires_at AS fileAccessExpiresAt,s.created_at AS createdAt,s.updated_at AS updatedAt,
           s.encrypted_review_note AS encryptedReviewNote
         FROM institution_review_submissions s JOIN institutions i ON i.id=s.institution_id
         JOIN secure_documents d ON d.id=s.document_id AND d.user_id=s.student_user_id
