@@ -45,6 +45,8 @@ const documentOcrRateLimit = rateLimit({
 });
 const ALLOWED_DOCUMENT_CATEGORIES = new Set(["general","aadhaar","pan","passport","voter_id","driving_licence","student_id","institution_proof"]);
 const COLLEGE_REVIEW_CONSENT_VERSION = "college-review-v1";
+const COLLEGE_REVIEW_FILE_CONSENT_VERSION = "college-review-file-v1";
+const COLLEGE_REVIEW_FILE_ACCESS_MS = 30 * 24 * 60 * 60 * 1000;
 
 function createCryptoKey(isProduction){
   const raw = process.env.DOCUMENT_ENCRYPTION_KEY || "";
@@ -336,6 +338,9 @@ export function registerProductionFeatures({
       encrypted_review_note TEXT,
       consented_at TEXT NOT NULL,
       consent_version TEXT NOT NULL DEFAULT 'college-review-v1',
+      file_access_consented_at TEXT,
+      file_access_consent_version TEXT,
+      file_access_expires_at TEXT,
       reviewed_by TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -353,6 +358,17 @@ export function registerProductionFeatures({
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_institution_review_audit_submission ON institution_review_audit(submission_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS institution_review_document_access_audit (
+      id TEXT PRIMARY KEY,
+      submission_id TEXT NOT NULL REFERENCES institution_review_submissions(id),
+      institution_id TEXT NOT NULL REFERENCES institutions(id),
+      document_id TEXT NOT NULL REFERENCES secure_documents(id),
+      actor_user_id TEXT NOT NULL REFERENCES users(id),
+      outcome TEXT NOT NULL CHECK(outcome IN ('success','denied','expired','not_found','error')),
+      request_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_review_document_access_submission ON institution_review_document_access_audit(submission_id,created_at DESC);
     CREATE TABLE IF NOT EXISTS institution_membership_audit (
       id TEXT PRIMARY KEY,
       institution_id TEXT NOT NULL REFERENCES institutions(id),
@@ -384,6 +400,10 @@ export function registerProductionFeatures({
   `);
 
   try { database.exec("ALTER TABLE institution_review_submissions ADD COLUMN consent_version TEXT NOT NULL DEFAULT 'college-review-v1'"); } catch (error) { if (!String(error?.message || "").includes("duplicate column name")) throw error; }
+  for (const [column,definition] of [["file_access_consented_at","TEXT"],["file_access_consent_version","TEXT"],["file_access_expires_at","TEXT"]]) {
+    const columns=database.prepare("PRAGMA table_info(institution_review_submissions)").all().map(item=>item.name);
+    if(!columns.includes(column)) database.exec("ALTER TABLE institution_review_submissions ADD COLUMN "+column+" "+definition);
+  }
   try { database.exec("ALTER TABLE hostel_rooms ADD COLUMN manual_occupied_beds INTEGER NOT NULL DEFAULT 0 CHECK (manual_occupied_beds BETWEEN 0 AND 12)"); } catch (error) { if (!String(error?.message || "").includes("duplicate column name")) throw error; }
   database.exec(`
     CREATE TABLE IF NOT EXISTS hostel_room_occupancy_audit (
