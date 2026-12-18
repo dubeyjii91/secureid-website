@@ -108,11 +108,11 @@ export default function ShareScreen() {
           const active = !share.revokedAt && Date.parse(share.expiresAt) > Date.now();
           return <View key={`${share.type}-${share.id}`} style={styles.shareRow}>
             <View style={styles.shareIcon}><Ionicons name={share.type === "document" ? "document-outline" : "id-card-outline"} size={20} color={colors.accent}/></View>
-            <View style={styles.copy}><Text style={styles.documentName} numberOfLines={1}>{share.name || (share.type === "identity" ? "Identity share" : "Document share")}</Text><Text style={styles.documentMeta}>{active ? `Expires ${new Date(share.expiresAt).toLocaleDateString()}` : share.revokedAt ? "Revoked" : "Expired"}</Text></View>
+            <View style={styles.copy}><Text style={styles.documentName} numberOfLines={1}>{share.name || (share.type === "identity" ? "Identity share" : "Document share")}</Text><Text style={styles.documentMeta}>{active ? `Expires ${new Date(share.expiresAt).toLocaleDateString()}` : share.revokedAt ? "Revoked" : "Expired"}</Text>{share.claims?.length ? <Text style={styles.documentMeta}>Includes: {share.claims.map(claim=>claim==="institutionCredential"?"Institution-issued credential":claim.replaceAll("_"," ")).join(", ")}</Text> : null}</View>
             {active ? <Pressable disabled={!!busyId} onPress={() => confirmRevoke(share)} style={styles.revoke}><Text style={styles.revokeText}>{busyId === share.id ? "…" : "Revoke"}</Text></Pressable> : <Text style={styles.inactive}>Inactive</Text>}
           </View>;
         })}
-        <View style={styles.notice}><Ionicons name="time-outline" size={18} color={colors.accent}/><Text style={styles.noticeText}>Document share links expire automatically after the server-defined time limit. Revocation takes effect on the server, not just in this app.</Text></View>
+        <View style={styles.notice}><Ionicons name="time-outline" size={18} color={colors.accent}/><Text style={styles.noticeText}>Identity, credential and document share links expire automatically. Revocation takes effect on the server, not just in this app.</Text></View>
       </ScrollView>
     </SafeAreaView>
   );
