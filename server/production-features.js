@@ -2348,7 +2348,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       if(!hasInstitutionFeature(row.institution_id,"student_submissions")) return res.status(403).json({success:false,code:"FEATURE_NOT_ENTITLED",message:"Student document submissions are not enabled for this institution's subscription."});
       if(!["submitted","needs_correction"].includes(row.status)) return res.status(409).json({success:false,message:"This review can no longer be withdrawn."});
       const now=new Date().toISOString();
-      database.prepare("UPDATE institution_review_submissions SET status='withdrawn',updated_at=? WHERE id=? AND student_user_id=?").run(now,row.id,req.user.id);
+      database.prepare("UPDATE institution_review_submissions SET status='withdrawn',file_access_consented_at=NULL,file_access_consent_version=NULL,file_access_expires_at=NULL,updated_at=? WHERE id=? AND student_user_id=?").run(now,row.id,req.user.id);
       addInstitutionReviewAudit(row.id,row.institution_id,req.user.id,"student_withdrew",row.status,"withdrawn");
       res.setHeader("Cache-Control","private, no-store");res.json({success:true,status:"withdrawn"});
     } catch(error){next(error);}
@@ -2388,7 +2388,8 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       if(!["needs_correction","approved","rejected"].includes(status)||note.length>500) return res.status(400).json({success:false,message:"Choose a valid outcome and keep the note within 500 characters."});
       if(["withdrawn","approved","rejected"].includes(row.status)) return res.status(409).json({success:false,message:"This submission is already closed."});
       const encryptedNote=note?JSON.stringify(jsonEncrypt({note},key)):null,now=new Date().toISOString();
-      database.prepare("UPDATE institution_review_submissions SET status=?,encrypted_review_note=?,reviewed_by=?,updated_at=? WHERE id=?").run(status,encryptedNote,req.user.id,now,row.id);
+      database.prepare("UPDATE institution_review_submissions SET status=?,encrypted_review_note=?,reviewed_by=?,file_access_consented_at=CASE WHEN ? THEN NULL ELSE file_access_consented_at END,file_access_consent_version=CASE WHEN ? THEN NULL ELSE file_access_consent_version END,file_access_expires_at=CASE WHEN ? THEN NULL ELSE file_access_expires_at END,updated_at=? WHERE id=?").run(status,encryptedNote,req.user.id,status==="rejected"?1:0,status==="rejected"?1:0,status==="rejected"?1:0,now,row.id);
+      if(status==="rejected") addInstitutionReviewAudit(row.id,row.institution_id,req.user.id,"reviewer_revoked_file_access",row.status,row.status);
       addInstitutionReviewAudit(row.id,row.institution_id,req.user.id,"review_status_changed",row.status,status);
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_REVIEW_STATUS_CHANGED",req);
       res.setHeader("Cache-Control","private, no-store");res.json({success:true,submission:{id:row.id,status,reviewNote:note,updatedAt:now}});
