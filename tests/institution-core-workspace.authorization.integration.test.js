@@ -234,6 +234,15 @@ test("graduation and withdrawal offboard student access while retaining school r
       id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,parent_user_id TEXT NOT NULL,student_user_id TEXT NOT NULL,
       status TEXT NOT NULL,revoked_at TEXT
     );
+    CREATE TABLE institution_review_submissions(
+      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,student_user_id TEXT NOT NULL,document_id TEXT NOT NULL,
+      status TEXT NOT NULL,file_access_consented_at TEXT,file_access_consent_version TEXT,file_access_expires_at TEXT,updated_at TEXT
+    );
+    CREATE TABLE institution_review_audit(
+      id TEXT PRIMARY KEY,submission_id TEXT NOT NULL,institution_id TEXT NOT NULL,actor_user_id TEXT NOT NULL,
+      action TEXT NOT NULL,from_status TEXT,to_status TEXT,created_at TEXT NOT NULL
+    );
+    INSERT INTO institution_review_submissions VALUES('submission-retain-a','college-a','student','document-a','submitted','2026-12-18T00:00:00.000Z','college-review-file-v1','2027-01-17T00:00:00.000Z',NULL);
     CREATE TABLE institution_parent_portal_audit(
       id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,actor_user_id TEXT NOT NULL,parent_user_id TEXT NOT NULL,
       student_user_id TEXT NOT NULL,action TEXT NOT NULL,created_at TEXT NOT NULL
@@ -263,6 +272,11 @@ test("graduation and withdrawal offboard student access while retaining school r
   assert.equal(database.prepare("SELECT status FROM institution_course_enrollments WHERE course_id=? AND student_user_id='student'").get(courseId).status,"withdrawn");
   assert.equal(database.prepare("SELECT status FROM institution_parent_links WHERE id='parent-link-a'").get().status,"revoked");
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_parent_portal_audit WHERE action='parent_link_revoked'").get().n,1);
+  const revokedFileConsent=database.prepare("SELECT file_access_consented_at,file_access_consent_version,file_access_expires_at FROM institution_review_submissions WHERE id='submission-retain-a'").get();
+  assert.equal(revokedFileConsent.file_access_consented_at,null);
+  assert.equal(revokedFileConsent.file_access_consent_version,null);
+  assert.equal(revokedFileConsent.file_access_expires_at,null);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_review_audit WHERE action='student_file_access_revoked'").get().n,1);
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_attendance WHERE id='attendance-a'").get().n,1);
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_fee_invoices WHERE id='invoice-a'").get().n,1);
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_assessment_results WHERE id='result-a'").get().n,1);
@@ -282,7 +296,7 @@ test("graduation and withdrawal offboard student access while retaining school r
   assert.equal(summary.records.attendance,1);
   assert.equal(summary.records.feeInvoices,1);
   assert.equal(summary.records.assessmentResults,1);
-  assert.equal(summary.records.reviewSubmissions,0);
+  assert.equal(summary.records.reviewSubmissions,1);
   assert.equal(summary.records.revokedParentLinks,1);
   assert.equal(summary.history.length,1);
 
