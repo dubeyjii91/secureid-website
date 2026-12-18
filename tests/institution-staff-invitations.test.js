@@ -18,6 +18,7 @@ test("staff invitations are MFA-protected, institution-admin-only, expiring and 
   assert.match(production, /7\*24\*60\*60\*1000/);
   assert.match(production, /token_hash TEXT NOT NULL UNIQUE/);
   assert.match(production, /idx_staff_invitations_one_pending/);
+  assert.match(production, /const validEmail=/);
   assert.match(production, /STAFF_EMAIL_NOT_VERIFIED/);
 });
 
