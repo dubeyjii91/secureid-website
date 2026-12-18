@@ -1661,7 +1661,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
         req.body?.governmentId===true?1:0,
         req.body?.verificationStatus===true?1:0,
         req.user.id
-      );;
+      );
       }
 
       database.prepare(`
