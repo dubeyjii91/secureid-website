@@ -1741,6 +1741,32 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       }
 
       const payload=jsonDecrypt(JSON.parse(row.encrypted_payload),key);
+      let institutionCredential=null,credentialVerification=null;
+      if(payload.institutionCredentialId){
+        const credential=database.prepare(`
+          SELECT c.certificate_type AS certificateType,c.serial_number AS serialNumber,
+            c.student_name AS studentName,c.student_number AS studentNumber,c.purpose,
+            c.issued_at AS issuedAt,i.name AS institutionName
+          FROM institution_certificates c
+          JOIN institutions i ON i.id=c.institution_id
+          JOIN institution_memberships m ON m.institution_id=c.institution_id AND m.user_id=c.student_user_id AND m.role='student'
+          WHERE c.id=? AND c.student_user_id=? AND c.revoked_at IS NULL AND m.status='active'
+        `).get(payload.institutionCredentialId,payload.ownerUserId);
+        if(credential){
+          institutionCredential=credential;
+          credentialVerification={
+            verified:true,
+            label:"Institution-issued credential",
+            assurance:"This credential is currently active in the issuing institution's SecureID registry. It is not a government identity verification."
+          };
+        }else{
+          credentialVerification={
+            verified:false,
+            label:"Institution credential is no longer active",
+            assurance:"The issuing institution revoked this credential or the student's institution membership is no longer active."
+          };
+        }
+      }
 
       database.prepare("UPDATE secure_shares SET accessed_at=?, access_count=COALESCE(access_count,0)+1 WHERE token_hash=?").run(new Date().toISOString(),shareTokenHash(token));
       logEvent(payload.ownerUserId,"IDENTITY_SHARE_ACCESSED",req);
@@ -1751,6 +1777,8 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       res.json({
         success:true,
         claims:payload.claims,
+        institutionCredential,
+        credentialVerification,
         contextLabel:payload.contextLabel || "",
         verificationBadge:{
           verified:false,
