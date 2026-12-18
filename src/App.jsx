@@ -29,7 +29,7 @@ import "./secureid-auth-responsive.css";
 import "./secureid-professional-system.css";
 const defaultShare = { name: true, age: false, dateOfBirth: false, identityId: false, verificationStatus: false, email: false, phone: false, address: false, college: false, studentId: false, governmentId: false };
 const defaultWallet = { risk: 18, locked: false, shareData: defaultShare };
-const shareClaimLabels = { name: "Name", age: "Age", dateOfBirth: "Date of birth", address: "Address", email: "Email", phone: "Phone number", identityId: "Identity ID", college: "College / institution", studentId: "Student ID", governmentId: "Government ID", verificationStatus: "Verification status" };
+const shareClaimLabels = { name: "Name", age: "Age", dateOfBirth: "Date of birth", address: "Address", email: "Email", phone: "Phone number", identityId: "Identity ID", college: "College / institution", studentId: "Student ID", governmentId: "Government ID", verificationStatus: "Verification status", institutionCredential: "Institution-issued credential" };
 
 function WelcomeSplash({ onClose }) {
   return <div className="welcomeSplash" role="dialog" aria-label="Welcome to SecureID">
@@ -154,6 +154,8 @@ function App() {
   const [shareExpiresAt, setShareExpiresAt] = useState("");
   const [shareRemaining, setShareRemaining] = useState("");
   const [shareContext, setShareContext] = useState("");
+  const [issuedCredentials, setIssuedCredentials] = useState([]);
+  const [selectedCredentialId, setSelectedCredentialId] = useState("");
   const [publicShare, setPublicShare] = useState(null);
   const [publicDocumentShare, setPublicDocumentShare] = useState(null);
   const [busyAction, setBusyAction] = useState("");
@@ -312,6 +314,15 @@ function App() {
       .catch(() => {})
       .finally(() => setSessionLoading(false));
   }, [applySession, requestOtp]);
+
+  useEffect(() => {
+    if (!isAuthenticated || page !== "share") return;
+    let active = true;
+    api("/api/identity/issued-credentials")
+      .then((result) => { if (active) setIssuedCredentials(result.credentials || []); })
+      .catch(() => { if (active) setIssuedCredentials([]); });
+    return () => { active = false; };
+  }, [isAuthenticated, page]);
 
   const submitAuth = async (event) => {
     event.preventDefault();
@@ -539,6 +550,7 @@ function App() {
       ["identityId", "Identity ID"],
       ["governmentId", "Masked government ID"],
     ].filter(([key]) => wallet.shareData[key]).map(([, label]) => label);
+    if (selectedCredentialId) sensitiveClaims.push("Institution-issued credential");
     if (sensitiveClaims.length) {
       const confirmed = window.confirm(
         `Privacy check: you selected sensitive information: ${sensitiveClaims.join(", ")}.\n\nOnly continue if the recipient needs these details and you trust them. The share link can be forwarded until it expires or you revoke it. Create this share?`
@@ -550,7 +562,7 @@ function App() {
     }
     setBusyAction("share");
     try {
-      const result = await api("/api/wallet/share", { method: "POST", body: JSON.stringify({ ...wallet.shareData, contextLabel: shareContext, share_reason: shareContext }) });
+      const result = await api("/api/wallet/share", { method: "POST", body: JSON.stringify({ ...wallet.shareData, contextLabel: shareContext, share_reason: shareContext, ...(selectedCredentialId ? { institutionCredentialId: selectedCredentialId } : {}) }) });
       setWallet(result.wallet);
       setShareToken(result.shareToken);
       setShareExpiresAt(result.shareExpiresAt || "");
