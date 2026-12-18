@@ -1872,11 +1872,12 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
     try {
       const institutionId=String(req.params.institutionId||"");
       const email=String(req.body?.email||"").trim().toLowerCase();
+      const actorEmail=String(database.prepare("SELECT email FROM users WHERE id=?").get(req.user.id)?.email||"").trim().toLowerCase();
       const actor=getInstitutionMembership(req.user.id,institutionId);
       if(!hasInstitutionRole(actor,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
       if(!hasInstitutionFeature(institutionId,"staff_management")) return res.status(403).json({success:false,message:"Staff management is not enabled for this institution."});
       if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email)||email.length>254) return res.status(400).json({success:false,message:"Enter a valid staff email address."});
-      if(email===String(req.user.email||"").trim().toLowerCase() || (process.env.OWNER_EMAIL && email===String(process.env.OWNER_EMAIL).trim().toLowerCase())) return res.status(403).json({success:false,code:"PLATFORM_OWNER_ISOLATED",message:"The Platform Owner cannot be invited as school staff."});
+      if(email===actorEmail || (process.env.OWNER_EMAIL && email===String(process.env.OWNER_EMAIL).trim().toLowerCase())) return res.status(403).json({success:false,code:"PLATFORM_OWNER_ISOLATED",message:"The Platform Owner cannot be invited as school staff."});
       const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(institutionId);
       if(!institution) return res.status(404).json({success:false,message:"Institution was not found."});
       const existingUser=database.prepare("SELECT id FROM users WHERE lower(email)=?").get(email);
@@ -1893,7 +1894,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
   });
   app.post("/api/institutions/staff-invitations/accept", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
     try {
-      const token=String(req.body?.token||"").trim(),email=String(req.user.email||"").trim().toLowerCase();
+      const token=String(req.body?.token||"").trim(),email=String(database.prepare("SELECT email FROM users WHERE id=?").get(req.user.id)?.email||"").trim().toLowerCase();
       if(token.length<32||token.length>128) return res.status(400).json({success:false,message:"This staff invitation link is invalid."});
       const verified=database.prepare("SELECT verified_at FROM email_verification_state WHERE user_id=?").get(req.user.id);
       if(!verified?.verified_at) return res.status(403).json({success:false,code:"STAFF_EMAIL_NOT_VERIFIED",message:"Verify your SecureID email before accepting a school invitation."});
