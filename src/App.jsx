@@ -321,13 +321,13 @@ function App() {
       setSelectedCredentialId("");
       return;
     }
-    if (page !== "share") return;
+    if (page !== "share" || !mfaVerified) return;
     let active = true;
     api("/api/identity/issued-credentials")
       .then((result) => { if (active) setIssuedCredentials(result.credentials || []); })
       .catch(() => { if (active) setIssuedCredentials([]); });
     return () => { active = false; };
-  }, [isAuthenticated, page]);
+  }, [isAuthenticated, page, mfaVerified]);
 
   const submitAuth = async (event) => {
     event.preventDefault();
