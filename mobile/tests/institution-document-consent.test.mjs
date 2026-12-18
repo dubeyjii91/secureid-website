@@ -35,6 +35,8 @@ test("web and Android let students grant or revoke the separate file-preview con
   assert.match(mobileApi, /createInstitutionReviewSubmission/);
   assert.match(mobileApi, /grantInstitutionReviewFileAccess/);
   assert.match(mobileApi, /revokeInstitutionReviewFileAccess/);
+  assert.match(mobileScreen, /metadataConsent/);
+  assert.match(mobileScreen, /consent:metadataConsent/);
   assert.match(mobileScreen, /separately authorize secure file preview for 30 days/i);
   assert.match(mobileScreen, /Revoke file access/);
   assert.match(mobileHome, /Submit document to school/);
