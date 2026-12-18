@@ -2343,12 +2343,13 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
 
   app.delete("/api/institutions/review-submissions/:id", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
     try {
-      const row=database.prepare("SELECT id,institution_id,student_user_id,status FROM institution_review_submissions WHERE id=?").get(String(req.params.id||""));
+      const row=database.prepare("SELECT id,institution_id,student_user_id,status,file_access_consented_at FROM institution_review_submissions WHERE id=?").get(String(req.params.id||""));
       if(!row||row.student_user_id!==req.user.id) return res.status(404).json({success:false,message:"Review submission was not found."});
       if(!hasInstitutionFeature(row.institution_id,"student_submissions")) return res.status(403).json({success:false,code:"FEATURE_NOT_ENTITLED",message:"Student document submissions are not enabled for this institution's subscription."});
       if(!["submitted","needs_correction"].includes(row.status)) return res.status(409).json({success:false,message:"This review can no longer be withdrawn."});
       const now=new Date().toISOString();
       database.prepare("UPDATE institution_review_submissions SET status='withdrawn',file_access_consented_at=NULL,file_access_consent_version=NULL,file_access_expires_at=NULL,updated_at=? WHERE id=? AND student_user_id=?").run(now,row.id,req.user.id);
+      if(row.file_access_consented_at) addInstitutionReviewAudit(row.id,row.institution_id,req.user.id,"student_file_access_revoked",row.status,row.status);
       addInstitutionReviewAudit(row.id,row.institution_id,req.user.id,"student_withdrew",row.status,"withdrawn");
       res.setHeader("Cache-Control","private, no-store");res.json({success:true,status:"withdrawn"});
     } catch(error){next(error);}
