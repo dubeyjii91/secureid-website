@@ -41,6 +41,14 @@ export default function ShareScreen() {
     } finally { setBusyId(""); }
   }
 
+  function confirmShareCredential(credential: InstitutionIssuedCredential) {
+    Alert.alert(
+      "Share institution-issued credential?",
+      "The secure link will reveal the institution, credential type, serial number, student name and number, purpose, and issue date. It expires in 15 minutes and can be revoked. Continue?",
+      [{ text: "Cancel", style: "cancel" }, { text: "Create secure link", onPress: () => { void shareCredential(credential); } }]
+    );
+  }
+
   async function shareCredential(credential: InstitutionIssuedCredential) {
     setBusyId(credential.certificateId);
     try {
@@ -90,7 +98,7 @@ export default function ShareScreen() {
         {credentials.length===0?<View style={styles.empty}><Text style={styles.emptyText}>No active institution-issued credentials are available yet. Ask your institution to issue a certificate first.</Text></View>:credentials.map(credential=><View key={credential.certificateId} style={styles.document}>
           <View style={styles.fileIcon}><Ionicons name="ribbon-outline" size={20} color={colors.accent}/></View>
           <View style={styles.copy}><Text numberOfLines={1} style={styles.documentName}>{credential.institutionName} · {credential.certificateType.replaceAll("_"," ")}</Text><Text style={styles.documentMeta}>Serial {credential.serialNumber} · Student no. {credential.studentNumber}</Text><Text style={styles.documentMeta}>Issued {new Date(credential.issuedAt).toLocaleDateString("en-IN")}</Text></View>
-          <Pressable disabled={!!busyId} onPress={()=>shareCredential(credential)} style={styles.shareButton}>
+          <Pressable disabled={!!busyId} onPress={()=>confirmShareCredential(credential)} style={styles.shareButton}>
             {busyId===credential.certificateId?<ActivityIndicator color={colors.background}/>:<Ionicons name="share-outline" size={19} color={colors.background}/>}
           </Pressable>
         </View>)}
