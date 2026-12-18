@@ -1553,7 +1553,25 @@ app.post("/api/wallet/lock", enforceSameOrigin, requireAuth, requireMfaProductio
   }
 });
 
-app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
+app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req,res,next)=>{
+    res.setHeader("Cache-Control","private, no-store");
+    res.setHeader("Pragma","no-cache");
+    try{
+      const credentials=database.prepare(`
+        SELECT c.id AS certificateId,c.institution_id AS institutionId,i.name AS institutionName,
+          c.certificate_type AS certificateType,c.serial_number AS serialNumber,
+          c.student_name AS studentName,c.student_number AS studentNumber,c.purpose,c.issued_at AS issuedAt
+        FROM institution_certificates c
+        JOIN institutions i ON i.id=c.institution_id
+        JOIN institution_memberships m ON m.institution_id=c.institution_id AND m.user_id=c.student_user_id AND m.role='student'
+        WHERE c.student_user_id=? AND c.revoked_at IS NULL AND m.status='active'
+        ORDER BY c.issued_at DESC LIMIT 100
+      `).all(req.user.id);
+      return res.json({success:true,credentials});
+    }catch(error){next(error);}
+  });
+
+  app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
     try{
       enforceShareRateLimit(database, req, req.user.id);
       assertWalletUnlocked(req.user.id);
