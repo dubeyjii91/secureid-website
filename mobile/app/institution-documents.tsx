@@ -75,7 +75,7 @@ export default function InstitutionDocumentSubmissionScreen() {
   return <SafeAreaView style={styles.safe}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{setRefreshing(true);void load();}} tintColor={colors.accent}/>}>
       <Pressable onPress={()=>router.back()} style={styles.back}><Ionicons name="arrow-back" size={20} color={colors.text}/><Text style={styles.backText}>Back</Text></Pressable>
-      <View style={styles.icon}><Ionicons name="document-lock-outline" size={29} color={colors.accent}/></View>
+      <View style={styles.icon}><Ionicons name="document-text-outline" size={29} color={colors.accent}/></View>
       <Text style={styles.title}>Submit to school / college</Text>
       <Text style={styles.subtitle}>Choose a SecureID Vault document for an institution review. Metadata is shared by default; actual file preview needs separate, optional consent.</Text>
       {loading?<ActivityIndicator color={colors.accent} style={{margin:24}}/>:<>
