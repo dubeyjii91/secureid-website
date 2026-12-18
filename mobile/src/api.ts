@@ -155,7 +155,7 @@ export async function reviewInstitutionCertificate(institutionId: string, reques
   });
 }
 export async function issueInstitutionCertificate(institutionId: string, requestId: string) {
-  const id = encodeURIComponent(institutionId), request = encodeURIComponent(requestId);
+  const id = encodeURIComponent(institutionId), requestPath = encodeURIComponent(requestId);
   return request<{ success: boolean; certificate: { id: string; serialNumber: string; verificationToken: string; verificationPath: string; issuedAt: string; institutionName?: string } }>(
     `/api/institutions/${id}/certificates/${requestPath}/issue`, { method: "POST", body: JSON.stringify({}) },
   );
