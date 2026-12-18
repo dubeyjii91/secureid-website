@@ -1889,7 +1889,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       database.prepare("INSERT INTO institution_staff_invitations(id,institution_id,email,token_hash,invited_by,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").run(inviteId,institutionId,email,tokenHash,req.user.id,expiresAt,createdAt);
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_INVITATION_CREATED",req);
       res.setHeader("Cache-Control","private, no-store");
-      return res.status(201).json({success:true,invitation:{id:inviteId,email,institutionName:institution.name,expiresAt,acceptancePath:"/accept-staff-invite?token="+encodeURIComponent(rawToken)}});
+      return res.status(201).json({success:true,invitation:{id:inviteId,email,institutionName:institution.name,expiresAt,acceptancePath:"/?page=college&token="+encodeURIComponent(rawToken)}});
     } catch(error){next(error);}
   });
   app.post("/api/institutions/staff-invitations/accept", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
