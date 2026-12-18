@@ -6,6 +6,9 @@ const production = await readFile(new URL("../server/production-features.js", im
 const website = await readFile(new URL("../src/CollegeWorkspace.jsx", import.meta.url), "utf8");
 const mobileApi = await readFile(new URL("../mobile/src/api.ts", import.meta.url), "utf8");
 const mobileSchool = await readFile(new URL("../mobile/app/school.tsx", import.meta.url), "utf8");
+const mobileInvite = await readFile(new URL("../mobile/app/staff-invitation.tsx", import.meta.url), "utf8");
+const appShell = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+const mobileHome = await readFile(new URL("../mobile/app/index.tsx", import.meta.url), "utf8");
 
 test("staff invitations are MFA-protected, institution-admin-only, expiring and stored as token hashes", () => {
   assert.match(production, /app\.post\("\/api\/institutions\/:institutionId\/staff-invitations", enforceSameOrigin, requireAuth, requireMfaProduction/);
@@ -34,4 +37,8 @@ test("website and native school workspace can create staff invitations and prese
   assert.match(mobileApi, /acceptInstitutionStaffInvitation/);
   assert.match(mobileSchool, /createInstitutionStaffInvitation/);
   assert.match(mobileSchool, /Invite new staff member/);
+  assert.match(mobileInvite, /acceptInstitutionStaffInvitation/);
+  assert.match(mobileHome, /Accept staff invitation/);
+  assert.match(appShell, /get\("page"\) === "college"/);
+  assert.match(production, /acceptancePath:"\\\/?page=college&token="/);
 });
