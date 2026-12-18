@@ -332,7 +332,7 @@ export function registerProductionFeatures({
       id TEXT PRIMARY KEY,
       institution_id TEXT NOT NULL REFERENCES institutions(id),
       student_user_id TEXT NOT NULL REFERENCES users(id),
-      document_id TEXT NOT NULL REFERENCES secure_documents(id),
+      document_id TEXT NOT NULL,
       purpose TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted','needs_correction','approved','rejected','withdrawn')),
       encrypted_review_note TEXT,
