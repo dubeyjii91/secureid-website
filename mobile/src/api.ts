@@ -432,6 +432,18 @@ export async function activateInstitutionStaffAccess(institutionId: string, emai
     method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }),
   });
 }
+export type InstitutionStaffInvitation = { id: string; email: string; institutionName: string; expiresAt: string; acceptancePath: string };
+export async function createInstitutionStaffInvitation(institutionId: string, email: string) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; invitation: InstitutionStaffInvitation }>(`/api/institutions/${id}/staff-invitations`, {
+    method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+}
+export async function acceptInstitutionStaffInvitation(token: string) {
+  return request<{ success: boolean; membership: { membershipId: string; institutionId: string; institutionName: string; role: "staff"; status: "active" } }>(
+    "/api/institutions/staff-invitations/accept", { method: "POST", body: JSON.stringify({ token }) },
+  );
+}
 export async function updateInstitutionStaffAccess(institutionId: string, membershipId: string, status: "active" | "suspended") {
   const id = encodeURIComponent(institutionId), membership = encodeURIComponent(membershipId);
   return request<{ success: boolean; membership: { membershipId: string; status: "active" | "suspended" } }>(
