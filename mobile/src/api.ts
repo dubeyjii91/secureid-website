@@ -514,6 +514,26 @@ export type InstitutionStudentGuardian = {
 export type InstitutionStudentStatusHistory = {
   id: string; fromStatus: string; toStatus: string; reason: string; changedAt: string; changedBy: string;
 };
+export type InstitutionStudentOffboardingSummary = {
+  student: { studentNumber: string; department: string; program: string; academicYear: string; status: "active" | "graduated" | "suspended" | "withdrawn" };
+  membershipStatus: "active" | "suspended";
+  retentionStatus: "retained";
+  automaticDeletion: false;
+  records: { courseEnrollments: number; activeCourseEnrollments: number; withdrawnCourseEnrollments: number; attendance: number; feeInvoices: number; assessmentResults: number; reviewSubmissions: number; parentLinks: number; activeParentLinks: number; revokedParentLinks: number };
+  history: Array<{ id: string; createdAt: string; details: { status?: string; courseEnrollmentsWithdrawn?: number; parentLinksRevoked?: number } }>;
+};
+export async function getStudentOffboardingSummary(institutionId: string, studentUserId: string) {
+  const id = encodeURIComponent(institutionId), student = encodeURIComponent(studentUserId);
+  const result = await request<{ success: boolean } & InstitutionStudentOffboardingSummary>(`/api/institutions/${id}/students/${student}/offboarding`);
+  if (!result.success || !result.student) throw new Error("Student offboarding summary could not be loaded.");
+  return result;
+}
+export async function saveInstitutionStudentProfile(institutionId: string, studentUserId: string, profile: { studentNumber?: string; department?: string; program?: string; academicYear?: string; status: "active" | "graduated" | "suspended" | "withdrawn"; statusReason?: string }) {
+  const id = encodeURIComponent(institutionId), student = encodeURIComponent(studentUserId);
+  return request<{ success: boolean }>(`/api/institutions/${id}/students/${student}`, {
+    method: "PUT", body: JSON.stringify(profile),
+  });
+}
 export async function getStudentGuardians(institutionId: string, studentUserId: string) {
   const id = encodeURIComponent(institutionId), student = encodeURIComponent(studentUserId);
   const result = await request<{ success: boolean; guardians: InstitutionStudentGuardian[]; canManage: boolean }>(

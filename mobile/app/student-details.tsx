@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { colors } from "../src/theme";
 import { formatStudentStatusLabel } from "../src/format-label.mjs";
-import { deleteStudentGuardian, getStudentGuardians, getStudentStatusHistory, listInstitutionMemberships, saveStudentGuardian, type InstitutionStudentGuardian, type InstitutionStudentStatusHistory } from "../src/api";
+import { deleteStudentGuardian, getStudentGuardians, getStudentOffboardingSummary, getStudentStatusHistory, listInstitutionMemberships, saveInstitutionStudentProfile, saveStudentGuardian, type InstitutionStudentGuardian, type InstitutionStudentOffboardingSummary, type InstitutionStudentStatusHistory } from "../src/api";
 
 const relationships = ["parent", "guardian", "spouse", "sibling", "other"] as const;
 export default function StudentDetailsScreen() {
@@ -16,6 +16,9 @@ export default function StudentDetailsScreen() {
   const studentNumber = String(params.studentNumber || "");
   const [guardians, setGuardians] = useState<InstitutionStudentGuardian[]>([]);
   const [history, setHistory] = useState<InstitutionStudentStatusHistory[]>([]);
+  const [offboarding, setOffboarding] = useState<InstitutionStudentOffboardingSummary | null>(null);
+  const [studentStatus, setStudentStatus] = useState<"active" | "graduated" | "suspended" | "withdrawn">("active");
+  const [statusReason, setStatusReason] = useState("");
   const [canManage, setCanManage] = useState(false);
   const [busy, setBusy] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -35,8 +38,8 @@ export default function StudentDetailsScreen() {
       const memberships = await listInstitutionMemberships();
       const activeAdmin = (memberships.memberships || []).some(x => x.institutionId === institutionId && x.status === "active" && x.role === "institution_admin");
       if (!activeAdmin) throw new Error("An active institution administrator membership is required.");
-      const [g, h] = await Promise.all([getStudentGuardians(institutionId, studentUserId), getStudentStatusHistory(institutionId, studentUserId)]);
-      setGuardians(g.guardians); setCanManage(g.canManage); setHistory(h);
+      const [g, h, o] = await Promise.all([getStudentGuardians(institutionId, studentUserId), getStudentStatusHistory(institutionId, studentUserId), getStudentOffboardingSummary(institutionId, studentUserId)]);
+      setGuardians(g.guardians); setCanManage(g.canManage); setHistory(h); setOffboarding(o); setStudentStatus(o.student.status);
     } catch (e: any) { setError(e?.message || "Student details could not be loaded."); }
     finally { setBusy(false); setRefreshing(false); }
   }, [institutionId, studentUserId]);
@@ -54,6 +57,32 @@ export default function StudentDetailsScreen() {
     } catch (e: any) { Alert.alert("Could not save guardian", e?.message || "Check the details and try again."); }
     finally { setSaving(false); }
   };
+  const saveStatus = async () => {
+    if (!offboarding) return;
+    if (studentStatus !== offboarding.student.status && statusReason.trim().length < 5) {
+      Alert.alert("Reason required", "Enter at least 5 characters explaining this student status change.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveInstitutionStudentProfile(institutionId, studentUserId, {
+        studentNumber: offboarding.student.studentNumber,
+        department: offboarding.student.department,
+        program: offboarding.student.program,
+        academicYear: offboarding.student.academicYear,
+        status: studentStatus,
+        statusReason: statusReason.trim(),
+      });
+      setStatusReason("");
+      await load(true);
+      Alert.alert("Student record updated", studentStatus === "graduated" || studentStatus === "withdrawn"
+        ? "Institution access is suspended, active course enrolments are withdrawn, parent links are revoked and historical records are retained."
+        : "Student status updated.");
+    } catch (e: any) {
+      Alert.alert("Could not update student status", e?.message || "Please try again.");
+    } finally { setSaving(false); }
+  };
+
   const remove = (item: InstitutionStudentGuardian) => Alert.alert("Delete guardian contact?", "This removes only this student's guardian contact and records the action in the institution audit trail.", [
     { text: "Cancel", style: "cancel" },
     { text: "Delete", style: "destructive", onPress: async () => {
@@ -88,6 +117,21 @@ export default function StudentDetailsScreen() {
           <Pressable disabled={saving} onPress={save} style={[styles.saveButton, saving && styles.disabled]}><Text style={styles.saveText}>{saving ? "Saving…" : editingId ? "Save changes" : "Add guardian"}</Text></Pressable>
           {editingId ? <Pressable onPress={resetForm} style={styles.cancel}><Text style={styles.meta}>Cancel editing</Text></Pressable> : null}
         </View> : null}
+        <View style={styles.form}>
+          <Text style={styles.formTitle}>Student offboarding & retention</Text>
+          {offboarding ? <>
+            <Text style={styles.meta}>Current status: {formatStudentStatusLabel(offboarding.student.status)} · Institution access: {formatStudentStatusLabel(offboarding.membershipStatus)}</Text>
+            <View style={styles.relationships}>{(["active","graduated","suspended","withdrawn"] as const).map(item=><Pressable key={item} onPress={()=>setStudentStatus(item)} disabled={!canManage||saving} style={[styles.choice,studentStatus===item&&styles.choiceActive]}><Text style={[styles.choiceText,studentStatus===item&&styles.choiceTextActive]}>{formatStudentStatusLabel(item)}</Text></Pressable>)}</View>
+            {canManage ? <>
+              <Text style={styles.label}>Reason for status change (required, min 5 characters)</Text>
+              <TextInput value={statusReason} onChangeText={setStatusReason} maxLength={500} multiline placeholder="Record the reason for graduation, withdrawal or suspension." placeholderTextColor={colors.muted} style={styles.input}/>
+              <Pressable disabled={saving||studentStatus===offboarding.student.status} onPress={saveStatus} style={[styles.saveButton,(saving||studentStatus===offboarding.student.status)&&styles.disabled]}><Text style={styles.saveText}>{saving?"Saving…":"Save student status"}</Text></Pressable>
+            </>:null}
+            <Text style={styles.meta}>Retained records: {offboarding.records.courseEnrollments} course enrolments · {offboarding.records.attendance} attendance · {offboarding.records.feeInvoices} fee invoices · {offboarding.records.assessmentResults} exam results · {offboarding.records.reviewSubmissions} review submissions · {offboarding.records.parentLinks} parent links</Text>
+            <Text style={styles.footnote}>Graduated/withdrawn students lose school access; active course enrolments are withdrawn and parent-portal links revoked. Attendance, fees, exams and review history remain retained. SecureID does not automatically delete these records.</Text>
+            {offboarding.history.map(item=><Text key={item.id} style={styles.small}>Offboarding: {item.details.status} · {item.details.courseEnrollmentsWithdrawn||0} courses withdrawn · {item.details.parentLinksRevoked||0} parent links revoked · {new Date(item.createdAt).toLocaleString("en-IN")}</Text>)}
+          </>:<Text style={styles.muted}>Offboarding summary is unavailable.</Text>}
+        </View>
         <Text style={styles.sectionTitle}>Student status history</Text>
         {history.map(item => <View key={item.id} style={styles.history}>
           <View style={styles.historyDot}/><View style={{flex:1}}><Text style={styles.historyTitle}>{formatStudentStatusLabel(item.fromStatus)} → {formatStudentStatusLabel(item.toStatus)}</Text><Text style={styles.meta}>{item.reason}</Text><Text style={styles.small}>{new Date(item.changedAt).toLocaleString("en-IN")} · {item.changedBy}</Text></View>

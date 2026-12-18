@@ -1,6 +1,6 @@
 # SecureID feature inventory
 
-**Last checked:** 14 December 2026  
+**Last checked:** 18 December 2026  
 **Source of truth:** current `main` branch and the production app at `https://secureid-production-b732.up.railway.app/`  
 **Current database:** SQLite on the existing Railway `/data` volume. PostgreSQL migration is not live.
 
@@ -35,6 +35,8 @@ These require the appropriate active institution membership/role; they are not a
 - Institution Management modules in the current source: Students, Staff, Academics, Finance/Fees, Homework/Assignments, Notices, Service Queue, Library, Academic Calendar, Examinations, Grievances/Helpdesk, Certificates, Reports/Exports, HR and School Posts.
 - Hostel/Warden inventory and occupancy/history workflows.
 - Parent Portal with authorized linked-child access to published attendance, fee, homework and result records. Parent access is read-only and requires an active link/membership.
+- Institution staff invitations: principals can create expiring one-time invitation links for new SecureID accounts; acceptance requires a verified matching email and MFA, with token hashes stored server-side.
+- Student offboarding and retention: graduation/withdrawal suspends institution access, withdraws active course enrolments and revokes parent-portal links. Attendance, fees, exam and review history remain retained; SecureID does not automatically delete institutional records.
 - Student-facing Scholarship Finder: domicile/study-level filters, official Bihar PMS/Jharkhand e-Kalyan/NSP links, and a local document-readiness checklist. Students still submit on the government portal; SecureID does not submit the form.
 - Partner/institution-funded scholarship publishing, applications and consented document-reference review. This is not a government scholarship submission service.
 
