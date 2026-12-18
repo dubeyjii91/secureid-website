@@ -241,6 +241,59 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   assert.ok(consentEvidence.consented_at);
   assert.equal(consentEvidence.consent_version, "college-review-v1");
 
+  const metadataOnlyPreview = await fetch(base + `/api/institutions/review-submissions/${submission.id}/document`, { headers: headers("user-a") });
+  assert.equal(metadataOnlyPreview.status, 403, "metadata-only consent must never grant file access");
+  assert.equal((await metadataOnlyPreview.json()).code, "STUDENT_FILE_ACCESS_NOT_CONSENTED");
+  const wrongFileConsentVersion = await fetch(base + `/api/institutions/review-submissions/${submission.id}/file-access-consent`, {
+    method: "POST", headers: headers("user-c"), body: JSON.stringify({ consent: true, consentVersion: "college-review-v1" })
+  });
+  assert.equal(wrongFileConsentVersion.status, 400);
+  const fileConsentResponse = await fetch(base + `/api/institutions/review-submissions/${submission.id}/file-access-consent`, {
+    method: "POST", headers: headers("user-c"), body: JSON.stringify({ consent: true, consentVersion: "college-review-file-v1" })
+  });
+  assert.equal(fileConsentResponse.status, 200);
+  const fileConsent = await fileConsentResponse.json();
+  assert.equal(fileConsent.fileAccessConsentVersion, "college-review-file-v1");
+  assert.ok(Date.parse(fileConsent.fileAccessExpiresAt) > Date.now());
+  const storedFileConsent = database.prepare("SELECT file_access_consented_at,file_access_consent_version,file_access_expires_at FROM institution_review_submissions WHERE id=?").get(submission.id);
+  assert.ok(storedFileConsent.file_access_consented_at);
+  assert.equal(storedFileConsent.file_access_consent_version, "college-review-file-v1");
+
+  const authorizedPreview = await fetch(base + `/api/institutions/review-submissions/${submission.id}/document`, { headers: headers("user-a") });
+  assert.equal(authorizedPreview.status, 200, await authorizedPreview.clone().text());
+  assert.match(authorizedPreview.headers.get("content-type") || "", /application.*pdf/);
+  assert.match(authorizedPreview.headers.get("content-disposition") || "", /^inline;/);
+  assert.match(authorizedPreview.headers.get("cache-control") || "", /no-store/);
+  assert.equal(Buffer.from(await authorizedPreview.arrayBuffer()).toString("utf8"), scholarshipPdf.toString("utf8"));
+  const readOnlyAuthorizedPreview = await fetch(base + `/api/institutions/review-submissions/${submission.id}/document`, { headers: headers("user-b") });
+  assert.equal(readOnlyAuthorizedPreview.status, 200);
+  const unrelatedPreview = await fetch(base + `/api/institutions/review-submissions/${submission.id}/document`, { headers: headers("user-d") });
+  assert.equal(unrelatedPreview.status, 403);
+  database.prepare("UPDATE institution_memberships SET status='suspended' WHERE id='membership-c'").run();
+  const offboardedStudentPreview = await fetch(base + `/api/institutions/review-submissions/${submission.id}/document`, { headers: headers("user-a") });
+  assert.equal(offboardedStudentPreview.status, 403, "offboarding the student must revoke institution file preview access");
+  assert.equal((await offboardedStudentPreview.json()).code, "STUDENT_INSTITUTION_ACCESS_INACTIVE");
+  database.prepare("UPDATE institution_memberships SET status='active' WHERE id='membership-c'").run();
+
+  const revokeFileConsent = await fetch(base + `/api/institutions/review-submissions/${submission.id}/file-access-consent`, {
+    method: "DELETE", headers: headers("user-c")
+  });
+  assert.equal(revokeFileConsent.status, 200);
+  assert.equal((await revokeFileConsent.json()).revoked, true);
+  const previewAfterRevocation = await fetch(base + `/api/institutions/review-submissions/${submission.id}/document`, { headers: headers("user-a") });
+  assert.equal(previewAfterRevocation.status, 403);
+  assert.equal((await previewAfterRevocation.json()).code, "STUDENT_FILE_ACCESS_NOT_CONSENTED");
+  const documentAccessAudit = database.prepare("SELECT outcome FROM institution_review_document_access_audit WHERE submission_id=? ORDER BY created_at ASC").all(submission.id);
+  assert.deepEqual(documentAccessAudit.map(item => item.outcome).sort(), ["denied","denied","denied","denied","success","success"].sort());
+  const regrantFileConsent = await fetch(base + `/api/institutions/review-submissions/${submission.id}/file-access-consent`, {
+    method: "POST", headers: headers("user-c"), body: JSON.stringify({ consent: true, consentVersion: "college-review-file-v1" })
+  });
+  assert.equal(regrantFileConsent.status, 200);
+  database.prepare("UPDATE institution_review_submissions SET file_access_expires_at=? WHERE id=?").run("2000-01-01T00:00:00.000Z",submission.id);
+  const expiredPreview = await fetch(base + `/api/institutions/review-submissions/${submission.id}/document`, { headers: headers("user-a") });
+  assert.equal(expiredPreview.status, 403);
+  assert.equal((await expiredPreview.json()).code, "STUDENT_FILE_ACCESS_EXPIRED");
+
   const secondSubmissionResponse = await fetch(base + "/api/institutions/review-submissions", {
     method: "POST", headers: headers("user-c"),
     body: JSON.stringify({ institutionId: "college-a", documentId: "doc-c2", purpose: "Student identity record", consent: true })
@@ -258,6 +311,8 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   const queue = await reviewerQueue.json();
   assert.equal(queue.submissions.length, 1);
   assert.equal(queue.submissions[0].id, submission.id);
+  assert.equal(queue.submissions[0].fileAccessConsentVersion, "college-review-file-v1");
+  assert.ok(queue.submissions[0].fileAccessExpiresAt);
   assert.equal("encrypted_path" in queue.submissions[0], false);
 
   const noMfaQueue = await fetch(base + "/api/institutions/review-queue", { headers: headers("user-a", false) });
@@ -291,7 +346,9 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
 
   const auditHistory = await fetch(base + `/api/institutions/review-submissions/${submission.id}/audit`, { headers: headers("user-c") });
   assert.equal(auditHistory.status, 200);
-  assert.deepEqual((await auditHistory.json()).audit.map(item => item.action).sort(), ["student_submitted", "review_queue_viewed", "review_queue_viewed", "review_status_changed"].sort());
+  const auditHistoryData = await auditHistory.json();
+  assert.deepEqual(auditHistoryData.audit.map(item => item.action).sort(), ["student_submitted","student_file_access_consented","student_file_access_revoked","student_file_access_consented","document_previewed","document_previewed","review_queue_viewed","review_queue_viewed","review_status_changed"].sort());
+  assert.deepEqual(auditHistoryData.documentAccess.map(item => item.outcome).sort(), ["denied","denied","denied","denied","success","success","expired"].sort());
 
   const readOnlyAudit = await fetch(base + `/api/institutions/review-submissions/${submission.id}/audit`, { headers: headers("user-b") });
   assert.equal(readOnlyAudit.status, 200);
