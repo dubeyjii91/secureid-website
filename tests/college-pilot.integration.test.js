@@ -134,7 +134,7 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   const credentialShareResponse=await fetch(base+"/api/wallet/share",{
     method:"POST",headers:headers("user-c"),body:JSON.stringify({institutionCredentialId:credentialId,share_reason:"College verification"})
   });
-  assert.equal(credentialShareResponse.status,201);
+  assert.equal(credentialShareResponse.status,200);
   const credentialShare=await credentialShareResponse.json();
   assert.ok(credentialShare.shareToken);
   assert.ok(Date.parse(credentialShare.shareExpiresAt)>Date.now());
