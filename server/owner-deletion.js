@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
+import { isDocumentObjectStorageEnabled, encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
 
 const AUDIT_TABLES = new Set([
   "admin_audit_log",
@@ -344,8 +344,14 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
     let filesRemoved = 0;
     for (const row of documentRows) {
       const candidate = path.resolve(String(row.encrypted_path || ""));
-      if (candidate.startsWith(dataRoot + path.sep) && await encryptedDocumentExists(candidate)) {
-        try { await deleteEncryptedDocument(candidate); filesRemoved += 1; } catch {}
+      if (candidate.startsWith(dataRoot + path.sep)) {
+        try {
+          if (isDocumentObjectStorageEnabled()) {
+            if (await encryptedDocumentExists(candidate)) { await deleteEncryptedDocument(candidate); filesRemoved += 1; }
+          } else if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+            fs.unlinkSync(candidate); filesRemoved += 1;
+          }
+        } catch {}
       }
     }
     res.setHeader("Cache-Control", "private, no-store");
@@ -428,8 +434,14 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
     let filesRemoved = 0;
     for (const row of documentRows) {
       const candidate = path.resolve(String(row.encrypted_path || ""));
-      if (candidate.startsWith(dataRoot + path.sep) && await encryptedDocumentExists(candidate)) {
-        try { await deleteEncryptedDocument(candidate); filesRemoved += 1; } catch {}
+      if (candidate.startsWith(dataRoot + path.sep)) {
+        try {
+          if (isDocumentObjectStorageEnabled()) {
+            if (await encryptedDocumentExists(candidate)) { await deleteEncryptedDocument(candidate); filesRemoved += 1; }
+          } else if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+            fs.unlinkSync(candidate); filesRemoved += 1;
+          }
+        } catch {}
       }
     }
     try { logEvent(user.id, "ACCOUNT_PERMANENTLY_DELETED_BY_OWNER", req, { targetEmail: user.email, relatedRecordsRemoved: inventory.reduce((sum, item) => sum + item.count, 0), filesRemoved }); } catch {}
