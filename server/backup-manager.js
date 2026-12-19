@@ -123,7 +123,7 @@ function backupKey(){
   return key;
 }
 
-export function runEncryptedBackup(){
+export function runEncryptedBackup(documentOverrides=null){
   const dbPath=process.env.DATABASE_PATH || "./data/secureid.sqlite";
   const backupDir=process.env.BACKUP_DIR || (process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH,"secureid-backups") : "./data/backups");
   const documentDir=resolveDocumentStorageDirectory();
@@ -145,11 +145,13 @@ export function runEncryptedBackup(){
     }finally{ db.close(); }
     chmodSync(tmp,0o600);
     const databaseBytes=readFileSync(tmp);
-    const documents=existsSync(documentDir)
-      ? readdirSync(documentDir,{withFileTypes:true})
-          .filter(entry=>entry.isFile() && entry.name.endsWith(".json") && entry.name.slice(0,-5).split("-").map(part=>part.length).join("-")==="8-4-4-4-12" && /^[a-f0-9-]+$/i.test(entry.name.slice(0,-5)))
-          .map(entry=>({name:entry.name,data:readFileSync(path.join(documentDir,entry.name)).toString("base64")}))
-      : [];
+    const documents=documentOverrides instanceof Map
+      ? [...documentOverrides.entries()].map(([name,data])=>({name,data:Buffer.from(data).toString("base64")}))
+      : existsSync(documentDir)
+        ? readdirSync(documentDir,{withFileTypes:true})
+            .filter(entry=>entry.isFile() && entry.name.endsWith(".json") && entry.name.slice(0,-5).split("-").map(part=>part.length).join("-")==="8-4-4-4-12" && /^[a-f0-9-]+$/i.test(entry.name.slice(0,-5)))
+            .map(entry=>({name:entry.name,data:readFileSync(path.join(documentDir,entry.name)).toString("base64")}))
+        : [];
     const snapshotDb=new DatabaseSync(tmp,{readOnly:true});
     let databaseDocumentRecordCount=0;
     try{
@@ -191,27 +193,26 @@ export function runEncryptedBackup(){
 }
 
 export async function runEncryptedBackupWithObjectStorage(){
-  if(isDocumentObjectStorageEnabled()){
-    const dbPath=process.env.DATABASE_PATH || "./data/secureid.sqlite";
-    const documentRoot=path.resolve(resolveDocumentStorageDirectory());
-    const db=new DatabaseSync(dbPath,{readOnly:true});
-    let rows=[];
-    try{
-      const hasDocumentsTable=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='secure_documents'").get();
-      if(hasDocumentsTable) rows=db.prepare("SELECT id,encrypted_path FROM secure_documents WHERE deleted_at IS NULL").all();
-    }finally{db.close();}
-    for(const row of rows){
-      const candidate=path.resolve(String(row.encrypted_path||""));
-      const relative=path.relative(documentRoot,candidate);
-      if(!row.encrypted_path || relative==="" || relative===".." || relative.startsWith(".."+path.sep) || path.isAbsolute(relative)){
-        throw new Error("Active document has an invalid local storage path; encrypted backup was stopped.");
-      }
-      // Restores a missing local encrypted blob from the S3 mirror before the
-      // normal encrypted database+blob snapshot is created.
-      await readEncryptedDocument(candidate);
+  if(!isDocumentObjectStorageEnabled()) return runEncryptedBackup();
+  const dbPath=process.env.DATABASE_PATH || "./data/secureid.sqlite";
+  const documentRoot=path.resolve(resolveDocumentStorageDirectory());
+  const db=new DatabaseSync(dbPath,{readOnly:true,timeout:5000});
+  let rows=[];
+  try{
+    const hasDocumentsTable=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='secure_documents'").get();
+    if(hasDocumentsTable) rows=db.prepare("SELECT id,encrypted_path FROM secure_documents WHERE deleted_at IS NULL").all();
+  }finally{db.close();}
+  const documentOverrides=new Map();
+  for(const row of rows){
+    const candidate=path.resolve(String(row.encrypted_path||""));
+    const relative=path.relative(documentRoot,candidate);
+    if(!row.encrypted_path || relative==="" || relative===".." || relative.startsWith(".."+path.sep) || path.isAbsolute(relative)){
+      throw new Error("Active document has an invalid local storage path; encrypted backup was stopped.");
     }
+    const encrypted=await readEncryptedDocument(candidate);
+    documentOverrides.set(path.basename(candidate),Buffer.from(encrypted,"utf8"));
   }
-  return runEncryptedBackup();
+  return runEncryptedBackup(documentOverrides);
 }
 
 export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
