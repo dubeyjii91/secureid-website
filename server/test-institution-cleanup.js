@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
+import { isDocumentObjectStorageEnabled, encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
 import { createDecipheriv, createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
@@ -507,8 +507,14 @@ export function registerTestInstitutionCleanup({ app, database, requireAuth, req
       const candidate = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(documentRoot, raw);
       if (!candidate.startsWith(documentRoot + path.sep)) continue;
       const stillReferenced = database.prepare("SELECT 1 FROM secure_documents WHERE encrypted_path=? LIMIT 1").get(rawPath);
-      if (stillReferenced || !(await encryptedDocumentExists(candidate))) continue;
-      try { await deleteEncryptedDocument(candidate); encryptedFilesRemoved += 1; } catch {}
+      if (stillReferenced) continue;
+      try {
+        if (isDocumentObjectStorageEnabled()) {
+          if (await encryptedDocumentExists(candidate)) { await deleteEncryptedDocument(candidate); encryptedFilesRemoved += 1; }
+        } else if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          fs.unlinkSync(candidate); encryptedFilesRemoved += 1;
+        }
+      } catch {}
     }
 
     res.setHeader("Cache-Control", "private, no-store");
