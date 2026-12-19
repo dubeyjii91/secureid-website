@@ -8,7 +8,6 @@ import { getInstitutionEnrollments, getInstitutionTimetable, listInstitutionMemb
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export default function StudentAcademicsScreen() {
-  const [institutionId, setInstitutionId] = useState("");
   const [enrollments, setEnrollments] = useState<InstitutionEnrollment[]>([]);
   const [timetable, setTimetable] = useState<InstitutionTimetableEntry[]>([]);
   const [busy, setBusy] = useState(true);
@@ -23,7 +22,6 @@ export default function StudentAcademicsScreen() {
       const memberships = await listInstitutionMemberships();
       const student = (memberships.memberships || []).find(item => item.status === "active" && item.role === "student");
       if (!student) throw new Error("No active student membership was found. Join your school using its SecureID invitation.");
-      setInstitutionId(student.institutionId);
       const [enrolled, schedule] = await Promise.all([getInstitutionEnrollments(student.institutionId), getInstitutionTimetable(student.institutionId)]);
       setEnrollments(enrolled.filter(item => item.status === "enrolled"));
       setTimetable(schedule);
