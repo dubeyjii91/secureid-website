@@ -1,5 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -110,7 +110,8 @@ export async function writeEncryptedDocument(localPath, encryptedJson, env = pro
 }
 
 export async function readEncryptedDocument(localPath, env = process.env, fetchImpl = fetch) {
-  if (existsSync(localPath)) return readFileSync(localPath, "utf8");
+  try { return readFileSync(localPath, "utf8"); }
+  catch (error) { if (error?.code !== "ENOENT") throw error; }
   const config = storageConfig(env);
   if (!config.enabled) throw new Error("Encrypted document storage object is unavailable.");
   const key = objectKeyFor(localPath);
@@ -127,7 +128,13 @@ export async function readEncryptedDocument(localPath, env = process.env, fetchI
 }
 
 export async function encryptedDocumentExists(localPath, env = process.env, fetchImpl = fetch) {
-  if (existsSync(localPath)) return true;
+  try {
+    const descriptor = openSync(localPath, "r");
+    closeSync(descriptor);
+    return true;
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
   const config = storageConfig(env);
   if (!config.enabled) return false;
   const response = await objectRequest(config, "HEAD", objectKeyFor(localPath), Buffer.alloc(0), fetchImpl);
