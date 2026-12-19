@@ -575,6 +575,22 @@ export type InstitutionAdmission = {
   academicYear: string; admissionYear: string; studentNumber?: string | null;
   message?: string | null; consentVersion: string; consentedAt: string; createdAt: string;
 };
+export type InstitutionSchoolPost = { id: string; type: "homework" | "notice"; title: string; subject?: string | null; classLabel?: string | null; body: string; dueAt?: string | null; audience: "all" | "students" | "staff"; status: "published" | "archived"; createdAt: string; updatedAt: string };
+export async function getInstitutionSchoolPosts(institutionId: string, type: "homework" | "notice" = "homework") {
+  const id = encodeURIComponent(institutionId);
+  const result = await request<{ success: boolean; posts: InstitutionSchoolPost[]; canManage: boolean }>(`/api/institutions/${id}/school-posts?type=${type}`);
+  if (!result.success || !Array.isArray(result.posts)) throw new Error("School updates could not be loaded.");
+  return result;
+}
+export async function createInstitutionSchoolPost(institutionId: string, post: { type: "homework" | "notice"; title: string; subject?: string; classLabel?: string; body: string; dueAt?: string; audience: "all" | "students" | "staff" }) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; post: InstitutionSchoolPost }>(`/api/institutions/${id}/school-posts`, { method: "POST", body: JSON.stringify(post) });
+}
+export async function archiveInstitutionSchoolPost(institutionId: string, postId: string) {
+  const id = encodeURIComponent(institutionId), post = encodeURIComponent(postId);
+  return request<{ success: boolean; status: "archived" }>(`/api/institutions/${id}/school-posts/${post}`, { method: "PATCH", body: JSON.stringify({ status: "archived" }) });
+}
+
 export type InstitutionExam = { id: string; title: string; academicYear: string; term?: string | null; registrationOpenAt?: string | null; registrationCloseAt?: string | null; startsAt: string; endsAt: string; feeClearanceRequired: number | boolean; status: "draft" | "registration_open" | "scheduled" | "marks_entry" | "published" | "cancelled" };
 export type InstitutionExamSubject = { id: string; examId: string; subjectCode: string; title: string; examDate: string; startsAt: string; endsAt: string; venue?: string | null; totalMarksHundredths: number; passingMarksHundredths: number };
 export type InstitutionExamRegistration = { id: string; examId: string; examTitle: string; rollNumber?: string | null; status: string; registeredAt: string };
