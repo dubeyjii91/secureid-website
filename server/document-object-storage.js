@@ -27,6 +27,20 @@ function storageConfig(env = process.env) {
     urlStyle: "virtual-host",
   };
 }
+function assertLocalDocumentPath(localPath, env = process.env) {
+  const explicit = String(env.DOCUMENT_STORAGE_PATH || "").trim();
+  const volume = String(env.RAILWAY_VOLUME_MOUNT_PATH || "").trim();
+  const root = path.resolve(explicit || (volume
+    ? path.join(volume, "secureid-documents")
+    : env.NODE_ENV === "production" ? "/data/secureid-documents" : "./data/secureid-documents"));
+  const candidate = path.resolve(String(localPath || ""));
+  const relative = path.relative(root, candidate);
+  if (!localPath || relative === "" || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
+    throw new Error("Encrypted document path is outside the configured storage directory.");
+  }
+  return candidate;
+}
+
 function objectKeyFor(localPath) {
   const name = path.basename(String(localPath || ""));
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/i.test(name)) {
@@ -95,9 +109,10 @@ export function isDocumentObjectStorageEnabled(env = process.env) {
 export async function mirrorEncryptedDocument(localPath, env = process.env, fetchImpl = fetch) {
   const config = storageConfig(env);
   if (!config.enabled) return { mirrored: false, reason: "disabled" };
-  const key = objectKeyFor(localPath);
+  const safePath = assertLocalDocumentPath(localPath, env);
+  const key = objectKeyFor(safePath);
   let encrypted;
-  try { encrypted = readFileSync(localPath); }
+  try { encrypted = readFileSync(safePath); }
   catch (error) {
     if (error?.code !== "ENOENT") throw error;
     await readEncryptedDocument(localPath, env, fetchImpl);
@@ -109,22 +124,24 @@ export async function mirrorEncryptedDocument(localPath, env = process.env, fetc
 }
 
 export async function writeEncryptedDocument(localPath, encryptedJson, env = process.env, fetchImpl = fetch) {
-  mkdirSync(path.dirname(localPath), { recursive: true });
-  writeFileSync(localPath, encryptedJson, { encoding: "utf8", mode: 0o600, flag: "wx" });
+  const safePath = assertLocalDocumentPath(localPath, env);
+  mkdirSync(path.dirname(safePath), { recursive: true });
+  writeFileSync(safePath, encryptedJson, { encoding: "utf8", mode: 0o600, flag: "wx" });
   try {
     await mirrorEncryptedDocument(localPath, env, fetchImpl);
   } catch (error) {
-    rmSync(localPath, { force: true });
+    rmSync(safePath, { force: true });
     throw error;
   }
 }
 
 export async function readEncryptedDocument(localPath, env = process.env, fetchImpl = fetch) {
-  try { return readFileSync(localPath, "utf8"); }
+  const safePath = assertLocalDocumentPath(localPath, env);
+  try { return readFileSync(safePath, "utf8"); }
   catch (error) { if (error?.code !== "ENOENT") throw error; }
   const config = storageConfig(env);
   if (!config.enabled) throw missingDocumentStorageError();
-  const key = objectKeyFor(localPath);
+  const key = objectKeyFor(safePath);
   const response = await objectRequest(config, "GET", key, Buffer.alloc(0), fetchImpl);
   if (response.status === 404) throw missingDocumentStorageError();
   if (!response.ok) throw new Error("Encrypted object-storage read failed with HTTP " + response.status + ".");
@@ -133,12 +150,13 @@ export async function readEncryptedDocument(localPath, env = process.env, fetchI
   return encrypted.toString("utf8");
 }
 export async function deleteEncryptedDocument(localPath, env = process.env, fetchImpl = fetch) {
+  const safePath = assertLocalDocumentPath(localPath, env);
   const config = storageConfig(env);
   if (config.enabled) {
-    const response = await objectRequest(config, "DELETE", objectKeyFor(localPath), Buffer.alloc(0), fetchImpl);
+    const response = await objectRequest(config, "DELETE", objectKeyFor(safePath), Buffer.alloc(0), fetchImpl);
     if (!response.ok && response.status !== 404) throw new Error("Encrypted object-storage delete failed with HTTP " + response.status + ".");
   }
-  rmSync(localPath, { force: true });
+  rmSync(safePath, { force: true });
   return true;
 }
 
