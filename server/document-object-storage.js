@@ -21,6 +21,12 @@ function storageConfig(env = process.env) {
   if (!/^[a-z0-9-]{1,32}$/.test(region)) throw new Error("Object-storage signing region is invalid.");
   if (!["virtual-host", "path"].includes(urlStyle)) throw new Error("Unsupported object-storage URL style.");
   const parsed = new URL(endpoint);
+  if (env.NODE_ENV === "production" && parsed.hostname !== "t3.storageapi.dev") {
+    throw new Error("Production encrypted object storage must use the approved Railway endpoint.");
+  }
+  if (env.NODE_ENV === "production" && (parsed.port || (parsed.pathname && parsed.pathname !== "/"))) {
+    throw new Error("Production object-storage endpoint must use the standard HTTPS origin.");
+  }
   if (parsed.protocol !== "https:" && !(env.NODE_ENV !== "production" && parsed.protocol === "http:")) {
     throw new Error("Encrypted object storage requires HTTPS in production.");
   }
