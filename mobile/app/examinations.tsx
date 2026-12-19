@@ -11,7 +11,7 @@ import {
 } from "../src/api";
 
 const dateTime = (date: string, time: string) => new Date(date + "T" + time + ":00").toISOString();
-const statusLabel = (value: string) => value.replaceAll("_", " ").replace(/\\b\\w/g, value => value.toUpperCase());
+const statusLabel = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, value => value.toUpperCase());
 export default function ExaminationsScreen() {
   const [institutionId, setInstitutionId] = useState("");
   const [courses, setCourses] = useState<InstitutionCourse[]>([]);
@@ -44,7 +44,7 @@ export default function ExaminationsScreen() {
 
   const createExam = async () => {
     if (!institutionId) return;
-    if (examDraft.title.trim().length < 3 || !/^20\\d{2}-20\\d{2}$/.test(examDraft.academicYear.trim()) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(examDraft.examDate) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(examDraft.startsAt) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(examDraft.endsAt) || examDraft.endsAt <= examDraft.startsAt) {
+    if (examDraft.title.trim().length < 3 || !/^20\d{2}-20\d{2}$/.test(examDraft.academicYear.trim()) || !/^\d{4}-\d{2}-\d{2}$/.test(examDraft.examDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(examDraft.startsAt) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(examDraft.endsAt) || examDraft.endsAt <= examDraft.startsAt) {
       setError("Enter a valid exam title, academic year, date and time range."); return;
     }
     setSaving(true); setError("");
@@ -60,7 +60,7 @@ export default function ExaminationsScreen() {
   const addSubject = async () => {
     if (!institutionId || !selectedExamId) return;
     const total = Number(subjectDraft.totalMarks), passing = Number(subjectDraft.passingMarks);
-    if (!subjectDraft.subjectCode.trim() || subjectDraft.title.trim().length < 2 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(subjectDraft.examDate) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(subjectDraft.startsAt) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(subjectDraft.endsAt) || subjectDraft.endsAt <= subjectDraft.startsAt || !Number.isFinite(total) || total <= 0 || !Number.isFinite(passing) || passing < 0 || passing > total) {
+    if (!subjectDraft.subjectCode.trim() || subjectDraft.title.trim().length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(subjectDraft.examDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(subjectDraft.startsAt) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(subjectDraft.endsAt) || subjectDraft.endsAt <= subjectDraft.startsAt || !Number.isFinite(total) || total <= 0 || !Number.isFinite(passing) || passing < 0 || passing > total) {
       setError("Enter valid subject details, date/time and marks limits."); return;
     }
     setSaving(true); setError("");
@@ -86,8 +86,6 @@ export default function ExaminationsScreen() {
     ]);
   };
 
-  const selectedExam = exams.find(item => item.id === selectedExamId);
-  const selectedSubjects = subjects.filter(item => item.examId === selectedExamId);
   const countFor = (examId: string, status: string) => registrations.filter(item => item.examId === examId && item.status === status).length;
 
   return <SafeAreaView style={styles.safe}>
