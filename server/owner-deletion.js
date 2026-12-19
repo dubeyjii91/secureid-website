@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
 
 const AUDIT_TABLES = new Set([
   "admin_audit_log",
@@ -300,7 +301,7 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
     });
   });
 
-  app.delete("/api/admin/users/bulk-delete", enforceSameOrigin, requireAuth, requireMfa, requireOwner, requireConfiguredOwner, (req, res) => {
+  app.delete("/api/admin/users/bulk-delete", enforceSameOrigin, requireAuth, requireMfa, requireOwner, requireConfiguredOwner, async (req, res) => {
     const confirmationEmail = String(req.body?.confirmationEmail || "").trim().toLowerCase();
     const confirmationPhrase = String(req.body?.confirmationPhrase || "").trim();
     if (confirmationEmail !== ownerEmail || confirmationPhrase !== "DELETE ALL NON-OWNER ACCOUNTS") {
@@ -343,8 +344,8 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
     let filesRemoved = 0;
     for (const row of documentRows) {
       const candidate = path.resolve(String(row.encrypted_path || ""));
-      if (candidate.startsWith(dataRoot + path.sep) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-        try { fs.unlinkSync(candidate); filesRemoved += 1; } catch {}
+      if (candidate.startsWith(dataRoot + path.sep) && await encryptedDocumentExists(candidate)) {
+        try { await deleteEncryptedDocument(candidate); filesRemoved += 1; } catch {}
       }
     }
     res.setHeader("Cache-Control", "private, no-store");
@@ -368,7 +369,7 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
     });
   });
 
-  app.delete("/api/admin/users/:userId", enforceSameOrigin, requireAuth, requireMfa, requireOwner, requireConfiguredOwner, (req, res) => {
+  app.delete("/api/admin/users/:userId", enforceSameOrigin, requireAuth, requireMfa, requireOwner, requireConfiguredOwner, async (req, res) => {
     const targetId = String(req.params.userId || "").trim();
     const confirmationEmail = String(req.body?.confirmationEmail || "").trim().toLowerCase();
     const confirmationPhrase = String(req.body?.confirmationPhrase || "").trim();
@@ -427,8 +428,8 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
     let filesRemoved = 0;
     for (const row of documentRows) {
       const candidate = path.resolve(String(row.encrypted_path || ""));
-      if (candidate.startsWith(dataRoot + path.sep) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-        try { fs.unlinkSync(candidate); filesRemoved += 1; } catch {}
+      if (candidate.startsWith(dataRoot + path.sep) && await encryptedDocumentExists(candidate)) {
+        try { await deleteEncryptedDocument(candidate); filesRemoved += 1; } catch {}
       }
     }
     try { logEvent(user.id, "ACCOUNT_PERMANENTLY_DELETED_BY_OWNER", req, { targetEmail: user.email, relatedRecordsRemoved: inventory.reduce((sum, item) => sum + item.count, 0), filesRemoved }); } catch {}
