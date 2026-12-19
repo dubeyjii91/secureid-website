@@ -30,12 +30,10 @@ Set secrets in the hosting provider's secret/variable manager. Never commit secr
 The Railway S3-compatible bucket `secureid-documents-prod` is already provisioned in the Singapore region. The application includes an encrypted-only mirror adapter and keeps the persistent volume as the primary copy. The adapter is disabled unless `DOCUMENT_OBJECT_STORAGE_ENABLED=true`; do not enable it until the bucket cost/usage is approved.
 
 When configuring the existing bucket, use Railway variable references rather than copying credentials:
-- `DOCUMENT_OBJECT_STORAGE_ENDPOINT=${{secureid-documents-prod.ENDPOINT}}`
-- `DOCUMENT_OBJECT_STORAGE_BUCKET=${{secureid-documents-prod.BUCKET}}`
-- `DOCUMENT_OBJECT_STORAGE_REGION=${{secureid-documents-prod.REGION}}`
 - `DOCUMENT_OBJECT_STORAGE_ACCESS_KEY_ID=${{secureid-documents-prod.ACCESS_KEY_ID}}`
 - `DOCUMENT_OBJECT_STORAGE_SECRET_ACCESS_KEY=${{secureid-documents-prod.SECRET_ACCESS_KEY}}`
-- `DOCUMENT_OBJECT_STORAGE_URL_STYLE=virtual-host`
+
+The endpoint and bucket name are pinned in the server adapter to the existing Railway resource; request destinations are not operator-configurable.
 - Keep `DOCUMENT_OBJECT_STORAGE_ENABLED=false` until the operator approves any storage usage charges.
 
 After approval and deployment, run `npm run storage:mirror-documents` once from the SecureID service runtime to backfill existing active encrypted blobs. The command does not modify database rows or remove local files. Confirm the object count and test recovery before switching any primary-storage behavior. Uploads fail closed if mirroring is enabled but the object store is unavailable; reads recover missing local encrypted blobs from the bucket. Never expose presigned or public object URLs to end users.
