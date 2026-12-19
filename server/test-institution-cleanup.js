@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isDocumentObjectStorageEnabled, encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
+import { isDocumentObjectStorageEnabled, deleteEncryptedDocument } from "./document-object-storage.js";
 import { createDecipheriv, createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
@@ -510,7 +510,7 @@ export function registerTestInstitutionCleanup({ app, database, requireAuth, req
       if (stillReferenced) continue;
       try {
         if (isDocumentObjectStorageEnabled()) {
-          if (await encryptedDocumentExists(candidate)) { await deleteEncryptedDocument(candidate); encryptedFilesRemoved += 1; }
+          await deleteEncryptedDocument(candidate); encryptedFilesRemoved += 1;
         } else {
           try { fs.unlinkSync(candidate); encryptedFilesRemoved += 1; }
           catch (error) { if (error?.code !== "ENOENT") throw error; }
