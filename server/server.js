@@ -3,7 +3,7 @@ import { registerSecureCloudControlPlane } from "./securecloud-control-plane.js"
 import { registerOwnerDeletion } from "./owner-deletion.js";
 import { registerTestInstitutionCleanup } from "./test-institution-cleanup.js";
 import path from "node:path";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import nodemailer from "nodemailer";
@@ -19,7 +19,7 @@ import {
 import { database } from "./database.js";
 import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupWithObjectStorage, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
-import { encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
+import { isDocumentObjectStorageEnabled, encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
 
 const envFile = path.resolve(process.cwd(), ".env");
 if (existsSync(envFile)) {
@@ -642,7 +642,7 @@ app.delete("/api/account", enforceSameOrigin, requireAuth, requireMfa, async (re
     }catch(error){database.exec("ROLLBACK");throw error;}
     for(const doc of docs){
       const p=String(doc.encrypted_path||"");
-      const root=path.resolve(storagePath); const relative=path.relative(root,path.resolve(p)); const isInsideStorage=relative!=="" && relative!==".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); if(p && isInsideStorage) try{const documentPath=path.resolve(p);if(await encryptedDocumentExists(documentPath)) await deleteEncryptedDocument(documentPath);}catch{}
+      const root=path.resolve(storagePath); const relative=path.relative(root,path.resolve(p)); const isInsideStorage=relative!=="" && relative!==".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); if(p && isInsideStorage) try{const documentPath=path.resolve(p);if(isDocumentObjectStorageEnabled()){if(await encryptedDocumentExists(documentPath)) await deleteEncryptedDocument(documentPath);}else unlinkSync(documentPath);}catch{}
     }
     clearSessionCookie(res);
     res.json({success:true,message:"Your SecureID account and stored account data were deleted."});
