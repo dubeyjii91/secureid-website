@@ -28,12 +28,12 @@ Before relying on a defined recovery-point objective:
 
 ### 2. Off-platform encrypted copy
 
-An encrypted off-platform copy exists as a private GitHub Actions artifact with 30-day retention; it is not a durable object-storage archive. A Railway bucket named `secureid-documents-prod` exists, but the app's current document storage path is not integrated with that bucket/R2. The 2026-12-14 private vault run #39 completed an isolated restore of the actual encrypted artifact and verified SQLite integrity (126 tables) and record-to-blob mapping checks. The source artifact contained zero active document records and zero document blobs. PR #261 separately verifies synthetic AES-256-GCM document restoration/decryption using the application's actual decryption helper and rejection of tampered ciphertext. Therefore real user-document recovery is still unproven. Before making a stronger recovery claim:
+An encrypted off-platform copy exists as a private GitHub Actions artifact with 30-day retention; it is not a durable database archive. The existing Railway bucket `secureid-documents-prod` is now wired in source through an opt-in S3-compatible mirror adapter. The adapter stores only already AES-256-GCM-encrypted document envelopes, signs S3 requests server-side, retains the persistent volume as the primary copy, and can recover an encrypted blob when its local file is missing. It is deliberately disabled by default; production variable references and a one-time backfill are documented in `docs/PRODUCTION-DEPLOYMENT-CHECKLIST.md`. No object-storage usage is activated until the operator approves its cost. The 2026-12-14 private vault run #39 completed an isolated restore of the actual encrypted artifact and verified SQLite integrity (126 tables) and record-to-blob mapping checks. The source artifact contained zero active document records and zero document blobs. PR #261 separately verifies synthetic AES-256-GCM document restoration/decryption using the application's actual decryption helper and rejection of tampered ciphertext. Therefore real user-document recovery is still unproven. Before making a stronger recovery claim:
 - Run the same end-to-end off-site restore against an approved non-production artifact containing an active synthetic encrypted document.
 - Verify that the restored document decrypts using the application's actual document helper.
 - Keep the backup encryption key separately, with restricted access and a documented recovery owner. Never store the key beside the backup artifact.
 - Document provider, region, retention, expected cost, RPO, and RTO.
-- Consider integrating durable object storage only after explicit budget and provider approval.
+- The code-level encrypted mirror adapter is implemented; keep it disabled until the operator explicitly approves storage usage and completes the documented backfill.
 
 ### 3. Restore-drill evidence
 
