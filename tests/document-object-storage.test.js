@@ -17,7 +17,7 @@ function fixture(t) {
   const requests = [];
   const fetchImpl = async (url, init) => {
     const parsed = new URL(url);
-    assert.equal(parsed.hostname, "secureid-documents-prod.t3.storageapi.dev", "requests stay pinned to the provisioned Railway bucket");
+    assert.equal(parsed.hostname, "secureid-documents-prod-re2hbe.t3.storageapi.dev", "requests use the exact S3 bucket name issued by Railway");
     assert.ok(init.headers.Authorization.startsWith("AWS4-HMAC-SHA256 "));
     requests.push({ method: init.method, key: parsed.pathname });
     const key = parsed.pathname.startsWith("/documents/") ? parsed.pathname.slice("/documents/".length) : parsed.pathname;
@@ -44,6 +44,10 @@ function fixture(t) {
     DOCUMENT_OBJECT_STORAGE_ENABLED: "true",
     DOCUMENT_OBJECT_STORAGE_ACCESS_KEY_ID: "test-access-key",
     DOCUMENT_OBJECT_STORAGE_SECRET_ACCESS_KEY: "test-secret-key",
+    DOCUMENT_OBJECT_STORAGE_ENDPOINT: "https://t3.storageapi.dev",
+    DOCUMENT_OBJECT_STORAGE_BUCKET: "secureid-documents-prod-re2hbe",
+    DOCUMENT_OBJECT_STORAGE_REGION: "auto",
+    DOCUMENT_OBJECT_STORAGE_URL_STYLE: "virtual-host",
   };
   return { env, objects, requests, localPath: path.join(root, documentId + ".json"), fetchImpl };
 }
@@ -62,6 +66,15 @@ test("encrypted documents are mirrored, read from object storage, and deleted fr
   assert.equal(objects.size, 0);
   await assert.rejects(readEncryptedDocument(localPath, env, fetchImpl), { code: "DOCUMENT_STORAGE_NOT_FOUND" });
   assert.deepEqual(requests.map(item => item.method), ["PUT", "GET", "DELETE", "GET"]);
+});
+
+test("enabled object storage requires explicit Railway endpoint, bucket, region and URL style", async (t) => {
+  const { env, localPath, fetchImpl } = fixture(t);
+  delete env.DOCUMENT_OBJECT_STORAGE_BUCKET;
+  await assert.rejects(
+    writeEncryptedDocument(localPath, payload, env, fetchImpl),
+    /Railway bucket connection settings are incomplete/
+  );
 });
 
 test("object storage remains opt-in and local-only mode preserves existing behavior", async (t) => {
