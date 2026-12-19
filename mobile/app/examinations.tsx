@@ -20,6 +20,7 @@ export default function ExaminationsScreen() {
   const [registrations, setRegistrations] = useState<InstitutionExamRegistration[]>([]);
   const [selectedExamId, setSelectedExamId] = useState("");
   const [busy, setBusy] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +36,7 @@ export default function ExaminationsScreen() {
       if (!admin) throw new Error("An active institution administrator membership is required.");
       setInstitutionId(admin.institutionId);
       const [data, courseRows] = await Promise.all([getInstitutionExaminations(admin.institutionId), getInstitutionCourses(admin.institutionId)]);
-      setExams(data.exams); setSubjects(data.subjects); setRegistrations(data.registrations); setCourses(courseRows);
+      setExams(data.exams); setSubjects(data.subjects); setRegistrations(data.registrations); setCourses(courseRows); setLoaded(true);
       setSelectedExamId(current => data.exams.some(item => item.id === current) ? current : data.exams.find(item => item.status === "draft" || item.status === "registration_open")?.id || data.exams[0]?.id || "");
     } catch (e: any) { setError(e?.message || "Examination workspace could not be loaded."); }
     finally { setBusy(false); setRefreshing(false); }
@@ -94,8 +95,8 @@ export default function ExaminationsScreen() {
       <Text style={styles.eyebrow}>SECUREID · ACADEMICS</Text><Text style={styles.title}>Examination management</Text>
       <Text style={styles.subtitle}>Create exam schedules, add subjects, manage registration stages and publish results after marks are complete.</Text>
       {busy ? <View style={styles.loading}><ActivityIndicator color={colors.accent}/><Text style={styles.muted}>Loading examinations…</Text></View> : null}
-      {!busy && error ? <View style={styles.notice}><Text style={styles.error}>{error}</Text><Pressable onPress={() => load()}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
-      {!busy && !error ? <>
+      {!busy && error ? <View style={styles.notice}><Text style={styles.error}>{error}</Text><Pressable onPress={() => load()}><Text style={styles.retry}>Refresh data</Text></Pressable></View> : null}
+      {!busy && loaded ? <>
         <View style={styles.form}>
           <Text style={styles.formTitle}>Create examination</Text>
           <Text style={styles.label}>Exam title</Text><TextInput accessibilityLabel="Exam title" value={examDraft.title} onChangeText={value => setExamDraft(current => ({ ...current, title: value }))} placeholder="e.g. Annual Examination" placeholderTextColor={colors.muted} style={styles.input} editable={!saving}/>
