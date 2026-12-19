@@ -348,8 +348,9 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
         try {
           if (isDocumentObjectStorageEnabled()) {
             if (await encryptedDocumentExists(candidate)) { await deleteEncryptedDocument(candidate); filesRemoved += 1; }
-          } else if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-            fs.unlinkSync(candidate); filesRemoved += 1;
+          } else {
+            try { fs.unlinkSync(candidate); filesRemoved += 1; }
+            catch (error) { if (error?.code !== "ENOENT") throw error; }
           }
         } catch {}
       }
@@ -438,8 +439,9 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
         try {
           if (isDocumentObjectStorageEnabled()) {
             if (await encryptedDocumentExists(candidate)) { await deleteEncryptedDocument(candidate); filesRemoved += 1; }
-          } else if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-            fs.unlinkSync(candidate); filesRemoved += 1;
+          } else {
+            try { fs.unlinkSync(candidate); filesRemoved += 1; }
+            catch (error) { if (error?.code !== "ENOENT") throw error; }
           }
         } catch {}
       }
