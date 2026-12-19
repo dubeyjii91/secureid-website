@@ -60,7 +60,7 @@ Owner-only and MFA-protected controls include:
 | Production hosting | Railway SecureID service; PR #261 is deployed. Railway HTTP records show repeated `/api/health/ready` HTTP 200 responses on 2026-12-14; the service has application sleep enabled, so cold-start behavior remains an operational check |
 | Database | SQLite on the existing persistent volume |
 | PostgreSQL | Read-only migration preflight and migration plan only; no live PostgreSQL service or database switch |
-| Object storage | Railway bucket exists, but the app's document storage path is not yet integrated with that bucket/R2 |
+| Object storage | Encrypted S3-compatible mirror adapter, signed requests, missing-local recovery, deletion cleanup and idempotent backfill are implemented; the existing Railway bucket is provisioned in Singapore. Runtime mirror remains disabled until storage usage is explicitly approved; local persistent volume remains primary. |
 | Encrypted backups | Existing encrypted backup/restore capability is present |
 | Off-site scheduled backup | Private backup-vault workflow is active; run #39 passed on 2026-12-14 after artifact manifest/hash verification and isolated restore. SQLite integrity and mapping checks passed, but the source artifact contained zero active document records and zero blobs. Private vault artifacts retain for 30 days; the separate app-repository artifact retains for 7 days. Real user-document recovery is still unproven. |
 | Payment gateway | Razorpay integration work is not active for live collection; merchant onboarding/KYC and provider secrets are prerequisites. No payment may be treated as paid without a verified gateway event. |
