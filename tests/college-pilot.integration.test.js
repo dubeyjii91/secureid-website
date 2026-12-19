@@ -760,6 +760,8 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   assert.equal((await wardenAfterSubscriptionChange.json()).memberships[0].role, "warden", "Subscription changes must not alter institution roles.");
 
   const lifecycleNow=new Date().toISOString();
+  const membershipsBeforeOffboarding=Number(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a'").get().n);
+  const activeMembershipsBeforeOffboarding=Number(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a' AND status='active'").get().n);
   database.prepare("INSERT INTO institution_staff_invitations(id,institution_id,email,token_hash,invited_by,expires_at,created_at) VALUES(?,?,?,?,?,?,?)")
     .run("pending-invite","college-a","newstaff@example.test","pending-invite-hash","user-a",new Date(Date.now()+86400000).toISOString(),lifecycleNow);
   database.prepare("INSERT INTO institution_review_submissions(id,institution_id,student_user_id,document_id,purpose,status,consented_at,consent_version,file_access_consented_at,file_access_consent_version,file_access_expires_at,created_at,updated_at) VALUES(?,?,?,?,?,'submitted',?,'college-review-v1',?,'college-review-file-v1',?,?,?)")
@@ -781,7 +783,7 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   const offboardConsent=database.prepare("SELECT file_access_consented_at FROM institution_review_submissions WHERE id='offboard-review'").get();
   assert.equal(offboardConsent.file_access_consented_at,null);
   assert.equal(database.prepare("SELECT status FROM institution_attendance_sessions WHERE id='offboard-session'").get().status,"closed");
-  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a'").get().n,4,"offboarding retains all membership records");
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a'").get().n,membershipsBeforeOffboarding,"offboarding retains all membership records");
   const reenableWhileOffboarded=await fetch(base+"/api/admin/institutions/college-a/memberships/membership-a",{
     method:"PATCH",headers:headers("user-a",true,"owner"),body:JSON.stringify({status:"active"})
   });
@@ -795,7 +797,7 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   });
   assert.equal(reactivateResponse.status,200,await reactivateResponse.clone().text());
   assert.equal(database.prepare("SELECT status FROM institution_lifecycle WHERE institution_id='college-a'").get().status,"active");
-  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a' AND status='active'").get().n,4,"reactivation restores only memberships that were active before offboarding");
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a' AND status='active'").get().n,activeMembershipsBeforeOffboarding,"reactivation restores only memberships that were active before offboarding");
   assert.equal(database.prepare("SELECT status FROM institution_subscriptions WHERE institution_id='college-a'").get().status,"active");
   assert.ok(database.prepare("SELECT revoked_at FROM institution_staff_invitations WHERE id='pending-invite'").get().revoked_at,"revoked invitation links must not be restored");
   assert.equal(database.prepare("SELECT file_access_consented_at FROM institution_review_submissions WHERE id='offboard-review'").get().file_access_consented_at,null,"revoked document consent must not be restored");
