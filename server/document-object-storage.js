@@ -142,12 +142,10 @@ export async function writeEncryptedDocument(localPath, encryptedJson, env = pro
     throw error;
   }
   closeSync(descriptor);
-  try {
-    await mirrorEncryptedDocument(localPath, env, fetchImpl);
-  } catch (error) {
-    rmSync(safePath, { force: true });
-    throw error;
-  }
+  // Keep the encrypted local primary intact if the secondary mirror is
+  // temporarily unavailable. The request still fails before its DB row is
+  // committed, so the orphaned encrypted blob is inaccessible and recoverable.
+  await mirrorEncryptedDocument(localPath, env, fetchImpl);
 }
 
 export async function readEncryptedDocument(localPath, env = process.env, fetchImpl = fetch) {
@@ -167,15 +165,15 @@ export async function readEncryptedDocument(localPath, env = process.env, fetchI
 export async function deleteEncryptedDocument(localPath, env = process.env, fetchImpl = fetch) {
   const safePath = assertLocalDocumentPath(localPath, env);
   const config = storageConfig(env);
+  let localDeleted = false;
+  try { rmSync(safePath); localDeleted = true; }
+  catch (error) { if (error?.code !== "ENOENT") throw error; }
   let objectDeleted = false;
   if (config.enabled) {
     const response = await objectRequest(config, "DELETE", objectKeyFor(safePath), Buffer.alloc(0), fetchImpl);
     if (!response.ok && response.status !== 404) throw new Error("Encrypted object-storage delete failed with HTTP " + response.status + ".");
     objectDeleted = response.status !== 404;
   }
-  let localDeleted = false;
-  try { rmSync(safePath); localDeleted = true; }
-  catch (error) { if (error?.code !== "ENOENT") throw error; }
   return objectDeleted || localDeleted;
 }
 
