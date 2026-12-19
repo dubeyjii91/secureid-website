@@ -8,32 +8,21 @@ const hmac = (key, value, encoding) => createHmac("sha256", key).update(value).d
 function storageConfig(env = process.env) {
   const enabled = String(env.DOCUMENT_OBJECT_STORAGE_ENABLED || "").toLowerCase() === "true";
   if (!enabled) return { enabled: false };
-  const endpoint = String(env.DOCUMENT_OBJECT_STORAGE_ENDPOINT || "").trim();
-  const bucket = String(env.DOCUMENT_OBJECT_STORAGE_BUCKET || "").trim();
-  const region = String(env.DOCUMENT_OBJECT_STORAGE_REGION || "auto").trim();
   const accessKeyId = String(env.DOCUMENT_OBJECT_STORAGE_ACCESS_KEY_ID || "").trim();
   const secretAccessKey = String(env.DOCUMENT_OBJECT_STORAGE_SECRET_ACCESS_KEY || "").trim();
-  const urlStyle = String(env.DOCUMENT_OBJECT_STORAGE_URL_STYLE || "virtual-host").trim();
-  if (!endpoint || !bucket || !region || !accessKeyId || !secretAccessKey) {
-    throw new Error("Encrypted object storage is enabled but its S3 connection variables are incomplete.");
+  if (!accessKeyId || !secretAccessKey) {
+    throw new Error("Encrypted object storage is enabled but its Railway access credentials are incomplete.");
   }
-  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) throw new Error("Object-storage bucket name is invalid.");
-  if (!/^[a-z0-9-]{1,32}$/.test(region)) throw new Error("Object-storage signing region is invalid.");
-  if (!["virtual-host", "path"].includes(urlStyle)) throw new Error("Unsupported object-storage URL style.");
-  const parsed = new URL(endpoint);
-  if (env.NODE_ENV === "production" && parsed.hostname !== "t3.storageapi.dev") {
-    throw new Error("Production encrypted object storage must use the approved Railway endpoint.");
-  }
-  if (env.NODE_ENV === "production" && (parsed.port || (parsed.pathname && parsed.pathname !== "/"))) {
-    throw new Error("Production object-storage endpoint must use the standard HTTPS origin.");
-  }
-  if (parsed.protocol !== "https:" && !(env.NODE_ENV !== "production" && parsed.protocol === "http:")) {
-    throw new Error("Encrypted object storage requires HTTPS in production.");
-  }
-  if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error("Object-storage endpoint must not contain credentials, query parameters, or a fragment.");
-  return { enabled, endpoint: parsed, bucket, region, accessKeyId, secretAccessKey, urlStyle };
+  return {
+    enabled: true,
+    endpoint: new URL("https://t3.storageapi.dev"),
+    bucket: "secureid-documents-prod",
+    region: "auto",
+    accessKeyId,
+    secretAccessKey,
+    urlStyle: "virtual-host",
+  };
 }
-
 function objectKeyFor(localPath) {
   const name = path.basename(String(localPath || ""));
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/i.test(name)) {
