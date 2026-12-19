@@ -312,7 +312,20 @@ export function startAutomaticBackup(){
     },20_000).unref();
   }
   const intervalHours=Math.max(1,Number(process.env.BACKUP_INTERVAL_HOURS||24));
-  const run=async()=>{ try{ const result=await runEncryptedBackupWithObjectStorage(); console.log(JSON.stringify({level:result.documentStorageReconciled?"info":"warn",event:"encrypted_backup_completed",file:status.lastFile,documentCount:result.documentCount,databaseDocumentRecordCount:result.databaseDocumentRecordCount,documentStorageReconciled:result.documentStorageReconciled})); }catch(error){ console.error(JSON.stringify({level:"error",event:"encrypted_backup_failed",errorType:error?.name||"Error"})); } };
+  let automaticBackupRunning=false;
+  const run=async()=>{
+    if(automaticBackupRunning){
+      console.warn(JSON.stringify({level:"warn",event:"encrypted_backup_skipped",reason:"previous_backup_still_running"}));
+      return;
+    }
+    automaticBackupRunning=true;
+    try{
+      const result=await runEncryptedBackupWithObjectStorage();
+      console.log(JSON.stringify({level:result.documentStorageReconciled?"info":"warn",event:"encrypted_backup_completed",file:status.lastFile,documentCount:result.documentCount,databaseDocumentRecordCount:result.databaseDocumentRecordCount,documentStorageReconciled:result.documentStorageReconciled}));
+    }catch(error){
+      console.error(JSON.stringify({level:"error",event:"encrypted_backup_failed",errorType:error?.name||"Error"}));
+    }finally{automaticBackupRunning=false;}
+  };
   // Create a verified encrypted backup shortly after startup so a new deployment
   // does not remain without a recovery point for the first five minutes.
   setTimeout(run,10_000).unref();
