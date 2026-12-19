@@ -40,6 +40,7 @@ function fixture(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = {
     NODE_ENV: "test",
+    DOCUMENT_STORAGE_PATH: root,
     DOCUMENT_OBJECT_STORAGE_ENABLED: "true",
     DOCUMENT_OBJECT_STORAGE_ACCESS_KEY_ID: "test-access-key",
     DOCUMENT_OBJECT_STORAGE_SECRET_ACCESS_KEY: "test-secret-key",
