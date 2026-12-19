@@ -2010,6 +2010,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
     try {
       const institutionId=String(req.params.institutionId||""),actor=getInstitutionMembership(req.user.id,institutionId);
       if(!hasInstitutionRole(actor,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
+      if(!hasInstitutionFeature(institutionId,"staff_management")) return res.status(403).json({success:false,message:"Staff management is not enabled for this institution."});
       const invitations=database.prepare("SELECT id,email,expires_at AS expiresAt,accepted_at AS acceptedAt,revoked_at AS revokedAt,created_at AS createdAt FROM institution_staff_invitations WHERE institution_id=? ORDER BY created_at DESC LIMIT 100").all(institutionId);
       res.setHeader("Cache-Control","private, no-store");return res.json({success:true,invitations});
     } catch(error){next(error);}
@@ -2018,8 +2019,12 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
     try {
       const institutionId=String(req.params.institutionId||""),actor=getInstitutionMembership(req.user.id,institutionId);
       if(!hasInstitutionRole(actor,"institution_admin")) return res.status(403).json({success:false,message:"Active Institution Admin access is required."});
-      const now=new Date().toISOString(),result=database.prepare("UPDATE institution_staff_invitations SET revoked_at=? WHERE id=? AND institution_id=? AND accepted_at IS NULL AND revoked_at IS NULL").run(now,String(req.params.invitationId||""),institutionId);
+      if(!hasInstitutionFeature(institutionId,"staff_management")) return res.status(403).json({success:false,message:"Staff management is not enabled for this institution."});
+      const now=new Date().toISOString(),invitationId=String(req.params.invitationId||"");
+      const result=database.prepare("UPDATE institution_staff_invitations SET revoked_at=? WHERE id=? AND institution_id=? AND accepted_at IS NULL AND revoked_at IS NULL").run(now,invitationId,institutionId);
       if(!result.changes) return res.status(404).json({success:false,message:"A pending invitation was not found."});
+      if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_STAFF_INVITATION_REVOKED",req);
+      res.setHeader("Cache-Control","private, no-store");
       return res.json({success:true,revoked:true});
     } catch(error){next(error);}
   });
