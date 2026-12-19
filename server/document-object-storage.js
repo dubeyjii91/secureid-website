@@ -33,14 +33,14 @@ function assertLocalDocumentPath(localPath, env = process.env) {
   const root = path.resolve(explicit || (volume
     ? path.join(volume, "secureid-documents")
     : env.NODE_ENV === "production" ? "/data/secureid-documents" : "./data/secureid-documents"));
-  const candidate = path.resolve(String(localPath || ""));
-  const relative = path.relative(root, candidate);
-  if (!localPath || relative === "" || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
-    throw new Error("Encrypted document path is outside the configured storage directory.");
+  const name = path.basename(String(localPath || ""));
+  if (!/^[A-Za-z0-9._-]{1,120}\\.json$/.test(name) || name === "." || name === "..") {
+    throw new Error("Encrypted document filename is invalid.");
   }
-  return candidate;
+  // Resolve only the validated filename under the configured root; never use
+  // a directory supplied by a database row or request.
+  return path.join(root, name);
 }
-
 function objectKeyFor(localPath) {
   const name = path.basename(String(localPath || ""));
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/i.test(name)) {
