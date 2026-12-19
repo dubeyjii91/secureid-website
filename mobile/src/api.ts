@@ -594,11 +594,16 @@ export async function archiveInstitutionSchoolPost(institutionId: string, postId
 export type InstitutionExam = { id: string; title: string; academicYear: string; term?: string | null; registrationOpenAt?: string | null; registrationCloseAt?: string | null; startsAt: string; endsAt: string; feeClearanceRequired: number | boolean; status: "draft" | "registration_open" | "scheduled" | "marks_entry" | "published" | "cancelled" };
 export type InstitutionExamSubject = { id: string; examId: string; subjectCode: string; title: string; examDate: string; startsAt: string; endsAt: string; venue?: string | null; totalMarksHundredths: number; passingMarksHundredths: number };
 export type InstitutionExamRegistration = { id: string; examId: string; examTitle: string; rollNumber?: string | null; status: string; registeredAt: string };
+export type InstitutionExamMark = { examId: string; subjectId: string; subjectTitle: string; marksHundredths: number; totalMarksHundredths: number; passingMarksHundredths: number };
 export async function getInstitutionExaminations(institutionId: string) {
   const id = encodeURIComponent(institutionId);
-  const result = await request<{ success: boolean; exams: InstitutionExam[]; subjects: InstitutionExamSubject[]; registrations: InstitutionExamRegistration[] }>(`/api/institutions/${id}/examinations`);
-  if (!result.success || !Array.isArray(result.exams) || !Array.isArray(result.subjects) || !Array.isArray(result.registrations)) throw new Error("Examination data could not be loaded.");
+  const result = await request<{ success: boolean; exams: InstitutionExam[]; subjects: InstitutionExamSubject[]; registrations: InstitutionExamRegistration[]; marks: InstitutionExamMark[] }>(`/api/institutions/${id}/examinations`);
+  if (!result.success || !Array.isArray(result.exams) || !Array.isArray(result.subjects) || !Array.isArray(result.registrations) || !Array.isArray(result.marks)) throw new Error("Examination data could not be loaded.");
   return result;
+}
+export async function registerForInstitutionExam(institutionId: string, examId: string) {
+  const id = encodeURIComponent(institutionId), exam = encodeURIComponent(examId);
+  return request<{ success: boolean; registration: { id: string; status: string } }>(`/api/institutions/${id}/examinations/${exam}/register`, { method: "POST", body: JSON.stringify({}) });
 }
 export async function createInstitutionExam(institutionId: string, exam: { title: string; academicYear: string; term?: string; registrationOpenAt?: string; registrationCloseAt?: string; startsAt: string; endsAt: string; feeClearanceRequired: boolean }) {
   const id = encodeURIComponent(institutionId);
