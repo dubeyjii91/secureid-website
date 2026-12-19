@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isDocumentObjectStorageEnabled, deleteEncryptedDocument } from "./document-object-storage.js";
+import { deleteEncryptedDocument } from "./document-object-storage.js";
 import { createDecipheriv, createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
@@ -508,14 +508,7 @@ export function registerTestInstitutionCleanup({ app, database, requireAuth, req
       if (!candidate.startsWith(documentRoot + path.sep)) continue;
       const stillReferenced = database.prepare("SELECT 1 FROM secure_documents WHERE encrypted_path=? LIMIT 1").get(rawPath);
       if (stillReferenced) continue;
-      try {
-        if (isDocumentObjectStorageEnabled()) {
-          await deleteEncryptedDocument(candidate); encryptedFilesRemoved += 1;
-        } else {
-          try { fs.unlinkSync(candidate); encryptedFilesRemoved += 1; }
-          catch (error) { if (error?.code !== "ENOENT") throw error; }
-        }
-      } catch {}
+      try { if (await deleteEncryptedDocument(candidate)) encryptedFilesRemoved += 1; } catch {}
     }
 
     res.setHeader("Cache-Control", "private, no-store");
