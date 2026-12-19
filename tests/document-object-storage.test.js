@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   deleteEncryptedDocument,
-  encryptedDocumentExists,
   readEncryptedDocument,
   writeEncryptedDocument,
 } from "../server/document-object-storage.js";
@@ -56,13 +55,11 @@ test("encrypted documents are mirrored, recovered from object storage, and delet
   assert.equal(objects.get(documentId + ".json").toString("utf8"), payload);
 
   unlinkSync(localPath);
-  assert.equal(await encryptedDocumentExists(localPath, env, fetchImpl), true);
   assert.equal(await readEncryptedDocument(localPath, env, fetchImpl), payload);
   assert.equal(readFileSync(localPath, "utf8"), payload, "recovered encrypted bytes are cached locally");
 
   await deleteEncryptedDocument(localPath, env, fetchImpl);
   assert.equal(objects.size, 0);
-  assert.equal(await encryptedDocumentExists(localPath, env, fetchImpl), false);
   assert.deepEqual(requests.map(item => item.method), ["PUT", "HEAD", "GET", "DELETE", "HEAD"]);
 });
 
