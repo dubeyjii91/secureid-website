@@ -2265,6 +2265,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       try {
         database.prepare("UPDATE institution_memberships SET status='active',updated_at=? WHERE institution_id=? AND id IN (SELECT membership_id FROM institution_lifecycle_memberships WHERE institution_id=? AND previous_status='active')").run(now,institutionId,institutionId);
         if(lifecycle.previous_subscription_status) database.prepare("UPDATE institution_subscriptions SET status=?,plan_key=COALESCE(?,plan_key),features_json=COALESCE(?,features_json),updated_by=?,updated_at=? WHERE institution_id=?").run(lifecycle.previous_subscription_status,lifecycle.previous_plan_key,lifecycle.previous_features_json,req.user.id,now,institutionId);
+        database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,from_status,to_status,created_at) SELECT lower(hex(randomblob(16))),m.institution_id,m.id,?,m.user_id,'institution_reactivated','suspended','active',? FROM institution_memberships m JOIN institution_lifecycle_memberships s ON s.institution_id=m.institution_id AND s.membership_id=m.id WHERE m.institution_id=?").run(req.user.id,now,institutionId);
         database.prepare("UPDATE institution_lifecycle SET status='active',reactivated_by=?,reactivated_at=?,updated_at=? WHERE institution_id=?").run(req.user.id,now,now,institutionId);
         database.prepare("DELETE FROM institution_lifecycle_memberships WHERE institution_id=?").run(institutionId);
         database.exec("COMMIT");
