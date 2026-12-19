@@ -126,7 +126,7 @@ export default function SchoolWorkspaceScreen() {
 
   const saveTimetable = async () => {
     if (!membership || !timetableDraft.courseId) return;
-    if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(timetableDraft.startsAt) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(timetableDraft.endsAt) || timetableDraft.startsAt >= timetableDraft.endsAt) {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(timetableDraft.startsAt) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(timetableDraft.endsAt) || timetableDraft.startsAt >= timetableDraft.endsAt) {
       setModuleError("Enter a valid time range. End time must be after start time.");
       return;
     }
