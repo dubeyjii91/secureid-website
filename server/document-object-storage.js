@@ -17,6 +17,8 @@ function storageConfig(env = process.env) {
   if (!endpoint || !bucket || !region || !accessKeyId || !secretAccessKey) {
     throw new Error("Encrypted object storage is enabled but its S3 connection variables are incomplete.");
   }
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) throw new Error("Object-storage bucket name is invalid.");
+  if (!/^[a-z0-9-]{1,32}$/.test(region)) throw new Error("Object-storage signing region is invalid.");
   if (!["virtual-host", "path"].includes(urlStyle)) throw new Error("Unsupported object-storage URL style.");
   const parsed = new URL(endpoint);
   if (parsed.protocol !== "https:" && !(env.NODE_ENV !== "production" && parsed.protocol === "http:")) {
