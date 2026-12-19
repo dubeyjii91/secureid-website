@@ -4,6 +4,10 @@ import path from "node:path";
 
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const hmac = (key, value, encoding) => createHmac("sha256", key).update(value).digest(encoding);
+const missingDocumentStorageError = () => Object.assign(
+  new Error("Encrypted document storage object is unavailable."),
+  { code: "DOCUMENT_STORAGE_NOT_FOUND" }
+);
 
 function storageConfig(env = process.env) {
   const enabled = String(env.DOCUMENT_OBJECT_STORAGE_ENABLED || "").toLowerCase() === "true";
@@ -113,10 +117,10 @@ export async function readEncryptedDocument(localPath, env = process.env, fetchI
   try { return readFileSync(localPath, "utf8"); }
   catch (error) { if (error?.code !== "ENOENT") throw error; }
   const config = storageConfig(env);
-  if (!config.enabled) throw new Error("Encrypted document storage object is unavailable.");
+  if (!config.enabled) throw missingDocumentStorageError();
   const key = objectKeyFor(localPath);
   const response = await objectRequest(config, "GET", key, Buffer.alloc(0), fetchImpl);
-  if (response.status === 404) throw new Error("Encrypted document storage object is unavailable.");
+  if (response.status === 404) throw missingDocumentStorageError();
   if (!response.ok) throw new Error("Encrypted object-storage read failed with HTTP " + response.status + ".");
   const encrypted = Buffer.from(await response.arrayBuffer());
   if (!encrypted.length || encrypted.length > 12 * 1024 * 1024) throw new Error("Encrypted object-storage payload has an invalid size.");
