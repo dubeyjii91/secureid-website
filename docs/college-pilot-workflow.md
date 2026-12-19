@@ -6,7 +6,7 @@ SecureID reuses the existing Document Vault and selective identity-sharing contr
 
 - Authenticated users can submit non-sensitive college pilot interest. Request data is encrypted at rest and visible only to the submitting account.
 - Institutions and memberships use the roles `student`, `reviewer`, `institution_admin`, and `read_only`.
-- Memberships are provisioned only by a trusted SecureID owner with verified MFA. The owner console can create institutions, provision memberships, and suspend/reactivate memberships. Provisioning and membership changes are audited.
+- Memberships are provisioned only by a trusted SecureID owner with verified MFA. The owner console can create institutions, provision memberships, and suspend/reactivate memberships. Provisioning and membership changes are audited. Institution offboarding is also owner-only and reversible: it suspends active memberships and the subscription, revokes pending staff invitations, student-authorized file previews and parent links, and closes open attendance sessions. Reactivation restores only memberships that were active before offboarding; revoked invitations and file consents remain revoked. All academic, student, financial and audit records are retained; no automatic deletion is performed.
 - Students with an active student membership can select a document already in their own SecureID Vault, choose a limited purpose, and explicitly consent to submit a metadata reference to the institution.
 - Reviewers and institution administrators with active memberships can view their institution's queue and record `needs_correction`, `approved`, or `rejected` administrative outcomes. Read-only members can view but cannot change status.
 - Students can view their own submission status and encrypted review note, inspect audit history, and withdraw open submissions.
@@ -28,6 +28,12 @@ An institution's `approved` or `rejected` status is only an administrative workf
 
 Pilot-interest forms must contain only a college name, general role/population/workflow preferences, and a short non-sensitive note. Never enter student names, identity numbers, document images, OTPs, passwords, or other sensitive personal data in the interest form.
 
+
+## Institution offboarding and reactivation
+
+The SecureID Owner can offboard an institution only after typing its exact name and providing an audited reason. The operation suspends all currently active memberships and the institution subscription, revokes pending staff invitations, revokes parent links and student file-preview consent, and closes open attendance sessions. No student, academic, fee, attendance, certificate, or audit record is automatically deleted.
+
+Reactivation requires the exact institution name. It restores only memberships that were active immediately before offboarding and restores the prior subscription state and entitlements. Suspended memberships stay suspended; invitation tokens and file-preview consents remain revoked and must be newly issued/authorized. Offboarding and reactivation are audited. This technical lifecycle does not define a legally approved retention period: the institution's data-processing agreement and applicable legal/privacy review must determine retention and deletion timelines before real student data is processed.
 
 ## Institution partnership and connection gate
 
