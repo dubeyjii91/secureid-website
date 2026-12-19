@@ -1462,7 +1462,7 @@ export function registerProductionFeatures({
       const identity=database.prepare("SELECT id,created_at AS createdAt,expires_at AS expiresAt,revoked_at AS revokedAt,accessed_at AS accessedAt,access_count AS accessCount,share_reason AS shareReason,encrypted_payload AS encryptedPayload FROM secure_shares WHERE user_id=? ORDER BY created_at DESC LIMIT 100").all(req.user.id).map(row=>{
         let claims=[];
         let contextLabel="";
-        try { const payload=jsonDecrypt(JSON.parse(row.encryptedPayload),key); claims=Object.keys(payload.claims || {}); contextLabel=payload.contextLabel || ""; } catch {}
+        try { const payload=jsonDecrypt(JSON.parse(row.encryptedPayload),key); claims=Object.keys(payload.claims || {}); if(payload.institutionCredentialId) claims.push("institutionCredential"); contextLabel=payload.contextLabel || ""; } catch {}
         return {id:String(row.id),type:"identity",createdAt:row.createdAt,expiresAt:row.expiresAt,revokedAt:row.revokedAt,accessedAt:row.accessedAt,accessCount:Number(row.accessCount||0),contextLabel,claims,verificationBadge:{verified:false,label:"Shared by account owner",assurance:"Identity claims have not been independently verified."}};
       });
       const documents=database.prepare("SELECT s.id,s.created_at AS createdAt,s.expires_at AS expiresAt,s.revoked_at AS revokedAt,s.accessed_at AS accessedAt,s.access_count AS accessCount,s.share_reason AS shareReason,d.original_name AS name FROM secure_document_shares s JOIN secure_documents d ON d.id=s.document_id WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 100").all(req.user.id).map(row=>({id:String(row.id),type:"document",name:row.name,createdAt:row.createdAt,expiresAt:row.expiresAt,revokedAt:row.revokedAt,accessedAt:row.accessedAt,accessCount:Number(row.accessCount||0),contextLabel:row.shareReason||""}));
@@ -1553,7 +1553,25 @@ app.post("/api/wallet/lock", enforceSameOrigin, requireAuth, requireMfaProductio
   }
 });
 
-app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
+app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req,res,next)=>{
+    res.setHeader("Cache-Control","private, no-store");
+    res.setHeader("Pragma","no-cache");
+    try{
+      const credentials=database.prepare(`
+        SELECT c.id AS certificateId,c.institution_id AS institutionId,i.name AS institutionName,
+          c.certificate_type AS certificateType,c.serial_number AS serialNumber,
+          c.student_name AS studentName,c.student_number AS studentNumber,c.purpose,c.issued_at AS issuedAt
+        FROM institution_certificates c
+        JOIN institutions i ON i.id=c.institution_id
+        JOIN institution_memberships m ON m.institution_id=c.institution_id AND m.user_id=c.student_user_id AND m.role='student'
+        WHERE c.student_user_id=? AND c.revoked_at IS NULL AND m.status='active'
+        ORDER BY c.issued_at DESC LIMIT 100
+      `).all(req.user.id);
+      return res.json({success:true,credentials});
+    }catch(error){next(error);}
+  });
+
+  app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
     try{
       enforceShareRateLimit(database, req, req.user.id);
       assertWalletUnlocked(req.user.id);
@@ -1565,18 +1583,15 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
         });
       }
 
-      const row=database.prepare(
-        "SELECT encrypted_data FROM identity_profiles WHERE user_id=?"
-      ).get(req.user.id);
-
-      if(!row){
-        return res.status(404).json({
-          success:false,
-          message:"Identity profile not found."
-        });
+      const institutionCredentialId=String(req.body?.institutionCredentialId||"").trim();
+      let institutionCredential=null;
+      if(institutionCredentialId){
+        institutionCredential=database.prepare("SELECT c.id,c.institution_id AS institutionId,c.student_user_id AS studentUserId,c.certificate_type AS certificateType,c.serial_number AS serialNumber,c.student_name AS studentName,c.student_number AS studentNumber,c.purpose,c.issued_at AS issuedAt,i.name AS institutionName FROM institution_certificates c JOIN institutions i ON i.id=c.institution_id JOIN institution_memberships m ON m.institution_id=c.institution_id AND m.user_id=c.student_user_id AND m.role='student' WHERE c.id=? AND c.student_user_id=? AND c.revoked_at IS NULL AND m.status='active'").get(institutionCredentialId,req.user.id);
+        if(!institutionCredential) return res.status(404).json({success:false,code:"ACTIVE_INSTITUTION_CREDENTIAL_REQUIRED",message:"Only an active, non-revoked institution-issued credential linked to your account can be shared."});
       }
-
-      const profile=jsonDecrypt(JSON.parse(row.encrypted_data),key);
+      const row=database.prepare("SELECT encrypted_data FROM identity_profiles WHERE user_id=?").get(req.user.id);
+      if(!row&&!institutionCredential) return res.status(404).json({success:false,message:"Identity profile not found."});
+      const profile=row?jsonDecrypt(JSON.parse(row.encrypted_data),key):{};
       const share_reason=String(req.body?.share_reason || "").trim().replace(/\s+/g," ");
       if(share_reason.length>160) return res.status(400).json({success:false,message:"Share share_reason must be 160 characters or fewer."});
       const selected={};
@@ -1607,10 +1622,10 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
         }
       }
 
-      if(!Object.values(selected).some((value)=>String(value ?? "").trim())){
+      if(!Object.values(selected).some((value)=>String(value ?? "").trim())&&!institutionCredential){
         return res.status(400).json({
           success:false,
-          message:"Select at least one identity field to share."
+          message:"Select at least one identity field or an institution-issued credential to share."
         });
       }
 
@@ -1618,6 +1633,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       const expiresAt=new Date(now+SHARE_TTL_MS);
       const token=crypto.randomBytes(32).toString("base64url");
 
+      if(shareFields.some(field=>typeof req.body?.[field]==="boolean")){
       database.prepare(`
         UPDATE wallet_settings SET
           share_name=?,
@@ -1646,6 +1662,7 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
         req.body?.verificationStatus===true?1:0,
         req.user.id
       );
+      }
 
       database.prepare(`
         INSERT INTO secure_shares
@@ -1657,7 +1674,8 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
         JSON.stringify(jsonEncrypt({
           claims:selected,
           ownerUserId:req.user.id,
-          contextLabel:share_reason
+          contextLabel:share_reason,
+          institutionCredentialId:institutionCredential?.id || null
         },key)),
         new Date(now).toISOString(),
         expiresAt.toISOString(),
@@ -1725,6 +1743,32 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       }
 
       const payload=jsonDecrypt(JSON.parse(row.encrypted_payload),key);
+      let institutionCredential=null,credentialVerification=null;
+      if(payload.institutionCredentialId){
+        const credential=database.prepare(`
+          SELECT c.certificate_type AS certificateType,c.serial_number AS serialNumber,
+            c.student_name AS studentName,c.student_number AS studentNumber,c.purpose,
+            c.issued_at AS issuedAt,i.name AS institutionName
+          FROM institution_certificates c
+          JOIN institutions i ON i.id=c.institution_id
+          JOIN institution_memberships m ON m.institution_id=c.institution_id AND m.user_id=c.student_user_id AND m.role='student'
+          WHERE c.id=? AND c.student_user_id=? AND c.revoked_at IS NULL AND m.status='active'
+        `).get(payload.institutionCredentialId,payload.ownerUserId);
+        if(credential){
+          institutionCredential=credential;
+          credentialVerification={
+            verified:true,
+            label:"Institution-issued credential",
+            assurance:"This credential is currently active in the issuing institution's SecureID registry. It is not a government identity verification."
+          };
+        }else{
+          credentialVerification={
+            verified:false,
+            label:"Institution credential is no longer active",
+            assurance:"The issuing institution revoked this credential or the student's institution membership is no longer active."
+          };
+        }
+      }
 
       database.prepare("UPDATE secure_shares SET accessed_at=?, access_count=COALESCE(access_count,0)+1 WHERE token_hash=?").run(new Date().toISOString(),shareTokenHash(token));
       logEvent(payload.ownerUserId,"IDENTITY_SHARE_ACCESSED",req);
@@ -1735,6 +1779,8 @@ app.post("/api/wallet/share",enforceSameOrigin,requireAuth,requireMfaProduction,
       res.json({
         success:true,
         claims:payload.claims,
+        institutionCredential,
+        credentialVerification,
         contextLabel:payload.contextLabel || "",
         verificationBadge:{
           verified:false,

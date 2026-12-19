@@ -4,20 +4,22 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
-import { API_BASE_URL, createDocumentShare, listDocuments, listShares, revokeShare, type DocumentRecord, type ShareRecord } from "../src/api";
+import { API_BASE_URL, createDocumentShare, createInstitutionCredentialShare, getIssuedCredentials, listDocuments, listShares, revokeShare, type DocumentRecord, type InstitutionIssuedCredential, type ShareRecord } from "../src/api";
 
 export default function ShareScreen() {
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [shares, setShares] = useState<ShareRecord[]>([]);
+  const [credentials, setCredentials] = useState<InstitutionIssuedCredential[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [docs, links] = await Promise.all([listDocuments(), listShares()]);
+      const [docs, links, issued] = await Promise.all([listDocuments(), listShares(), getIssuedCredentials()]);
       setDocuments(docs.documents || []);
       setShares(links.shares || []);
+      setCredentials(issued || []);
     } catch (error: any) {
       if (error?.status === 401) router.replace("/login");
       else if (error?.status === 403) router.replace("/mfa");
@@ -36,6 +38,26 @@ export default function ShareScreen() {
       await load();
     } catch (error: any) {
       Alert.alert("Share creation failed", error?.message || "Please try again.");
+    } finally { setBusyId(""); }
+  }
+
+  function confirmShareCredential(credential: InstitutionIssuedCredential) {
+    Alert.alert(
+      "Share institution-issued credential?",
+      "The secure link will reveal the institution, credential type, serial number, student name and number, purpose, and issue date. It expires in 15 minutes and can be revoked. Continue?",
+      [{ text: "Cancel", style: "cancel" }, { text: "Create secure link", onPress: () => { void shareCredential(credential); } }]
+    );
+  }
+
+  async function shareCredential(credential: InstitutionIssuedCredential) {
+    setBusyId(credential.certificateId);
+    try {
+      const result = await createInstitutionCredentialShare(credential.certificateId);
+      const url = API_BASE_URL + "/share/" + result.shareToken;
+      await Share.share({ title: "SecureID credential: " + credential.certificateType, message: "Institution-issued credential verification link (expires " + new Date(result.shareExpiresAt).toLocaleString() + "):\n" + url });
+      await load();
+    } catch (error: any) {
+      Alert.alert("Credential share failed", error?.message || "Please try again.");
     } finally { setBusyId(""); }
   }
 
@@ -59,7 +81,7 @@ export default function ShareScreen() {
         <Pressable onPress={() => router.back()} style={styles.back}><Ionicons name="arrow-back" size={20} color={colors.text}/><Text style={styles.backText}>Back</Text></Pressable>
         <View style={styles.iconWrap}><Ionicons name="share-social-outline" size={29} color={colors.accent}/></View>
         <Text style={styles.title}>Secure sharing</Text>
-        <Text style={styles.subtitle}>Create expiring links for your documents and revoke access whenever you need to. The server enforces expiry and ownership.</Text>
+        <Text style={styles.subtitle}>Share your Document Vault files or institution-issued student credentials with expiring links. You can revoke each link whenever you need to.</Text>
         <Text style={styles.sectionTitle}>Create a document link</Text>
         {loading ? <ActivityIndicator color={colors.accent} style={{margin:22}}/> : documents.length === 0 ? (
           <View style={styles.empty}><Text style={styles.emptyText}>Upload a document to your vault before sharing it.</Text></View>
@@ -72,16 +94,25 @@ export default function ShareScreen() {
             </Pressable>
           </View>
         ))}
+        <Text style={styles.sectionTitle}>Institution-issued credentials</Text>
+        {credentials.length===0?<View style={styles.empty}><Text style={styles.emptyText}>No active institution-issued credentials are available yet. Ask your institution to issue a certificate first.</Text></View>:credentials.map(credential=><View key={credential.certificateId} style={styles.document}>
+          <View style={styles.fileIcon}><Ionicons name="ribbon-outline" size={20} color={colors.accent}/></View>
+          <View style={styles.copy}><Text numberOfLines={1} style={styles.documentName}>{credential.institutionName} · {credential.certificateType.replaceAll("_"," ")}</Text><Text style={styles.documentMeta}>Serial {credential.serialNumber} · Student no. {credential.studentNumber}</Text><Text style={styles.documentMeta}>Issued {new Date(credential.issuedAt).toLocaleDateString("en-IN")}</Text></View>
+          <Pressable disabled={!!busyId} onPress={()=>confirmShareCredential(credential)} style={styles.shareButton}>
+            {busyId===credential.certificateId?<ActivityIndicator color={colors.background}/>:<Ionicons name="share-outline" size={19} color={colors.background}/>}
+          </Pressable>
+        </View>)}
+        <Text style={styles.noticeText}>Credential links expire after 15 minutes, can be revoked individually, and re-check the institution's active certificate record whenever opened.</Text>
         <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Active share links</Text><Text style={styles.count}>{activeShares.length}</Text></View>
         {shares.length === 0 && !loading ? <View style={styles.empty}><Text style={styles.emptyText}>No share links have been created yet.</Text></View> : shares.map(share => {
           const active = !share.revokedAt && Date.parse(share.expiresAt) > Date.now();
           return <View key={`${share.type}-${share.id}`} style={styles.shareRow}>
             <View style={styles.shareIcon}><Ionicons name={share.type === "document" ? "document-outline" : "id-card-outline"} size={20} color={colors.accent}/></View>
-            <View style={styles.copy}><Text style={styles.documentName} numberOfLines={1}>{share.name || (share.type === "identity" ? "Identity share" : "Document share")}</Text><Text style={styles.documentMeta}>{active ? `Expires ${new Date(share.expiresAt).toLocaleDateString()}` : share.revokedAt ? "Revoked" : "Expired"}</Text></View>
+            <View style={styles.copy}><Text style={styles.documentName} numberOfLines={1}>{share.name || (share.type === "identity" ? (share.claims?.includes("institutionCredential") ? "Institution credential share" : "Identity share") : "Document share")}</Text><Text style={styles.documentMeta}>{active ? `Expires ${new Date(share.expiresAt).toLocaleDateString()}` : share.revokedAt ? "Revoked" : "Expired"}</Text>{share.claims?.length ? <Text style={styles.documentMeta}>Includes: {share.claims.map(claim=>claim==="institutionCredential"?"Institution-issued credential":claim.replaceAll("_"," ")).join(", ")}</Text> : null}</View>
             {active ? <Pressable disabled={!!busyId} onPress={() => confirmRevoke(share)} style={styles.revoke}><Text style={styles.revokeText}>{busyId === share.id ? "…" : "Revoke"}</Text></Pressable> : <Text style={styles.inactive}>Inactive</Text>}
           </View>;
         })}
-        <View style={styles.notice}><Ionicons name="time-outline" size={18} color={colors.accent}/><Text style={styles.noticeText}>Document share links expire automatically after the server-defined time limit. Revocation takes effect on the server, not just in this app.</Text></View>
+        <View style={styles.notice}><Ionicons name="time-outline" size={18} color={colors.accent}/><Text style={styles.noticeText}>Identity, credential and document share links expire automatically. Revocation takes effect on the server, not just in this app.</Text></View>
       </ScrollView>
     </SafeAreaView>
   );

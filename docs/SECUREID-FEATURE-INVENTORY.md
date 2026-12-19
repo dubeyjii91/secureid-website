@@ -15,11 +15,11 @@ This document describes what the code currently contains and separates productio
 - Security dashboard with score/summary, privacy settings and recent security activity.
 - Safety Check for reviewing a website/address.
 - Emergency wallet lock/unlock.
-- Selective identity-share management, expiry and revocation.
+- Selective identity and institution-credential sharing, 15-minute link expiry and per-link revocation; public credential shares re-check issuer revocation and active student membership at view time.
 
 ### Identity and document wallet
 - Identity profile and selective sharing of identity claims (including name, age, DOB, address, email, phone, SecureID/identity ID, institution/student details, masked government ID and verification status).
-- Share ID links and secure document-sharing workflows; users choose the claims/documents and consent before sharing.
+- Share ID links and secure document-sharing workflows; users choose the claims, institution-issued certificate or documents and consent before sharing. Credential details are exposed only when a currently active institution certificate is explicitly selected.
 - Existing Document Vault: upload, list, category, search/filter, document metadata and expiry handling.
 - Encrypted document storage and authenticated owner-scoped document access.
 - Optional OCR preview for supported image/PDF inputs in the web Vault/SmartFill flow. OCR is text extraction only; it is not document authenticity or government verification.
