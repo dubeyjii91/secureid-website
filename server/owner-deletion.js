@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { isDocumentObjectStorageEnabled, encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
+import { isDocumentObjectStorageEnabled, deleteEncryptedDocument } from "./document-object-storage.js";
 
 const AUDIT_TABLES = new Set([
   "admin_audit_log",
@@ -347,7 +347,7 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
       if (candidate.startsWith(dataRoot + path.sep)) {
         try {
           if (isDocumentObjectStorageEnabled()) {
-            if (await encryptedDocumentExists(candidate)) { await deleteEncryptedDocument(candidate); filesRemoved += 1; }
+            await deleteEncryptedDocument(candidate); filesRemoved += 1;
           } else {
             try { fs.unlinkSync(candidate); filesRemoved += 1; }
             catch (error) { if (error?.code !== "ENOENT") throw error; }
