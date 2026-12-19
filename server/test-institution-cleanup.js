@@ -500,15 +500,11 @@ export function registerTestInstitutionCleanup({ app, database, requireAuth, req
       return res.status(409).json({ success: false, code: "TEST_INSTITUTION_CLEANUP_ROLLED_BACK", message: "The cleanup transaction was rolled back completely because a dependency or integrity check failed. The verified encrypted backup was retained." });
     }
 
-    const documentRoot = path.resolve(process.env.DOCUMENT_STORAGE_PATH || (process.env.NODE_ENV === "production" ? "/data/secureid-documents" : path.join(process.cwd(), "data", "secureid-documents")));
     let encryptedFilesRemoved = 0;
     for (const rawPath of documentPaths) {
-      const raw = String(rawPath);
-      const candidate = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(documentRoot, raw);
-      if (!candidate.startsWith(documentRoot + path.sep)) continue;
       const stillReferenced = database.prepare("SELECT 1 FROM secure_documents WHERE encrypted_path=? LIMIT 1").get(rawPath);
       if (stillReferenced) continue;
-      try { if (await deleteEncryptedDocument(candidate)) encryptedFilesRemoved += 1; } catch {}
+      try { if (await deleteEncryptedDocument(String(rawPath || ""))) encryptedFilesRemoved += 1; } catch {}
     }
 
     res.setHeader("Cache-Control", "private, no-store");
