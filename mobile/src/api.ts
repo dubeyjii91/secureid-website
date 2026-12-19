@@ -508,7 +508,25 @@ export async function updateInstitutionStaffAccess(institutionId: string, member
   );
 }
 export const getInstitutionCourses = (id: string) => institutionGet<InstitutionCourse>(id, "courses", "courses");
+export async function createInstitutionCourse(institutionId: string, course: { courseCode: string; title: string; department?: string; academicYear: string }) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; course: InstitutionCourse }>(`/api/institutions/${id}/courses`, {
+    method: "POST", body: JSON.stringify(course),
+  });
+}
 export const getInstitutionSections = (id: string) => institutionGet<InstitutionSection>(id, "sections", "sections");
+export async function createInstitutionSection(institutionId: string, section: { courseId: string; sectionCode: string; sectionName: string; capacity?: number }) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; section: InstitutionSection }>(`/api/institutions/${id}/sections`, {
+    method: "POST", body: JSON.stringify(section),
+  });
+}
+export async function updateInstitutionSection(institutionId: string, sectionId: string, update: { status: "active" | "inactive"; capacity?: number }) {
+  const id = encodeURIComponent(institutionId), section = encodeURIComponent(sectionId);
+  return request<{ success: boolean; status: string; capacity: number | null; enrolledCount: number }>(`/api/institutions/${id}/sections/${section}`, {
+    method: "PATCH", body: JSON.stringify(update),
+  });
+}
 export const getInstitutionTimetable = (id: string) => institutionGet<InstitutionTimetableEntry>(id, "timetable", "entries");
 export async function createInstitutionTimetableEntry(institutionId: string, entry: { courseId: string; weekday: number; startsAt: string; endsAt: string; room?: string; staffId?: string }) {
   const id = encodeURIComponent(institutionId);
