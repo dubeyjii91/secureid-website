@@ -34,7 +34,7 @@ function assertLocalDocumentPath(localPath, env = process.env) {
     ? path.join(volume, "secureid-documents")
     : env.NODE_ENV === "production" ? "/data/secureid-documents" : "./data/secureid-documents"));
   const name = path.basename(String(localPath || ""));
-  if (!/^[A-Za-z0-9._-]{1,120}\\.json$/.test(name) || name === "." || name === "..") {
+  if (!/^[A-Za-z0-9._-]{1,120}\.json$/.test(name) || name === "." || name === "..") {
     throw new Error("Encrypted document filename is invalid.");
   }
   // Resolve only the validated filename under the configured root; never use
