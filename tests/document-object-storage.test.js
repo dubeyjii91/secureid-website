@@ -59,7 +59,8 @@ test("encrypted documents are mirrored, read from object storage, and deleted fr
 
   await deleteEncryptedDocument(localPath, env, fetchImpl);
   assert.equal(objects.size, 0);
-  assert.deepEqual(requests.map(item => item.method), ["PUT", "HEAD", "GET", "DELETE", "HEAD"]);
+  await assert.rejects(readEncryptedDocument(localPath, env, fetchImpl), { code: "DOCUMENT_STORAGE_NOT_FOUND" });
+  assert.deepEqual(requests.map(item => item.method), ["PUT", "GET", "DELETE", "GET"]);
 });
 
 test("object storage remains opt-in and local-only mode preserves existing behavior", async (t) => {
