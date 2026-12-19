@@ -1193,7 +1193,7 @@ export function registerProductionFeatures({
         recordAdminDocumentAudit(req,{action:"document_download",documentId:String(req.params.id||"").slice(0,100),outcome:"not_found"});
         return res.status(404).json({success:false,message:"Document not found."});
       }
-      if(!fs.existsSync(row.encrypted_path)) {
+      if(!(await encryptedDocumentExists(row.encrypted_path))) {
         recordAdminDocumentAudit(req,{action:"document_download",documentId:row.id,ownerUserId:row.user_id,outcome:"not_found"});
         return res.status(404).json({success:false,message:"Document storage object is unavailable."});
       }
@@ -1236,7 +1236,7 @@ export function registerProductionFeatures({
     enforceSameOrigin,
     requireAuth,
     requireMfaProduction,
-    (req,res,next)=>{
+    async (req,res,next)=>{
       try{
         assertWalletUnlocked(req.user.id);
 
