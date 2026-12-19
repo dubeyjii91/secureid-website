@@ -521,7 +521,7 @@ export async function createInstitutionSection(institutionId: string, section: {
     method: "POST", body: JSON.stringify(section),
   });
 }
-export async function updateInstitutionSection(institutionId: string, sectionId: string, update: { status: "active" | "inactive"; capacity?: number }) {
+export async function updateInstitutionSection(institutionId: string, sectionId: string, update: { status: "active" | "inactive"; capacity?: number | null }) {
   const id = encodeURIComponent(institutionId), section = encodeURIComponent(sectionId);
   return request<{ success: boolean; status: string; capacity: number | null; enrolledCount: number }>(`/api/institutions/${id}/sections/${section}`, {
     method: "PATCH", body: JSON.stringify(update),
