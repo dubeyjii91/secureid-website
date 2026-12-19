@@ -34,6 +34,7 @@ export default function CollegeWorkspace() {
   const [error, setError] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
   const [staffDirectory, setStaffDirectory] = useState([]);
+  const [staffInvitations, setStaffInvitations] = useState([]);
   const [staffBusy, setStaffBusy] = useState(false);
   const [staffInviteEmail, setStaffInviteEmail] = useState("");
   const [staffInviteLink, setStaffInviteLink] = useState("");
@@ -86,12 +87,17 @@ export default function CollegeWorkspace() {
   useEffect(() => { loadRequests(); }, []);
 
   async function loadStaff(institutionId) {
-    if (!institutionId) { setStaffDirectory([]); return; }
+    if (!institutionId) { setStaffDirectory([]); setStaffInvitations([]); return; }
     try {
-      const data = await api(`/api/institutions/${encodeURIComponent(institutionId)}/staff-memberships`, { cache: "no-store" });
+      const [data, invitationData] = await Promise.all([
+        api(`/api/institutions/${encodeURIComponent(institutionId)}/staff-memberships`, { cache: "no-store" }),
+        api(`/api/institutions/${encodeURIComponent(institutionId)}/staff-invitations`, { cache: "no-store" })
+      ]);
       setStaffDirectory(data.staff || []);
+      setStaffInvitations(invitationData.invitations || []);
     } catch (err) {
       setStaffDirectory([]);
+      setStaffInvitations([]);
       setError(err.message || "Staff directory could not be loaded.");
     }
   }
@@ -138,10 +144,9 @@ export default function CollegeWorkspace() {
     } finally { setStaffBusy(false); }
   }
 
-  async function createStaffInvitation(event) {
-    event.preventDefault();
+  async function issueStaffInvitation(emailValue) {
     const institutionId = activeInstitutionAdmins[0]?.institutionId;
-    const email = staffInviteEmail.trim().toLowerCase();
+    const email = String(emailValue || "").trim().toLowerCase();
     setError(""); setMessage(""); setStaffInviteMessage(""); setStaffInviteLink("");
     if (!institutionId || !email) return;
     setStaffInviteBusy(true);
@@ -151,9 +156,32 @@ export default function CollegeWorkspace() {
       });
       setStaffInviteEmail("");
       setStaffInviteLink(`${window.location.origin}${data.invitation.acceptancePath}`);
-      setStaffInviteMessage(`Invitation created for ${data.invitation.email}. Share the secure link with that person; it expires ${new Date(data.invitation.expiresAt).toLocaleString()}.`);
+      setStaffInviteMessage(`A new invitation link for ${data.invitation.email} is ready. The previous pending link was revoked; this link expires ${new Date(data.invitation.expiresAt).toLocaleString()}.`);
+      await loadStaff(institutionId);
     } catch (err) {
       setError(err.message || "Staff invitation could not be created.");
+    } finally { setStaffInviteBusy(false); }
+  }
+
+  async function createStaffInvitation(event) {
+    event.preventDefault();
+    await issueStaffInvitation(staffInviteEmail);
+  }
+
+  async function resendStaffInvitation(email) {
+    await issueStaffInvitation(email);
+  }
+
+  async function revokeStaffInvitation(invitation) {
+    const institutionId = activeInstitutionAdmins[0]?.institutionId;
+    if (!institutionId || !invitation?.id) return;
+    setStaffInviteBusy(true); setError(""); setStaffInviteMessage(""); setStaffInviteLink("");
+    try {
+      await api(`/api/institutions/${encodeURIComponent(institutionId)}/staff-invitations/${encodeURIComponent(invitation.id)}`, { method: "DELETE" });
+      setStaffInvitations(current => current.map(item => item.id === invitation.id ? { ...item, revokedAt: new Date().toISOString() } : item));
+      setStaffInviteMessage(`Invitation for ${invitation.email} was revoked. Its link can no longer be used.`);
+    } catch (err) {
+      setError(err.message || "Staff invitation could not be revoked.");
     } finally { setStaffInviteBusy(false); }
   }
 
@@ -287,7 +315,7 @@ export default function CollegeWorkspace() {
   const hasActiveInstitutionMembership = memberships.some(item => item.status === "active");
   const activeMembershipCount = memberships.filter(item => item.status === "active").length;
   const institutionNames = [...new Set(activeInstitutionAdmins.map(item => item.institutionName))];
-  useEffect(() => { if (isInstitutionAdminWorkspace) loadStaff(activeInstitutionAdmins[0]?.institutionId); else setStaffDirectory([]); }, [isInstitutionAdminWorkspace, activeInstitutionAdmins[0]?.institutionId]);
+  useEffect(() => { if (isInstitutionAdminWorkspace) loadStaff(activeInstitutionAdmins[0]?.institutionId); else { setStaffDirectory([]); setStaffInvitations([]); } }, [isInstitutionAdminWorkspace, activeInstitutionAdmins[0]?.institutionId]);
 
   return <section className="content collegeWorkspace">
     <div className="functionHero">
@@ -315,6 +343,20 @@ export default function CollegeWorkspace() {
       </form>
       {staffInviteMessage && <p className="collegePrivacyNote" role="status">{staffInviteMessage}</p>}
       {staffInviteLink && <div className="collegeRequest"><label>Secure invitation link<input readOnly value={staffInviteLink} onFocus={event => event.target.select()} /></label><button type="button" className="secondary" onClick={() => navigator.clipboard?.writeText(staffInviteLink)}>Copy invitation link</button></div>}
+      <h3>Pending staff invitations</h3>
+      {staffInvitations.filter(item => !item.acceptedAt && !item.revokedAt).length === 0
+        ? <p className="lead">No pending staff invitations.</p>
+        : <div className="collegeRequestList">{staffInvitations.filter(item => !item.acceptedAt && !item.revokedAt).map(item => {
+          const expired = Date.parse(item.expiresAt) <= Date.now();
+          return <article className="collegeRequest" key={item.id}>
+            <strong>{item.email}</strong><span className="collegeStatus">{expired ? "Expired" : "Pending"}</span>
+            <small>Created {new Date(item.createdAt).toLocaleDateString()} · {expired ? "Link expired" : "Expires"} {new Date(item.expiresAt).toLocaleString()}</small>
+            <div className="collegeReviewButtons">
+              <button type="button" className="secondary" disabled={staffInviteBusy} onClick={() => resendStaffInvitation(item.email)}>{expired ? "Create new link" : "Resend new link"}</button>
+              <button type="button" className="secondary" disabled={staffInviteBusy} onClick={() => revokeStaffInvitation(item)}>Revoke invitation</button>
+            </div>
+          </article>;
+        })}</div>}
       <h3>Active staff memberships</h3>
       {staffDirectory.length === 0 ? <p className="lead">No staff accounts are linked yet. After activation, staff can sign in to the native SecureID app.</p> : <div className="collegeRequestList">{staffDirectory.map(item => <article className="collegeRequest" key={item.membershipId}><strong>{item.email}</strong><span className="collegeStatus">{item.status === "active" ? "Active" : "Suspended"}</span><small>Teacher / Staff · Added {new Date(item.joinedAt).toLocaleDateString()}</small><button type="button" className="secondary" disabled={staffBusy} onClick={() => updateStaffStatus(item, item.status === "active" ? "suspended" : "active")}>{item.status === "active" ? "Suspend access" : "Restore access"}</button></article>)}</div>}
       <p className="collegePrivacyNote">Only an active Institution Admin with MFA can activate staff. Unverified accounts, unknown emails and duplicate school memberships are rejected.</p>
