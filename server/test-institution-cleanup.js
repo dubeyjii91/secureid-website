@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isDocumentObjectStorageEnabled, encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
 import { createDecipheriv, createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
@@ -401,7 +402,7 @@ export function registerTestInstitutionCleanup({ app, database, requireAuth, req
     }
   });
 
-  app.post("/api/admin/test-institution-cleanup/execute", enforceSameOrigin, requireAuth, requireMfa, requireOwner, requireConfiguredOwner, (req, res) => {
+  app.post("/api/admin/test-institution-cleanup/execute", enforceSameOrigin, requireAuth, requireMfa, requireOwner, requireConfiguredOwner, async (req, res) => {
     const confirmationEmail = String(req.body?.confirmationEmail || "").trim().toLowerCase();
     const confirmationPhrase = String(req.body?.confirmationPhrase || "").trim();
     const previewHash = String(req.body?.previewHash || "");
@@ -504,10 +505,16 @@ export function registerTestInstitutionCleanup({ app, database, requireAuth, req
     for (const rawPath of documentPaths) {
       const raw = String(rawPath);
       const candidate = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(documentRoot, raw);
-      if (!candidate.startsWith(documentRoot + path.sep) || !fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) continue;
+      if (!candidate.startsWith(documentRoot + path.sep)) continue;
       const stillReferenced = database.prepare("SELECT 1 FROM secure_documents WHERE encrypted_path=? LIMIT 1").get(rawPath);
       if (stillReferenced) continue;
-      try { fs.unlinkSync(candidate); encryptedFilesRemoved += 1; } catch {}
+      try {
+        if (isDocumentObjectStorageEnabled()) {
+          if (await encryptedDocumentExists(candidate)) { await deleteEncryptedDocument(candidate); encryptedFilesRemoved += 1; }
+        } else if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          fs.unlinkSync(candidate); encryptedFilesRemoved += 1;
+        }
+      } catch {}
     }
 
     res.setHeader("Cache-Control", "private, no-store");
