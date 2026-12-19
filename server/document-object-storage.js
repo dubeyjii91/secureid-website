@@ -96,7 +96,13 @@ export async function mirrorEncryptedDocument(localPath, env = process.env, fetc
   const config = storageConfig(env);
   if (!config.enabled) return { mirrored: false, reason: "disabled" };
   const key = objectKeyFor(localPath);
-  const encrypted = readFileSync(localPath);
+  let encrypted;
+  try { encrypted = readFileSync(localPath); }
+  catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    await readEncryptedDocument(localPath, env, fetchImpl);
+    return { mirrored: false, reason: "already-in-object-storage", key };
+  }
   const response = await objectRequest(config, "PUT", key, encrypted, fetchImpl);
   if (!response.ok) throw new Error("Encrypted object-storage upload failed with HTTP " + response.status + ".");
   return { mirrored: true, key, bytes: encrypted.length };
@@ -124,14 +130,8 @@ export async function readEncryptedDocument(localPath, env = process.env, fetchI
   if (!response.ok) throw new Error("Encrypted object-storage read failed with HTTP " + response.status + ".");
   const encrypted = Buffer.from(await response.arrayBuffer());
   if (!encrypted.length || encrypted.length > 12 * 1024 * 1024) throw new Error("Encrypted object-storage payload has an invalid size.");
-  mkdirSync(path.dirname(localPath), { recursive: true });
-  try { writeFileSync(localPath, encrypted, { mode: 0o600, flag: "wx" }); } catch (error) {
-    if (error?.code !== "EEXIST") throw error;
-  }
   return encrypted.toString("utf8");
 }
-
-
 export async function deleteEncryptedDocument(localPath, env = process.env, fetchImpl = fetch) {
   const config = storageConfig(env);
   if (config.enabled) {
