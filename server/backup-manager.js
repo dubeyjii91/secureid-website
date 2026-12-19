@@ -195,7 +195,6 @@ export function runEncryptedBackup(documentOverrides=null){
 export async function runEncryptedBackupWithObjectStorage(){
   if(!isDocumentObjectStorageEnabled()) return runEncryptedBackup();
   const dbPath=process.env.DATABASE_PATH || "./data/secureid.sqlite";
-  const documentRoot=path.resolve(resolveDocumentStorageDirectory());
   const db=new DatabaseSync(dbPath,{readOnly:true,timeout:5000});
   let rows=[];
   try{
@@ -204,14 +203,13 @@ export async function runEncryptedBackupWithObjectStorage(){
   }finally{db.close();}
   const documentOverrides=new Map();
   for(const row of rows){
-    const candidate=path.resolve(String(row.encrypted_path||""));
-    const relative=path.relative(documentRoot,candidate);
-    if(!row.encrypted_path || relative==="" || relative===".." || relative.startsWith(".."+path.sep) || path.isAbsolute(relative) ||
-       path.basename(candidate).toLowerCase()!==String(row.id||"").toLowerCase()+".json"){
+    const storedPath=String(row.encrypted_path||"");
+    const name=path.basename(storedPath);
+    if(!storedPath || name.toLowerCase()!==String(row.id||"").toLowerCase()+".json"){
       throw new Error("Active document has an invalid local storage mapping; encrypted backup was stopped.");
     }
-    const encrypted=await readEncryptedDocument(candidate);
-    documentOverrides.set(path.basename(candidate),Buffer.from(encrypted,"utf8"));
+    const encrypted=await readEncryptedDocument(storedPath);
+    documentOverrides.set(name,Buffer.from(encrypted,"utf8"));
   }
   return runEncryptedBackup(documentOverrides);
 }
