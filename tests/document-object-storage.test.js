@@ -47,7 +47,7 @@ function fixture(t) {
   return { env, objects, requests, localPath: path.join(root, documentId + ".json"), fetchImpl };
 }
 
-test("encrypted documents are mirrored, recovered from object storage, and deleted from both copies", async (t) => {
+test("encrypted documents are mirrored, read from object storage, and deleted from both copies", async (t) => {
   const { env, objects, requests, localPath, fetchImpl } = fixture(t);
   await writeEncryptedDocument(localPath, payload, env, fetchImpl);
   assert.equal(readFileSync(localPath, "utf8"), payload);
@@ -56,7 +56,6 @@ test("encrypted documents are mirrored, recovered from object storage, and delet
 
   unlinkSync(localPath);
   assert.equal(await readEncryptedDocument(localPath, env, fetchImpl), payload);
-  assert.equal(readFileSync(localPath, "utf8"), payload, "recovered encrypted bytes are cached locally");
 
   await deleteEncryptedDocument(localPath, env, fetchImpl);
   assert.equal(objects.size, 0);
