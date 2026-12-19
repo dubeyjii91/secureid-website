@@ -768,6 +768,8 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
     .run("offboard-review","college-a","user-c","doc-c","Student record review",lifecycleNow,lifecycleNow,new Date(Date.now()+30*86400000).toISOString(),lifecycleNow,lifecycleNow);
   database.prepare("INSERT INTO institution_attendance_sessions(id,institution_id,title,status,created_by,created_at,expires_at) VALUES(?,?,?,'open',?,?,?)")
     .run("offboard-session","college-a","Open attendance","user-a",lifecycleNow,new Date(Date.now()+3600000).toISOString());
+  const lifecycleDirectoryBefore=await fetch(base+"/api/admin/institutions",{headers:headers("user-a",true,"owner")});
+  assert.equal((await lifecycleDirectoryBefore.json()).institutions.find(item=>item.id==="college-a").lifecycleStatus,"active");
   const badOffboardConfirmation=await fetch(base+"/api/admin/institutions/college-a/offboard",{
     method:"POST",headers:headers("user-a",true,"owner"),body:JSON.stringify({confirmationName:"Wrong College",reason:"Institution contract ended"})
   });
@@ -777,6 +779,8 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   });
   assert.equal(offboardResponse.status,200,await offboardResponse.clone().text());
   assert.equal(database.prepare("SELECT status FROM institution_lifecycle WHERE institution_id='college-a'").get().status,"offboarded");
+  const lifecycleDirectoryOffboarded=await fetch(base+"/api/admin/institutions",{headers:headers("user-a",true,"owner")});
+  assert.equal((await lifecycleDirectoryOffboarded.json()).institutions.find(item=>item.id==="college-a").lifecycleStatus,"offboarded");
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a' AND status='active'").get().n,0);
   assert.equal(database.prepare("SELECT status FROM institution_subscriptions WHERE institution_id='college-a'").get().status,"suspended");
   assert.ok(database.prepare("SELECT revoked_at FROM institution_staff_invitations WHERE id='pending-invite'").get().revoked_at);
@@ -797,6 +801,9 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   });
   assert.equal(reactivateResponse.status,200,await reactivateResponse.clone().text());
   assert.equal(database.prepare("SELECT status FROM institution_lifecycle WHERE institution_id='college-a'").get().status,"active");
+  const lifecycleAudit=database.prepare("SELECT action FROM institution_membership_audit WHERE institution_id='college-a' AND action IN ('institution_offboarded','institution_reactivated')").all().map(row=>row.action);
+  assert.ok(lifecycleAudit.includes("institution_offboarded"));
+  assert.ok(lifecycleAudit.includes("institution_reactivated"));
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a' AND status='active'").get().n,activeMembershipsBeforeOffboarding,"reactivation restores only memberships that were active before offboarding");
   assert.equal(database.prepare("SELECT status FROM institution_subscriptions WHERE institution_id='college-a'").get().status,"active");
   assert.ok(database.prepare("SELECT revoked_at FROM institution_staff_invitations WHERE id='pending-invite'").get().revoked_at,"revoked invitation links must not be restored");
