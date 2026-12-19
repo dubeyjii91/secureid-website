@@ -2128,6 +2128,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       const institutionId=String(req.params.institutionId||"");
       const institution=database.prepare("SELECT id FROM institutions WHERE id=?").get(institutionId);
       if(!institution) return res.status(404).json({success:false,message:"Institution was not found."});
+      if(database.prepare("SELECT status FROM institution_lifecycle WHERE institution_id=?").get(institutionId)?.status==="offboarded") return res.status(409).json({success:false,code:"INSTITUTION_OFFBOARDED",message:"Reactivate this institution before changing its subscription."});
       const planKey=String(req.body?.planKey||"").trim().slice(0,40);
       const status=String(req.body?.status||"");
       const features=Array.isArray(req.body?.features)?[...new Set(req.body.features.map(String))]:[];
@@ -2185,6 +2186,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       const institutionId=String(req.params.institutionId||""), userId=String(req.body?.userId||""), role=String(req.body?.role||"");
       if(!userId||userId.length>128||!["student","reviewer","institution_admin","read_only"].includes(role)) return res.status(400).json({success:false,message:"Choose a valid account and role."});
       const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(institutionId);
+      if(database.prepare("SELECT status FROM institution_lifecycle WHERE institution_id=?").get(institutionId)?.status==="offboarded") return res.status(409).json({success:false,code:"INSTITUTION_OFFBOARDED",message:"Reactivate this institution before provisioning memberships."});
       const user=database.prepare("SELECT id,email FROM users WHERE id=?").get(userId);
       if(!institution||!user) return res.status(404).json({success:false,message:"Institution or user account was not found."});
       if(userId===req.user.id || (process.env.OWNER_EMAIL && String(user.email||"").trim().toLowerCase()===String(process.env.OWNER_EMAIL).trim().toLowerCase())) return res.status(403).json({success:false,code:"PLATFORM_OWNER_ISOLATED",message:"The SecureID Platform Owner cannot be assigned an institution operations membership."});
@@ -2199,12 +2201,17 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
     } catch(error){next(error);}
   });
 
+  database.exec("CREATE TABLE IF NOT EXISTS institution_lifecycle (institution_id TEXT PRIMARY KEY REFERENCES institutions(id) ON DELETE CASCADE,status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','offboarded')),reason TEXT,offboarded_by TEXT REFERENCES users(id),offboarded_at TEXT,previous_subscription_status TEXT,previous_plan_key TEXT,previous_features_json TEXT,reactivated_by TEXT REFERENCES users(id),reactivated_at TEXT,updated_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS institution_lifecycle_memberships (institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,membership_id TEXT NOT NULL,previous_status TEXT NOT NULL,PRIMARY KEY(institution_id,membership_id));");
+
   app.get("/api/admin/institutions", requireAuth, requireTrustedInstitutionOperator, (req,res,next) => {
     try {
       const institutions=database.prepare(`
         SELECT i.id,i.name,i.created_at AS createdAt,
-          (SELECT COUNT(*) FROM institution_memberships m WHERE m.institution_id=i.id) AS membershipCount
-        FROM institutions i ORDER BY i.name COLLATE NOCASE LIMIT 200
+          (SELECT COUNT(*) FROM institution_memberships m WHERE m.institution_id=i.id) AS membershipCount,
+          COALESCE(l.status,'active') AS lifecycleStatus,l.reason AS offboardingReason,
+          l.offboarded_at AS offboardedAt,l.reactivated_at AS reactivatedAt
+        FROM institutions i LEFT JOIN institution_lifecycle l ON l.institution_id=i.id
+        ORDER BY i.name COLLATE NOCASE LIMIT 200
       `).all();
       const memberships=database.prepare(`
         SELECT m.id,m.institution_id AS institutionId,m.user_id AS userId,u.email,
@@ -2217,6 +2224,58 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       res.json({success:true,institutions,memberships});
     } catch(error){next(error);}
   });
+  app.post("/api/admin/institutions/:institutionId/offboard", enforceSameOrigin, requireAuth, requireTrustedInstitutionOperator, (req,res,next) => {
+    try {
+      const institutionId=String(req.params.institutionId||"").trim(),reason=String(req.body?.reason||"").trim().slice(0,500),confirmation=String(req.body?.confirmationName||"").trim();
+      const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(institutionId);
+      if(!institution) return res.status(404).json({success:false,message:"Institution was not found."});
+      if(confirmation!==institution.name) return res.status(400).json({success:false,code:"INSTITUTION_NAME_CONFIRMATION_REQUIRED",message:"Type the exact institution name to confirm offboarding."});
+      if(reason.length<10) return res.status(400).json({success:false,message:"Enter an offboarding reason of at least 10 characters."});
+      if(database.prepare("SELECT status FROM institution_lifecycle WHERE institution_id=?").get(institutionId)?.status==="offboarded") return res.status(409).json({success:false,message:"This institution is already offboarded."});
+      const now=new Date().toISOString(),subscription=database.prepare("SELECT status,plan_key,features_json FROM institution_subscriptions WHERE institution_id=?").get(institutionId);
+      const exists=(table)=>Boolean(database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        database.prepare("INSERT OR REPLACE INTO institution_lifecycle_memberships(institution_id,membership_id,previous_status) SELECT ?,id,status FROM institution_memberships WHERE institution_id=? AND status='active'").run(institutionId,institutionId);
+        database.prepare("INSERT INTO institution_lifecycle(institution_id,status,reason,offboarded_by,offboarded_at,previous_subscription_status,previous_plan_key,previous_features_json,updated_at) VALUES(?,'offboarded',?,?,?,?,?,?,?) ON CONFLICT(institution_id) DO UPDATE SET status='offboarded',reason=excluded.reason,offboarded_by=excluded.offboarded_by,offboarded_at=excluded.offboarded_at,previous_subscription_status=excluded.previous_subscription_status,previous_plan_key=excluded.previous_plan_key,previous_features_json=excluded.previous_features_json,updated_at=excluded.updated_at").run(institutionId,reason,req.user.id,now,subscription?.status||null,subscription?.plan_key||null,subscription?.features_json||null,now);
+        database.prepare("UPDATE institution_memberships SET status='suspended',updated_at=? WHERE institution_id=? AND status='active'").run(now,institutionId);
+        database.prepare("UPDATE institution_subscriptions SET status='suspended',updated_by=?,updated_at=? WHERE institution_id=?").run(req.user.id,now,institutionId);
+        database.prepare("UPDATE institution_staff_invitations SET revoked_at=? WHERE institution_id=? AND accepted_at IS NULL AND revoked_at IS NULL").run(now,institutionId);
+        if(exists("institution_parent_links")) database.prepare("UPDATE institution_parent_links SET status='revoked',revoked_at=? WHERE institution_id=? AND status='active'").run(now,institutionId);
+        if(exists("institution_review_submissions")) database.prepare("UPDATE institution_review_submissions SET file_access_consented_at=NULL,file_access_consent_version=NULL,file_access_expires_at=NULL,updated_at=? WHERE institution_id=? AND file_access_consented_at IS NOT NULL").run(now,institutionId);
+        if(exists("institution_attendance_sessions")) database.prepare("UPDATE institution_attendance_sessions SET status='closed',closed_at=? WHERE institution_id=? AND status='open'").run(now,institutionId);
+        database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,from_status,to_status,created_at) SELECT lower(hex(randomblob(16))),m.institution_id,m.id,?,m.user_id,'institution_offboarded','active','suspended',? FROM institution_memberships m JOIN institution_lifecycle_memberships s ON s.institution_id=m.institution_id AND s.membership_id=m.id WHERE m.institution_id=?").run(req.user.id,now,institutionId);
+        database.exec("COMMIT");
+      } catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+      if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_OFFBOARDED",req);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.json({success:true,institution:{id:institutionId,status:"offboarded",offboardedAt:now,retention:"Records retained; no automatic deletion."}});
+    }catch(error){next(error);}
+  });
+  app.post("/api/admin/institutions/:institutionId/reactivate", enforceSameOrigin, requireAuth, requireTrustedInstitutionOperator, (req,res,next) => {
+    try {
+      const institutionId=String(req.params.institutionId||"").trim(),confirmation=String(req.body?.confirmationName||"").trim();
+      const institution=database.prepare("SELECT id,name FROM institutions WHERE id=?").get(institutionId);
+      if(!institution) return res.status(404).json({success:false,message:"Institution was not found."});
+      if(confirmation!==institution.name) return res.status(400).json({success:false,code:"INSTITUTION_NAME_CONFIRMATION_REQUIRED",message:"Type the exact institution name to confirm reactivation."});
+      const lifecycle=database.prepare("SELECT * FROM institution_lifecycle WHERE institution_id=?").get(institutionId);
+      if(!lifecycle||lifecycle.status!=="offboarded") return res.status(409).json({success:false,message:"This institution is not offboarded."});
+      const now=new Date().toISOString();
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        database.prepare("UPDATE institution_memberships SET status='active',updated_at=? WHERE institution_id=? AND id IN (SELECT membership_id FROM institution_lifecycle_memberships WHERE institution_id=? AND previous_status='active')").run(now,institutionId,institutionId);
+        if(lifecycle.previous_subscription_status) database.prepare("UPDATE institution_subscriptions SET status=?,plan_key=COALESCE(?,plan_key),features_json=COALESCE(?,features_json),updated_by=?,updated_at=? WHERE institution_id=?").run(lifecycle.previous_subscription_status,lifecycle.previous_plan_key,lifecycle.previous_features_json,req.user.id,now,institutionId);
+        database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,from_status,to_status,created_at) SELECT lower(hex(randomblob(16))),m.institution_id,m.id,?,m.user_id,'institution_reactivated','suspended','active',? FROM institution_memberships m JOIN institution_lifecycle_memberships s ON s.institution_id=m.institution_id AND s.membership_id=m.id WHERE m.institution_id=?").run(req.user.id,now,institutionId);
+        database.prepare("UPDATE institution_lifecycle SET status='active',reactivated_by=?,reactivated_at=?,updated_at=? WHERE institution_id=?").run(req.user.id,now,now,institutionId);
+        database.prepare("DELETE FROM institution_lifecycle_memberships WHERE institution_id=?").run(institutionId);
+        database.exec("COMMIT");
+      }catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+      if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_REACTIVATED",req);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.json({success:true,institution:{id:institutionId,status:"active",reactivatedAt:now}});
+    }catch(error){next(error);}
+  });
+
   app.patch("/api/admin/institutions/:institutionId/memberships/:membershipId", enforceSameOrigin, requireAuth, requireTrustedInstitutionOperator, (req,res,next) => {
     try {
       const institutionId=String(req.params.institutionId||""), membershipId=String(req.params.membershipId||"");
@@ -2227,6 +2286,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       const current=database.prepare("SELECT id,institution_id,user_id,role,status FROM institution_memberships WHERE id=? AND institution_id=?").get(membershipId,institutionId);
       if(!current) return res.status(404).json({success:false,message:"Institution membership was not found."});
       const nextRole=role||current.role,nextStatus=status||current.status,now=new Date().toISOString();
+      if(nextStatus==="active"&&database.prepare("SELECT status FROM institution_lifecycle WHERE institution_id=?").get(institutionId)?.status==="offboarded") return res.status(409).json({success:false,code:"INSTITUTION_OFFBOARDED",message:"Reactivate this institution before restoring memberships."});
       database.prepare("UPDATE institution_memberships SET role=?,status=?,updated_at=? WHERE id=? AND institution_id=?").run(nextRole,nextStatus,now,membershipId,institutionId);
       database.prepare("INSERT INTO institution_membership_audit(id,institution_id,membership_id,actor_user_id,target_user_id,action,from_role,to_role,from_status,to_status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
         .run(crypto.randomUUID(),institutionId,membershipId,req.user.id,current.user_id,"membership_updated",current.role,nextRole,current.status,nextStatus,now);

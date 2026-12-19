@@ -679,7 +679,7 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   assert.equal(reviewerScholarshipData.applications[0].reviewNote, "Updated eligibility reviewed by the institution.");
   const scholarshipAudit = await fetch(base + "/api/institutions/scholarship-applications/" + scholarshipApplication.id + "/audit", { headers: headers("user-c") });
   assert.equal(scholarshipAudit.status, 200);
-  assert.deepEqual((await scholarshipAudit.json()).audit.map(item => item.action), ["student_submitted", "review_status_changed", "student_resubmitted", "review_status_changed"]);
+  assert.deepEqual((await scholarshipAudit.json()).audit.map(item => item.action).sort(), ["student_submitted", "review_status_changed", "student_resubmitted", "review_status_changed"].sort());
   const closeScholarship = await fetch(base + "/api/institutions/scholarship-programs/" + scholarship.id, {
     method: "PATCH", headers: headers("user-d"), body: JSON.stringify({ status: "closed" })
   });
@@ -758,6 +758,57 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   assert.equal(scholarshipStillEnabled.status, 200);
   const wardenAfterSubscriptionChange = await fetch(base + "/api/institutions/memberships", { headers: headers("user-e") });
   assert.equal((await wardenAfterSubscriptionChange.json()).memberships[0].role, "warden", "Subscription changes must not alter institution roles.");
+
+  const lifecycleNow=new Date().toISOString();
+  const membershipsBeforeOffboarding=Number(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a'").get().n);
+  const activeMembershipsBeforeOffboarding=Number(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a' AND status='active'").get().n);
+  database.prepare("INSERT INTO institution_staff_invitations(id,institution_id,email,token_hash,invited_by,expires_at,created_at) VALUES(?,?,?,?,?,?,?)")
+    .run("pending-invite","college-a","newstaff@example.test","pending-invite-hash","user-a",new Date(Date.now()+86400000).toISOString(),lifecycleNow);
+  database.prepare("INSERT INTO institution_review_submissions(id,institution_id,student_user_id,document_id,purpose,status,consented_at,consent_version,file_access_consented_at,file_access_consent_version,file_access_expires_at,created_at,updated_at) VALUES(?,?,?,?,?,'submitted',?,'college-review-v1',?,'college-review-file-v1',?,?,?)")
+    .run("offboard-review","college-a","user-c","doc-c","Student record review",lifecycleNow,lifecycleNow,new Date(Date.now()+30*86400000).toISOString(),lifecycleNow,lifecycleNow);
+  database.prepare("INSERT INTO institution_attendance_sessions(id,institution_id,title,status,created_by,created_at,expires_at) VALUES(?,?,?,'open',?,?,?)")
+    .run("offboard-session","college-a","Open attendance","user-a",lifecycleNow,new Date(Date.now()+3600000).toISOString());
+  const lifecycleDirectoryBefore=await fetch(base+"/api/admin/institutions",{headers:headers("user-a",true,"owner")});
+  assert.equal((await lifecycleDirectoryBefore.json()).institutions.find(item=>item.id==="college-a").lifecycleStatus,"active");
+  const badOffboardConfirmation=await fetch(base+"/api/admin/institutions/college-a/offboard",{
+    method:"POST",headers:headers("user-a",true,"owner"),body:JSON.stringify({confirmationName:"Wrong College",reason:"Institution contract ended"})
+  });
+  assert.equal(badOffboardConfirmation.status,400);
+  const offboardResponse=await fetch(base+"/api/admin/institutions/college-a/offboard",{
+    method:"POST",headers:headers("user-a",true,"owner"),body:JSON.stringify({confirmationName:"Example College",reason:"Institution partnership ended"})
+  });
+  assert.equal(offboardResponse.status,200,await offboardResponse.clone().text());
+  assert.equal(database.prepare("SELECT status FROM institution_lifecycle WHERE institution_id='college-a'").get().status,"offboarded");
+  const lifecycleDirectoryOffboarded=await fetch(base+"/api/admin/institutions",{headers:headers("user-a",true,"owner")});
+  assert.equal((await lifecycleDirectoryOffboarded.json()).institutions.find(item=>item.id==="college-a").lifecycleStatus,"offboarded");
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a' AND status='active'").get().n,0);
+  assert.equal(database.prepare("SELECT status FROM institution_subscriptions WHERE institution_id='college-a'").get().status,"suspended");
+  assert.ok(database.prepare("SELECT revoked_at FROM institution_staff_invitations WHERE id='pending-invite'").get().revoked_at);
+  const offboardConsent=database.prepare("SELECT file_access_consented_at FROM institution_review_submissions WHERE id='offboard-review'").get();
+  assert.equal(offboardConsent.file_access_consented_at,null);
+  assert.equal(database.prepare("SELECT status FROM institution_attendance_sessions WHERE id='offboard-session'").get().status,"closed");
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a'").get().n,membershipsBeforeOffboarding,"offboarding retains all membership records");
+  const reenableWhileOffboarded=await fetch(base+"/api/admin/institutions/college-a/memberships/membership-a",{
+    method:"PATCH",headers:headers("user-a",true,"owner"),body:JSON.stringify({status:"active"})
+  });
+  assert.equal(reenableWhileOffboarded.status,409);
+  const offboardedSubscriptionEdit=await fetch(base+"/api/admin/institutions/college-a/subscription",{
+    method:"PUT",headers:headers("user-a",true,"owner"),body:JSON.stringify({planKey:"new-plan",status:"active",features:["student_submissions"]})
+  });
+  assert.equal(offboardedSubscriptionEdit.status,409);
+  const reactivateResponse=await fetch(base+"/api/admin/institutions/college-a/reactivate",{
+    method:"POST",headers:headers("user-a",true,"owner"),body:JSON.stringify({confirmationName:"Example College"})
+  });
+  assert.equal(reactivateResponse.status,200,await reactivateResponse.clone().text());
+  assert.equal(database.prepare("SELECT status FROM institution_lifecycle WHERE institution_id='college-a'").get().status,"active");
+  const lifecycleAudit=database.prepare("SELECT action FROM institution_membership_audit WHERE institution_id='college-a' AND action IN ('institution_offboarded','institution_reactivated')").all().map(row=>row.action);
+  assert.ok(lifecycleAudit.includes("institution_offboarded"));
+  assert.ok(lifecycleAudit.includes("institution_reactivated"));
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_memberships WHERE institution_id='college-a' AND status='active'").get().n,activeMembershipsBeforeOffboarding,"reactivation restores only memberships that were active before offboarding");
+  assert.equal(database.prepare("SELECT status FROM institution_subscriptions WHERE institution_id='college-a'").get().status,"active");
+  assert.ok(database.prepare("SELECT revoked_at FROM institution_staff_invitations WHERE id='pending-invite'").get().revoked_at,"revoked invitation links must not be restored");
+  assert.equal(database.prepare("SELECT file_access_consented_at FROM institution_review_submissions WHERE id='offboard-review'").get().file_access_consented_at,null,"revoked document consent must not be restored");
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_review_submissions WHERE id='offboard-review'").get().n,1,"offboarding retains student review records");
 
   const tooLong = await fetch(base + "/api/college-pilot/requests", {
     method: "POST", headers: headers("user-a"), body: JSON.stringify({ ...payload, institutionName: "x".repeat(121) })

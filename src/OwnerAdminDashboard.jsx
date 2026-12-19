@@ -260,6 +260,26 @@ export default function OwnerAdminDashboard() {
 
 
 
+  async function changeInstitutionLifecycle(action) {
+    const institution=institutions.find(item=>item.id===selectedInstitutionId);
+    if(!institution||institutionBusy) return;
+    const confirmationName=String(window.prompt("Type the exact institution name to "+(action==="offboard"?"offboard":"reactivate")+" it:","")||"").trim();
+    if(confirmationName!==institution.name) { setInstitutionError("Institution name did not match. No changes were made."); return; }
+    let reason="";
+    if(action==="offboard") {
+      reason=String(window.prompt("Reason for institution offboarding (minimum 10 characters):","")||"").trim();
+      if(reason.length<10) { setInstitutionError("Enter an offboarding reason of at least 10 characters. No changes were made."); return; }
+    }
+    if(!window.confirm(action==="offboard" ? "This will suspend every active institution membership, suspend subscription access, revoke pending invitations and student file consents, close attendance sessions, and retain all records. Continue?" : "Reactivate the institution and restore only memberships that were active immediately before offboarding? Revoked invitations and file consents will not be restored.")) return;
+    setInstitutionBusy(true);setInstitutionError("");setNotice("");
+    try {
+      await api("/api/admin/institutions/"+encodeURIComponent(selectedInstitutionId)+"/"+action,{method:"POST",body:JSON.stringify({confirmationName,reason})});
+      await load();
+      setNotice(action==="offboard" ? "Institution offboarded. Access is disabled and records are retained; no data was deleted." : "Institution reactivated. Previously active memberships were restored; invitations and document consents remain revoked.");
+    } catch(error) { setInstitutionError(error?.message||"Institution lifecycle change failed."); }
+    finally { setInstitutionBusy(false); }
+  }
+
   async function updateMembership(membership, status) {
     if (institutionBusy || !window.confirm((status === "suspended" ? "Suspend " : "Reactivate ") + membership.email + " in this institution?")) return;
     setInstitutionBusy(true); setInstitutionError(""); setNotice("");
@@ -353,8 +373,18 @@ export default function OwnerAdminDashboard() {
           <label>Institution<select value={selectedInstitutionId} onChange={event => setSelectedInstitutionId(event.target.value)}><option value="">Choose institution…</option>{institutions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button type="button" className="secondary" disabled={institutionBusy || !selectedInstitutionId} onClick={() => setSelectedInstitutionId("")}>Clear selection</button></label>
           <label>SecureID account<select value={selectedMemberUserId} onChange={event => setSelectedMemberUserId(event.target.value)}><option value="">Choose account…</option>{users.filter(user => user.role !== "owner").map(user => <option key={user.id} value={user.id}>{user.email}</option>)}</select><button type="button" className="secondary clearFieldButton" onClick={() => setSelectedMemberUserId("")} disabled={!selectedMemberUserId}>Clear selection</button></label>
           <p className="collegePrivacyNote">Access level: School Principal / Institution Admin only. The school administrator manages teachers, students, fees, attendance and all daily operations.</p>
-          <button className="primary" type="submit" disabled={institutionBusy || !selectedMemberUserId}>Provision school admin</button><button className="secondary" type="button" disabled={institutionBusy} onClick={() => setSelectedMemberUserId("")}>Clear selection</button>
+          <button className="primary" type="submit" disabled={institutionBusy || !selectedMemberUserId || institutions.find(item=>item.id===selectedInstitutionId)?.lifecycleStatus==="offboarded"}>Provision school admin</button><button className="secondary" type="button" disabled={institutionBusy} onClick={() => setSelectedMemberUserId("")}>Clear selection</button>
         </form>
+        {selectedInstitutionId && <section className="collegeSubscriptionForm institutionLifecyclePanel">
+          <strong>Institution lifecycle · {institutions.find(item=>item.id===selectedInstitutionId)?.name}</strong>
+          <p className="collegePrivacyNote">Status: <b>{institutions.find(item=>item.id===selectedInstitutionId)?.lifecycleStatus==="offboarded"?"Offboarded":"Active"}</b>. Offboarding disables institutional access without deleting student, academic, financial or audit records.</p>
+          {institutions.find(item=>item.id===selectedInstitutionId)?.offboardedAt&&<small>Offboarded {new Date(institutions.find(item=>item.id===selectedInstitutionId).offboardedAt).toLocaleString()} · {institutions.find(item=>item.id===selectedInstitutionId).offboardingReason}</small>}
+          <div className="collegeSubscriptionActions">
+            {institutions.find(item=>item.id===selectedInstitutionId)?.lifecycleStatus==="offboarded"
+              ? <button className="primary" type="button" disabled={institutionBusy} onClick={()=>changeInstitutionLifecycle("reactivate")}>Reactivate institution</button>
+              : <button className="secondary" type="button" disabled={institutionBusy} onClick={()=>changeInstitutionLifecycle("offboard")}>Offboard institution & revoke access</button>}
+          </div>
+        </section>}
         <form className="collegeSubscriptionForm" onSubmit={saveInstitutionSubscription}>
           <strong>Institution subscription & feature access</strong>
           <p className="collegePrivacyNote">Subscription controls only manage sponsored modules and dates. They do not grant anyone an operational role.</p>
@@ -371,7 +401,7 @@ export default function OwnerAdminDashboard() {
               ["student_submissions","Student document submissions"],["academics","Academics & attendance"],["student_management","Student management"],["staff_management","Staff management"],["finance","Finance & fees"],["admissions","Admissions"],["homework","Homework & assignments"],["notices","Notices & circulars"],["library","Library"],["calendar","Academic calendar & holidays"],["examinations","Examinations & results"],["timetable","Timetable"],["reports","Reports & exports"],["hr","HR & staff attendance"],["certificates","Certificates"],["grievances","Grievances & helpdesk"],["queue","Service queue"]
             ].map(([feature,label]) => <label key={feature} style={{display:"inline-flex",gap:7,alignItems:"center"}}><input type="checkbox" checked={subscriptionFeatures.includes(feature)} onChange={event => setSubscriptionFeatures(current => event.target.checked ? [...current,feature] : current.filter(item => item!==feature))} />{label}</label>)}
           </div>
-          <div className="collegeSubscriptionActions"><button className="secondary" type="button" disabled={institutionBusy} onClick={() => { setSubscriptionPlan(""); setSubscriptionStartsAt(""); setSubscriptionEndsAt(""); setSubscriptionFeatures([]); setSubscriptionStatus(""); }}>Clear values</button><button className="secondary" type="button" disabled={institutionBusy} onClick={() => { setSubscriptionPlan("school-pilot"); setSubscriptionStatus("pilot"); setSubscriptionFeatures(["hostel","scholarship","student_submissions","academics","student_management","staff_management","students","staff","finance","admissions","homework","notices","library","calendar","examinations","timetable","reports","hr","certificates","grievances","queue"]); setSubscriptionStartsAt(""); setSubscriptionEndsAt(""); }}>Reset defaults</button><button className="secondary" type="submit" disabled={institutionBusy || !selectedInstitutionId || !subscriptionPlan.trim() || !subscriptionStatus}>Save subscription entitlements</button></div>
+          <div className="collegeSubscriptionActions"><button className="secondary" type="button" disabled={institutionBusy} onClick={() => { setSubscriptionPlan(""); setSubscriptionStartsAt(""); setSubscriptionEndsAt(""); setSubscriptionFeatures([]); setSubscriptionStatus(""); }}>Clear values</button><button className="secondary" type="button" disabled={institutionBusy} onClick={() => { setSubscriptionPlan("school-pilot"); setSubscriptionStatus("pilot"); setSubscriptionFeatures(["hostel","scholarship","student_submissions","academics","student_management","staff_management","students","staff","finance","admissions","homework","notices","library","calendar","examinations","timetable","reports","hr","certificates","grievances","queue"]); setSubscriptionStartsAt(""); setSubscriptionEndsAt(""); }}>Reset defaults</button><button className="secondary" type="submit" disabled={institutionBusy || !selectedInstitutionId || !subscriptionPlan.trim() || !subscriptionStatus || institutions.find(item=>item.id===selectedInstitutionId)?.lifecycleStatus==="offboarded"}>Save subscription entitlements</button></div>
         </form>
         <div className="collegeInstitutionTableWrap"><table className="collegeInstitutionTable"><thead><tr><th>Institution</th><th style={{padding:"10px 8px"}}>Account</th><th style={{padding:"10px 8px"}}>School access</th><th style={{padding:"10px 8px"}}>Status</th><th style={{padding:"10px 8px"}}>Action</th></tr></thead><tbody>{institutionMemberships.filter(member => member.role === "institution_admin").map(member => <tr key={member.id}><td style={{padding:"10px 8px",borderTop:"1px solid var(--border,#ddd)"}}>{institutions.find(item => item.id === member.institutionId)?.name || member.institutionId}</td><td style={{padding:"10px 8px",borderTop:"1px solid var(--border,#ddd)"}}>{member.email}</td><td style={{padding:"10px 8px",borderTop:"1px solid var(--border,#ddd)"}}>{"Principal / Institution Admin"}</td><td style={{padding:"10px 8px",borderTop:"1px solid var(--border,#ddd)"}}>{member.status}</td><td style={{padding:"10px 8px",borderTop:"1px solid var(--border,#ddd)"}}><button className="primary" disabled={institutionBusy} onClick={() => updateMembership(member,member.status === "active" ? "suspended" : "active")}>{member.status === "active" ? "Suspend" : "Reactivate"}</button></td></tr>)}</tbody></table></div>
       </>}
