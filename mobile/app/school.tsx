@@ -8,7 +8,7 @@ import { API_BASE_URL, activateInstitutionStaffAccess, createInstitutionStaffInv
 import {
   getInstitutionWorkspaceOverview, listInstitutionMemberships,
   getInstitutionStudents, getInstitutionStaff, getInstitutionCourses,
-  getInstitutionSections, getInstitutionTimetable, getInstitutionInvoices, createInstitutionTimetableEntry, deleteInstitutionTimetableEntry,
+  getInstitutionSections, getInstitutionTimetable, getInstitutionInvoices, createInstitutionTimetableEntry, deleteInstitutionTimetableEntry, createInstitutionCourse, createInstitutionSection, updateInstitutionSection,
   type InstitutionMembership, type InstitutionWorkspaceOverview,
   type InstitutionStudent, type InstitutionStaff, type InstitutionCourse,
   type InstitutionSection, type InstitutionTimetableEntry, type InstitutionInvoice
@@ -48,6 +48,9 @@ export default function SchoolWorkspaceScreen() {
   const [staffAccessBusy, setStaffAccessBusy] = useState(false);
   const [staffInviteLink, setStaffInviteLink] = useState("");
   const [timetableBusy, setTimetableBusy] = useState(false);
+  const [academicBusy, setAcademicBusy] = useState(false);
+  const [courseDraft, setCourseDraft] = useState({ courseCode: "", title: "", department: "", academicYear: "2026-2027" });
+  const [sectionDraft, setSectionDraft] = useState({ courseId: "", sectionCode: "", sectionName: "", capacity: "" });
   const [timetableDraft, setTimetableDraft] = useState({ courseId: "", weekday: 1, startsAt: "09:00", endsAt: "10:00", room: "", staffId: "" });
 
   const load = useCallback(async (quiet = false) => {
@@ -124,6 +127,47 @@ export default function SchoolWorkspaceScreen() {
     } finally { setStaffAccessBusy(false); }
   };
 
+  const saveCourse = async () => {
+    if (!membership) return;
+    const courseCode = courseDraft.courseCode.trim().toUpperCase();
+    const title = courseDraft.title.trim();
+    if (!/^[A-Z0-9_-]{2,30}$/.test(courseCode) || title.length < 2 || !/^20\\d{2}-20\\d{2}$/.test(courseDraft.academicYear.trim())) {
+      setModuleError("Enter a valid class code, class/subject name and academic year (e.g. 2026-2027).");
+      return;
+    }
+    setAcademicBusy(true); setModuleError("");
+    try {
+      await createInstitutionCourse(membership.institutionId, { ...courseDraft, courseCode, title, department: courseDraft.department.trim(), academicYear: courseDraft.academicYear.trim() });
+      setCourses(await getInstitutionCourses(membership.institutionId));
+      setCourseDraft({ courseCode: "", title: "", department: "", academicYear: courseDraft.academicYear });
+    } catch (e: any) { setModuleError(e?.message || "Class or subject could not be created."); }
+    finally { setAcademicBusy(false); }
+  };
+  const saveSection = async () => {
+    if (!membership || !sectionDraft.courseId) return;
+    const capacity = sectionDraft.capacity.trim() ? Number(sectionDraft.capacity) : undefined;
+    if (!/^[A-Z0-9_-]{1,24}$/.test(sectionDraft.sectionCode.trim().toUpperCase()) || !sectionDraft.sectionName.trim() || (capacity !== undefined && (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 10000))) {
+      setModuleError("Enter a valid section code, name and optional capacity.");
+      return;
+    }
+    setAcademicBusy(true); setModuleError("");
+    try {
+      await createInstitutionSection(membership.institutionId, { courseId: sectionDraft.courseId, sectionCode: sectionDraft.sectionCode.trim().toUpperCase(), sectionName: sectionDraft.sectionName.trim(), capacity });
+      setSections(await getInstitutionSections(membership.institutionId));
+      setSectionDraft(current => ({ ...current, sectionCode: "", sectionName: "", capacity: "" }));
+    } catch (e: any) { setModuleError(e?.message || "Class section could not be created."); }
+    finally { setAcademicBusy(false); }
+  };
+  const toggleSection = async (section: InstitutionSection) => {
+    if (!membership) return;
+    setAcademicBusy(true); setModuleError("");
+    try {
+      const result = await updateInstitutionSection(membership.institutionId, section.id, { status: section.status === "active" ? "inactive" : "active", capacity: section.capacity ?? undefined });
+      setSections(current => current.map(item => item.id === section.id ? { ...item, status: result.status, capacity: result.capacity, enrolledCount: result.enrolledCount } : item));
+    } catch (e: any) { setModuleError(e?.message || "Section status could not be updated."); }
+    finally { setAcademicBusy(false); }
+  };
+
   const saveTimetable = async () => {
     if (!membership || !timetableDraft.courseId) return;
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(timetableDraft.startsAt) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(timetableDraft.endsAt) || timetableDraft.startsAt >= timetableDraft.endsAt) {
@@ -191,7 +235,37 @@ export default function SchoolWorkspaceScreen() {
           <View style={styles.listCard}><Text style={styles.listTitle}>{heading}</Text>
             {selected === "Students" ? students.length ? students.slice(0,100).map(item => <Pressable key={item.userId} accessibilityRole="button" onPress={() => router.push({ pathname: "/student-details", params: { institutionId: membership.institutionId, studentUserId: item.userId, studentEmail: item.email, studentNumber: item.studentNumber || "" } })}><Row title={item.email} subtitle={[item.studentNumber, item.program, item.academicYear].filter(Boolean).join(" · ") || "Open student profile · guardian contacts & history"} trailing={item.status}/></Pressable>) : <Empty message="No student records are available yet."/> : null}
             {selected === "Staff" ? staff.length ? staff.slice(0,100).map(item => <Row key={item.id} title={item.fullName} subtitle={[item.designation, item.department, item.email].filter(Boolean).join(" · ") || "Staff member"} trailing={item.status}/> ) : <Empty message="No staff records are available yet."/> : null}
-            {selected === "Academics" ? courses.length ? courses.map(item => <Row key={item.id} title={item.title} subtitle={[item.courseCode, item.department, item.academicYear].filter(Boolean).join(" · ")}/> ) : <Empty message="No classes or subjects are available yet."/> : null}
+            {selected === "Academics" ? <>
+              <View style={styles.timetableForm}>
+                <Text style={styles.formHeading}>Create class or subject</Text>
+                <Text style={styles.formLabel}>Class / subject name</Text>
+                <TextInput accessibilityLabel="Class or subject name" value={courseDraft.title} onChangeText={value => setCourseDraft(current => ({ ...current, title: value }))} placeholder="e.g. Class 1 or Mathematics" placeholderTextColor={colors.muted} style={styles.staffInput} editable={!academicBusy}/>
+                <View style={styles.timeRow}>
+                  <View style={styles.timeField}><Text style={styles.formLabel}>Class code</Text><TextInput accessibilityLabel="Class code" autoCapitalize="characters" value={courseDraft.courseCode} onChangeText={value => setCourseDraft(current => ({ ...current, courseCode: value }))} placeholder="CLASS-1" placeholderTextColor={colors.muted} style={styles.staffInput} editable={!academicBusy}/></View>
+                  <View style={styles.timeField}><Text style={styles.formLabel}>Academic year</Text><TextInput accessibilityLabel="Academic year" value={courseDraft.academicYear} onChangeText={value => setCourseDraft(current => ({ ...current, academicYear: value }))} placeholder="2026-2027" placeholderTextColor={colors.muted} style={styles.staffInput} editable={!academicBusy}/></View>
+                </View>
+                <Text style={styles.formLabel}>Department / group (optional)</Text>
+                <TextInput accessibilityLabel="Department or group" value={courseDraft.department} onChangeText={value => setCourseDraft(current => ({ ...current, department: value }))} placeholder="Primary / Middle school" placeholderTextColor={colors.muted} style={styles.staffInput} editable={!academicBusy}/>
+                <Pressable accessibilityRole="button" disabled={academicBusy || !courseDraft.title.trim() || !courseDraft.courseCode.trim()} onPress={saveCourse} style={[styles.staffAction, (academicBusy || !courseDraft.title.trim() || !courseDraft.courseCode.trim()) && styles.staffActionDisabled]}><Text style={styles.staffActionText}>{academicBusy ? "Saving…" : "Create class / subject"}</Text></Pressable>
+              </View>
+              <View style={styles.timetableForm}>
+                <Text style={styles.formHeading}>Create class section</Text>
+                <Text style={styles.formLabel}>Choose class / subject</Text>
+                <View style={styles.choiceWrap}>{courses.map(course => <Pressable key={course.id} disabled={academicBusy} onPress={() => setSectionDraft(current => ({ ...current, courseId: course.id }))} style={[styles.choiceChip, sectionDraft.courseId === course.id && styles.choiceChipActive]}><Text style={[styles.choiceText, sectionDraft.courseId === course.id && styles.choiceTextActive]}>{course.courseCode} · {course.title}</Text></Pressable>)}</View>
+                <View style={styles.timeRow}>
+                  <View style={styles.timeField}><Text style={styles.formLabel}>Section code</Text><TextInput accessibilityLabel="Section code" autoCapitalize="characters" value={sectionDraft.sectionCode} onChangeText={value => setSectionDraft(current => ({ ...current, sectionCode: value }))} placeholder="A" placeholderTextColor={colors.muted} style={styles.staffInput} editable={!academicBusy}/></View>
+                  <View style={styles.timeField}><Text style={styles.formLabel}>Capacity</Text><TextInput accessibilityLabel="Section capacity" keyboardType="number-pad" value={sectionDraft.capacity} onChangeText={value => setSectionDraft(current => ({ ...current, capacity: value }))} placeholder="Optional" placeholderTextColor={colors.muted} style={styles.staffInput} editable={!academicBusy}/></View>
+                </View>
+                <Text style={styles.formLabel}>Section name</Text>
+                <TextInput accessibilityLabel="Section name" value={sectionDraft.sectionName} onChangeText={value => setSectionDraft(current => ({ ...current, sectionName: value }))} placeholder="e.g. Section A / Morning shift" placeholderTextColor={colors.muted} style={styles.staffInput} editable={!academicBusy}/>
+                <Pressable accessibilityRole="button" disabled={academicBusy || !sectionDraft.courseId || !sectionDraft.sectionCode.trim() || !sectionDraft.sectionName.trim()} onPress={saveSection} style={[styles.staffAction, (academicBusy || !sectionDraft.courseId || !sectionDraft.sectionCode.trim() || !sectionDraft.sectionName.trim()) && styles.staffActionDisabled]}><Text style={styles.staffActionText}>{academicBusy ? "Saving…" : "Create section"}</Text></Pressable>
+              </View>
+              <Text style={styles.listTitle}>Classes and subjects · {courses.length}</Text>
+              {courses.length ? courses.map(item => <View key={item.id} style={styles.timetableEntry}><View style={{flex:1}}><Text style={styles.dataTitle}>{item.title}</Text><Text style={styles.dataSubtitle}>{[item.courseCode,item.department,item.academicYear].filter(Boolean).join(" · ")}</Text></View></View>) : <Empty message="No classes or subjects yet. Create the first one above."/>}
+              <Text style={styles.listTitle}>Sections · {sections.length}</Text>
+              {sections.length ? sections.map(item => <View key={item.id} style={styles.timetableEntry}><View style={{flex:1}}><Text style={styles.dataTitle}>{item.courseCode} · {item.sectionCode} — {item.sectionName}</Text><Text style={styles.dataSubtitle}>{item.enrolledCount}{item.capacity ? "/" + item.capacity : ""} students · {item.status}</Text></View><Pressable accessibilityRole="button" disabled={academicBusy} onPress={() => toggleSection(item)} style={styles.deleteTimetable}><Text style={styles.staffStatusText}>{item.status === "active" ? "Pause" : "Activate"}</Text></Pressable></View>) : <Empty message="No sections yet. Create a section after adding a class."/>}
+              <Pressable accessibilityRole="button" onPress={() => router.push("/enrollments")} style={styles.attendanceShortcut}><View style={styles.areaIcon}><Ionicons name="person-add-outline" size={21} color={colors.accent}/></View><View style={{flex:1}}><Text style={styles.areaCardTitle}>Enroll students into classes</Text><Text style={styles.areaCardSub}>Assign approved students to a class and section</Text></View><Ionicons name="arrow-forward" size={18} color={colors.accent}/></Pressable>
+            </> : null}
             {selected === "Timetable" ? <>
               <View style={styles.timetableForm}>
                 <Text style={styles.formHeading}>Add a class to the weekly timetable</Text>
@@ -244,7 +318,7 @@ export default function SchoolWorkspaceScreen() {
             </View>) : <Empty message="No teacher or staff app accounts are linked yet."/>}
           </View> : null}
           {moduleError ? <View style={styles.softNotice}><Ionicons name="information-circle-outline" size={18} color={colors.warning}/><Text style={styles.softNoticeText}>{moduleError}</Text></View> : null}
-          <Text style={styles.readOnlyNote}>Timetable entries can be created and removed here. Other institution records remain available in their respective workspaces.</Text>
+          <Text style={styles.readOnlyNote}>Mobile Academic now supports class and subject creation, section management, student enrollment and timetable scheduling. Admission decisions remain in Admission requests.</Text>
         </>}
       </> : null}
     </ScrollView>
