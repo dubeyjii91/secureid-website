@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { isDocumentObjectStorageEnabled, deleteEncryptedDocument } from "./document-object-storage.js";
+import { deleteEncryptedDocument } from "./document-object-storage.js";
 
 const AUDIT_TABLES = new Set([
   "admin_audit_log",
@@ -345,14 +345,7 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
     for (const row of documentRows) {
       const candidate = path.resolve(String(row.encrypted_path || ""));
       if (candidate.startsWith(dataRoot + path.sep)) {
-        try {
-          if (isDocumentObjectStorageEnabled()) {
-            await deleteEncryptedDocument(candidate); filesRemoved += 1;
-          } else {
-            try { fs.unlinkSync(candidate); filesRemoved += 1; }
-            catch (error) { if (error?.code !== "ENOENT") throw error; }
-          }
-        } catch {}
+        try { if (await deleteEncryptedDocument(candidate)) filesRemoved += 1; } catch {}
       }
     }
     res.setHeader("Cache-Control", "private, no-store");
@@ -436,14 +429,7 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
     for (const row of documentRows) {
       const candidate = path.resolve(String(row.encrypted_path || ""));
       if (candidate.startsWith(dataRoot + path.sep)) {
-        try {
-          if (isDocumentObjectStorageEnabled()) {
-            if (await encryptedDocumentExists(candidate)) { await deleteEncryptedDocument(candidate); filesRemoved += 1; }
-          } else {
-            try { fs.unlinkSync(candidate); filesRemoved += 1; }
-            catch (error) { if (error?.code !== "ENOENT") throw error; }
-          }
-        } catch {}
+        try { if (await deleteEncryptedDocument(candidate)) filesRemoved += 1; } catch {}
       }
     }
     try { logEvent(user.id, "ACCOUNT_PERMANENTLY_DELETED_BY_OWNER", req, { targetEmail: user.email, relatedRecordsRemoved: inventory.reduce((sum, item) => sum + item.count, 0), filesRemoved }); } catch {}
