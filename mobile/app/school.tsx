@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -8,7 +8,7 @@ import { API_BASE_URL, activateInstitutionStaffAccess, createInstitutionStaffInv
 import {
   getInstitutionWorkspaceOverview, listInstitutionMemberships,
   getInstitutionStudents, getInstitutionStaff, getInstitutionCourses,
-  getInstitutionSections, getInstitutionTimetable, getInstitutionInvoices,
+  getInstitutionSections, getInstitutionTimetable, getInstitutionInvoices, createInstitutionTimetableEntry, deleteInstitutionTimetableEntry,
   type InstitutionMembership, type InstitutionWorkspaceOverview,
   type InstitutionStudent, type InstitutionStaff, type InstitutionCourse,
   type InstitutionSection, type InstitutionTimetableEntry, type InstitutionInvoice
@@ -47,6 +47,8 @@ export default function SchoolWorkspaceScreen() {
   const [staffEmail, setStaffEmail] = useState("");
   const [staffAccessBusy, setStaffAccessBusy] = useState(false);
   const [staffInviteLink, setStaffInviteLink] = useState("");
+  const [timetableBusy, setTimetableBusy] = useState(false);
+  const [timetableDraft, setTimetableDraft] = useState({ courseId: "", weekday: 1, startsAt: "09:00", endsAt: "10:00", room: "", staffId: "" });
 
   const load = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true); else setBusy(true);
@@ -122,6 +124,36 @@ export default function SchoolWorkspaceScreen() {
     } finally { setStaffAccessBusy(false); }
   };
 
+  const saveTimetable = async () => {
+    if (!membership || !timetableDraft.courseId) return;
+    if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(timetableDraft.startsAt) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(timetableDraft.endsAt) || timetableDraft.startsAt >= timetableDraft.endsAt) {
+      setModuleError("Enter a valid time range. End time must be after start time.");
+      return;
+    }
+    setTimetableBusy(true); setModuleError("");
+    try {
+      await createInstitutionTimetableEntry(membership.institutionId, { ...timetableDraft, room: timetableDraft.room.trim(), staffId: timetableDraft.staffId || undefined });
+      const updated = await getInstitutionTimetable(membership.institutionId);
+      setTimetable(updated);
+      setTimetableDraft(current => ({ ...current, startsAt: "09:00", endsAt: "10:00", room: "" }));
+    } catch (e: any) {
+      setModuleError(e?.message || "Timetable entry could not be saved.");
+    } finally { setTimetableBusy(false); }
+  };
+  const removeTimetableEntry = (entry: InstitutionTimetableEntry) => {
+    Alert.alert("Delete timetable entry?", entry.courseTitle + " · " + entry.startsAt + "–" + entry.endsAt, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: async () => {
+        if (!membership) return;
+        setTimetableBusy(true); setModuleError("");
+        try {
+          await deleteInstitutionTimetableEntry(membership.institutionId, entry.id);
+          setTimetable(current => current.filter(item => item.id !== entry.id));
+        } catch (e: any) { setModuleError(e?.message || "Timetable entry could not be deleted."); }
+        finally { setTimetableBusy(false); }
+      } },
+    ]);
+  };
   const chooseArea = (next: Area) => { setArea(next); setSelected(next === "Overview" ? "Overview" : next === "Academic" ? "Students" : "Staff"); };
   const heading = selected === "Students" ? "Student directory" : selected === "Staff" ? "Staff directory" : selected === "Academics" ? "Classes & subjects" : selected === "Timetable" ? "Timetable & sections" : selected === "Finance" ? "Fees & finance" : "School overview";
 
@@ -160,7 +192,28 @@ export default function SchoolWorkspaceScreen() {
             {selected === "Students" ? students.length ? students.slice(0,100).map(item => <Pressable key={item.userId} accessibilityRole="button" onPress={() => router.push({ pathname: "/student-details", params: { institutionId: membership.institutionId, studentUserId: item.userId, studentEmail: item.email, studentNumber: item.studentNumber || "" } })}><Row title={item.email} subtitle={[item.studentNumber, item.program, item.academicYear].filter(Boolean).join(" · ") || "Open student profile · guardian contacts & history"} trailing={item.status}/></Pressable>) : <Empty message="No student records are available yet."/> : null}
             {selected === "Staff" ? staff.length ? staff.slice(0,100).map(item => <Row key={item.id} title={item.fullName} subtitle={[item.designation, item.department, item.email].filter(Boolean).join(" · ") || "Staff member"} trailing={item.status}/> ) : <Empty message="No staff records are available yet."/> : null}
             {selected === "Academics" ? courses.length ? courses.map(item => <Row key={item.id} title={item.title} subtitle={[item.courseCode, item.department, item.academicYear].filter(Boolean).join(" · ")}/> ) : <Empty message="No classes or subjects are available yet."/> : null}
-            {selected === "Timetable" ? <>{sections.map(item => <Row key={item.id} title={item.sectionName} subtitle={item.courseTitle + " · " + item.sectionCode} trailing={item.enrolledCount + (item.capacity ? "/" + item.capacity : "")}/>)}{timetable.map(item => <Row key={item.id} title={item.courseTitle} subtitle={["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][item.weekday-1] + " · " + item.startsAt + "–" + item.endsAt + (item.room ? " · " + item.room : "")} trailing={item.staffName || ""}/>)}{!sections.length && !timetable.length ? <Empty message="No sections or timetable entries are available yet."/> : null}</> : null}
+            {selected === "Timetable" ? <>
+              <View style={styles.timetableForm}>
+                <Text style={styles.formHeading}>Add a class to the weekly timetable</Text>
+                <Text style={styles.formLabel}>Class / subject</Text>
+                <View style={styles.choiceWrap}>{courses.map(course => <Pressable key={course.id} disabled={timetableBusy} onPress={() => setTimetableDraft(current => ({ ...current, courseId: course.id }))} style={[styles.choiceChip, timetableDraft.courseId === course.id && styles.choiceChipActive]}><Text style={[styles.choiceText, timetableDraft.courseId === course.id && styles.choiceTextActive]}>{course.courseCode} · {course.title}</Text></Pressable>)}</View>
+                <Text style={styles.formLabel}>Day</Text>
+                <View style={styles.dayWrap}>{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((day,index) => <Pressable key={day} disabled={timetableBusy} onPress={() => setTimetableDraft(current => ({ ...current, weekday: index + 1 }))} style={[styles.dayChip, timetableDraft.weekday === index + 1 && styles.choiceChipActive]}><Text style={[styles.choiceText, timetableDraft.weekday === index + 1 && styles.choiceTextActive]}>{day}</Text></Pressable>)}</View>
+                <View style={styles.timeRow}>
+                  <View style={styles.timeField}><Text style={styles.formLabel}>Start (24-hour)</Text><TextInput accessibilityLabel="Class start time" value={timetableDraft.startsAt} onChangeText={value => setTimetableDraft(current => ({ ...current, startsAt: value }))} placeholder="09:00" placeholderTextColor={colors.muted} style={styles.staffInput} editable={!timetableBusy}/></View>
+                  <View style={styles.timeField}><Text style={styles.formLabel}>End (24-hour)</Text><TextInput accessibilityLabel="Class end time" value={timetableDraft.endsAt} onChangeText={value => setTimetableDraft(current => ({ ...current, endsAt: value }))} placeholder="10:00" placeholderTextColor={colors.muted} style={styles.staffInput} editable={!timetableBusy}/></View>
+                </View>
+                <Text style={styles.formLabel}>Room / venue (optional)</Text>
+                <TextInput accessibilityLabel="Class room or venue" value={timetableDraft.room} onChangeText={value => setTimetableDraft(current => ({ ...current, room: value }))} placeholder="e.g. Room 2" placeholderTextColor={colors.muted} style={styles.staffInput} editable={!timetableBusy}/>
+                <Text style={styles.formLabel}>Teacher (optional)</Text>
+                <View style={styles.choiceWrap}><Pressable disabled={timetableBusy} onPress={() => setTimetableDraft(current => ({ ...current, staffId: "" }))} style={[styles.choiceChip, !timetableDraft.staffId && styles.choiceChipActive]}><Text style={[styles.choiceText, !timetableDraft.staffId && styles.choiceTextActive]}>Not assigned</Text></Pressable>{staff.filter(person => person.status === "active").map(person => <Pressable key={person.id} disabled={timetableBusy} onPress={() => setTimetableDraft(current => ({ ...current, staffId: person.id }))} style={[styles.choiceChip, timetableDraft.staffId === person.id && styles.choiceChipActive]}><Text style={[styles.choiceText, timetableDraft.staffId === person.id && styles.choiceTextActive]}>{person.fullName}</Text></Pressable>)}</View>
+                <Pressable accessibilityRole="button" disabled={timetableBusy || !timetableDraft.courseId} onPress={saveTimetable} style={[styles.staffAction, (timetableBusy || !timetableDraft.courseId) && styles.staffActionDisabled]}><Text style={styles.staffActionText}>{timetableBusy ? "Saving…" : "Add timetable entry"}</Text></Pressable>
+                {!courses.length ? <Text style={styles.dataSubtitle}>Create a class or subject first, then add it to the timetable.</Text> : null}
+              </View>
+              <Text style={styles.listTitle}>Weekly schedule · {timetable.length} classes</Text>
+              {sections.map(item => <Row key={item.id} title={item.sectionName} subtitle={item.courseTitle + " · " + item.sectionCode} trailing={item.enrolledCount + (item.capacity ? "/" + item.capacity : "")}/>)}
+              {timetable.length ? timetable.slice().sort((a,b) => a.weekday-b.weekday || a.startsAt.localeCompare(b.startsAt)).map(item => <View key={item.id} style={styles.timetableEntry}><View style={{flex:1}}><Text style={styles.dataTitle}>{["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"][item.weekday]} · {item.startsAt}–{item.endsAt}</Text><Text style={styles.dataSubtitle}>{item.courseCode} · {item.courseTitle}{item.room ? " · " + item.room : ""}{item.staffName ? " · " + item.staffName : ""}</Text></View><Pressable accessibilityRole="button" disabled={timetableBusy} onPress={() => removeTimetableEntry(item)} style={styles.deleteTimetable}><Ionicons name="trash-outline" size={17} color={colors.warning}/></Pressable></View>) : <Empty message="No timetable entries yet. Add the first class above."/>}
+            </> : null}
             {selected === "Finance" ? invoices.length ? invoices.slice(0,100).map(item => <Row key={item.id} title={item.studentEmail} subtitle={item.feeHead + " · " + (item.dueDate || "No due date")} trailing={money(item.amountPaise)}/> ) : <Empty message="No fee invoices are available yet."/> : null}
           </View>
           {selected === "Staff" ? <View style={styles.listCard}>
@@ -191,7 +244,7 @@ export default function SchoolWorkspaceScreen() {
             </View>) : <Empty message="No teacher or staff app accounts are linked yet."/>}
           </View> : null}
           {moduleError ? <View style={styles.softNotice}><Ionicons name="information-circle-outline" size={18} color={colors.warning}/><Text style={styles.softNoticeText}>{moduleError}</Text></View> : null}
-          <Text style={styles.readOnlyNote}>This mobile release provides secure record viewing. Record creation, editing, approvals and financial transactions remain in the full institution website until their mobile workflows are implemented and tested.</Text>
+          <Text style={styles.readOnlyNote}>Timetable entries can be created and removed here. Other institution records remain available in their respective workspaces.</Text>
         </>}
       </> : null}
     </ScrollView>
