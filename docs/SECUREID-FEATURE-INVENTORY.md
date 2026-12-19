@@ -1,6 +1,6 @@
 # SecureID feature inventory
 
-**Last checked:** 18 December 2026  
+**Last checked:** 19 December 2026  
 **Source of truth:** current `main` branch and the production app at `https://secureid-production-b732.up.railway.app/`  
 **Current database:** SQLite on the existing Railway `/data` volume. PostgreSQL migration is not live.
 
@@ -15,7 +15,7 @@ This document describes what the code currently contains and separates productio
 - Security dashboard with score/summary, privacy settings and recent security activity.
 - Safety Check for reviewing a website/address.
 - Emergency wallet lock/unlock.
-- Selective identity and institution-credential sharing, 15-minute link expiry and per-link revocation; public credential shares re-check issuer revocation and active student membership at view time.
+- Selective identity and institution-credential sharing, 15-minute link expiry and per-link revocation; public credential shares re-check issuer revocation and active student membership at view time. Students can share only their own active, non-revoked institution-issued certificates after explicit confirmation.
 
 ### Identity and document wallet
 - Identity profile and selective sharing of identity claims (including name, age, DOB, address, email, phone, SecureID/identity ID, institution/student details, masked government ID and verification status).
@@ -37,6 +37,7 @@ These require the appropriate active institution membership/role; they are not a
 - Parent Portal with authorized linked-child access to published attendance, fee, homework and result records. Parent access is read-only and requires an active link/membership.
 - Institution staff invitations: principals can create expiring one-time invitation links for new SecureID accounts; acceptance requires a verified matching email and MFA, with token hashes stored server-side.
 - Student offboarding and retention: graduation/withdrawal suspends institution access, withdraws active course enrolments and revokes parent-portal links. Attendance, fees, exam and review history remain retained; SecureID does not automatically delete institutional records.
+- Owner-controlled institution offboarding/reactivation: offboarding suspends memberships and subscription access, revokes pending staff invitations, parent links and student file-preview consent, and closes open attendance sessions. Reactivation restores only memberships that were active before offboarding; revoked invitations and consents stay revoked. Institution records are retained and are not automatically deleted.
 - Student-facing Scholarship Finder: domicile/study-level filters, official Bihar PMS/Jharkhand e-Kalyan/NSP links, and a local document-readiness checklist. Students still submit on the government portal; SecureID does not submit the form.
 - Partner/institution-funded scholarship publishing and applications. Student institution review shares metadata by default; an optional, separate 30-day consent lets active institution reviewers preview the encrypted file. Students can revoke access, and every preview attempt is audited. This is not a government scholarship submission service.
 
