@@ -1,5 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
-import { constants as fsConstants, closeSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { constants as fsConstants, closeSync, ftruncateSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
 import path from "node:path";
 
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -125,29 +125,39 @@ export async function mirrorEncryptedDocument(localPath, env = process.env, fetc
 
 export async function writeEncryptedDocument(localPath, encryptedJson, env = process.env, fetchImpl = fetch) {
   const safePath = assertLocalDocumentPath(localPath, env);
-  mkdirSync(path.dirname(safePath), { recursive: true });
-  const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW || 0);
-  const descriptor = openSync(safePath, flags, 0o600);
+  const config = storageConfig(env);
+  const key = config.enabled ? objectKeyFor(safePath) : null;
   const bytes = Buffer.from(String(encryptedJson), "utf8");
+  if (config.enabled) {
+    const response = await objectRequest(config, "PUT", key, bytes, fetchImpl);
+    if (!response.ok) throw new Error("Encrypted object-storage upload failed with HTTP " + response.status + ".");
+  }
+
+  const finalPath = assertLocalDocumentPath(localPath, env);
+  mkdirSync(path.dirname(finalPath), { recursive: true });
+  const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW || 0);
+  let descriptor;
   try {
+    descriptor = openSync(finalPath, flags, 0o600);
     let offset = 0;
     while (offset < bytes.length) {
       const written = writeSync(descriptor, bytes, offset, bytes.length - offset);
       if (written <= 0) throw new Error("Encrypted document write did not complete.");
       offset += written;
     }
-  } catch (error) {
     closeSync(descriptor);
-    rmSync(safePath, { force: true });
+    descriptor = undefined;
+  } catch (error) {
+    if (descriptor !== undefined) {
+      try { ftruncateSync(descriptor, 0); } catch {}
+      try { closeSync(descriptor); } catch {}
+    }
+    if (config.enabled) {
+      try { await objectRequest(config, "DELETE", key, Buffer.alloc(0), fetchImpl); } catch {}
+    }
     throw error;
   }
-  closeSync(descriptor);
-  // Keep the encrypted local primary intact if the secondary mirror is
-  // temporarily unavailable. The request still fails before its DB row is
-  // committed, so the orphaned encrypted blob is inaccessible and recoverable.
-  await mirrorEncryptedDocument(localPath, env, fetchImpl);
 }
-
 export async function readEncryptedDocument(localPath, env = process.env, fetchImpl = fetch) {
   const safePath = assertLocalDocumentPath(localPath, env);
   try { return readFileSync(safePath, "utf8"); }
