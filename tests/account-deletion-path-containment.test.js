@@ -11,5 +11,5 @@ test("account deletion confines document file deletion to the storage directory"
   assert.match(server, /relative!=="\.\."/);
   assert.match(server, /!relative\.startsWith\(\x60\.\.\$\{path\.sep\}\x60\)/);
   assert.match(server, /!path\.isAbsolute\(relative\)/);
-  assert.ok(server.includes("if(p && isInsideStorage) try{const documentPath=path.resolve(p);if(isDocumentObjectStorageEnabled()){await deleteEncryptedDocument(documentPath);}else unlinkSync(documentPath);}catch{}"));
+  assert.ok(server.includes("if(p && isInsideStorage) try{const documentPath=path.resolve(p);await deleteEncryptedDocument(documentPath);}catch{}"));
 });
