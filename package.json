@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "backup": "node scripts/secure-backup.mjs",
     "restore": "node scripts/secure-restore.mjs",
+    "storage:mirror-documents": "node scripts/mirror-documents-to-object-storage.mjs",
     "test": "node scripts/run-tests.mjs",
     "db:preflight": "node scripts/sqlite-postgres-preflight.mjs"
   },
