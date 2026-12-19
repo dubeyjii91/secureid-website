@@ -17,8 +17,9 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { database } from "./database.js";
-import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
+import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupWithObjectStorage, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
+import { isDocumentObjectStorageEnabled, encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
 
 const envFile = path.resolve(process.cwd(), ".env");
 if (existsSync(envFile)) {
@@ -641,7 +642,7 @@ app.delete("/api/account", enforceSameOrigin, requireAuth, requireMfa, async (re
     }catch(error){database.exec("ROLLBACK");throw error;}
     for(const doc of docs){
       const p=String(doc.encrypted_path||"");
-      const root=path.resolve(storagePath); const relative=path.relative(root,path.resolve(p)); const isInsideStorage=relative!=="" && relative!==".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); if(p && isInsideStorage) try{unlinkSync(path.resolve(p));}catch{}
+      const root=path.resolve(storagePath); const relative=path.relative(root,path.resolve(p)); const isInsideStorage=relative!=="" && relative!==".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); if(p && isInsideStorage) try{const documentPath=path.resolve(p);if(isDocumentObjectStorageEnabled()){if(await encryptedDocumentExists(documentPath)) await deleteEncryptedDocument(documentPath);}else unlinkSync(documentPath);}catch{}
     }
     clearSessionCookie(res);
     res.json({success:true,message:"Your SecureID account and stored account data were deleted."});
@@ -857,7 +858,7 @@ registerProductionFeatures({
 registerSecureCloudControlPlane({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin });
 registerOwnerDeletion({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin, logEvent, runEncryptedBackup });
 registerTestInstitutionCleanup({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin, runEncryptedBackup });
-registerBackupTrigger({ app, runBackup: runEncryptedBackup, getBackupFile: getLatestEncryptedBackup, runRestoreDrill: runEncryptedBackupRestoreDrill });
+registerBackupTrigger({ app, runBackup: runEncryptedBackupWithObjectStorage, getBackupFile: getLatestEncryptedBackup, runRestoreDrill: runEncryptedBackupRestoreDrill });
 startAutomaticBackup();
 // Optional live URL reputation lookup. Keep the API key server-side only.
 const googleSafeBrowsingApiKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY || "";
