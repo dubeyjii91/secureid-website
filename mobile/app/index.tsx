@@ -94,6 +94,7 @@ export default function DashboardScreen() {
         <ActionCard icon="school-outline" title="School workspace" description="Principal dashboard and institution overview" onPress={() => router.push("/school")} />
         <ActionCard icon="megaphone-outline" title="School notices & circulars" description="Read official announcements from your institution" onPress={() => router.push("/notices")} />
         <ActionCard icon="book-outline" title="Homework & assignments" description="View school assignments and due dates" onPress={() => router.push("/homework")} />
+        <ActionCard icon="calendar-outline" title="My classes & timetable" description="See your enrolled courses and weekly class schedule" onPress={() => router.push("/my-academics")} />
         <ActionCard icon="mail-open-outline" title="Accept staff invitation" description="Join your school as a teacher or staff member" onPress={() => router.push("/staff-invitation")} />
         <ActionCard icon="ribbon-outline" title="Certificates" description="Request and manage school or college certificates" onPress={() => router.push("/certificates")} />
         <ActionCard icon="document-text-outline" title="Submit document to school" description="Share document metadata or authorize a 30-day file preview" onPress={() => router.push("/institution-documents")} />
