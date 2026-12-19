@@ -510,6 +510,16 @@ export async function updateInstitutionStaffAccess(institutionId: string, member
 export const getInstitutionCourses = (id: string) => institutionGet<InstitutionCourse>(id, "courses", "courses");
 export const getInstitutionSections = (id: string) => institutionGet<InstitutionSection>(id, "sections", "sections");
 export const getInstitutionTimetable = (id: string) => institutionGet<InstitutionTimetableEntry>(id, "timetable", "entries");
+export async function createInstitutionTimetableEntry(institutionId: string, entry: { courseId: string; weekday: number; startsAt: string; endsAt: string; room?: string; staffId?: string }) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; entry: { id: string; courseId: string; weekday: number; startsAt: string; endsAt: string; room?: string | null; staffId?: string | null } }>(`/api/institutions/${id}/timetable`, {
+    method: "POST", body: JSON.stringify(entry),
+  });
+}
+export async function deleteInstitutionTimetableEntry(institutionId: string, entryId: string) {
+  const id = encodeURIComponent(institutionId), entry = encodeURIComponent(entryId);
+  return request<{ success: boolean }>(`/api/institutions/${id}/timetable/${entry}`, { method: "DELETE" });
+}
 export const getInstitutionInvoices = (id: string) => institutionGet<InstitutionInvoice>(id, "finance", "invoices");
 
 export type InstitutionEnrollment = { id: string; courseId: string; courseCode: string; courseTitle: string; sectionId?: string | null; sectionCode?: string | null; sectionName?: string | null; studentUserId: string; studentEmail: string; status: string; enrolledAt: string };
