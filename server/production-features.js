@@ -28,7 +28,7 @@ import { registerSecureIdMonetization } from "./secureid-monetization.js";
 import { getInstitutionStorageEntitlement, registerSecureIdEntitlements } from "./secureid-entitlements.js";
 import { registerInstitutionPartnership } from "./institution-partnership.js";
 import { registerSchoolRegistration } from "./school-registration.js";
-import { writeEncryptedDocument, readEncryptedDocument, encryptedDocumentExists, deleteEncryptedDocument } from "./document-object-storage.js";
+import { writeEncryptedDocument, readEncryptedDocument, deleteEncryptedDocument } from "./document-object-storage.js";
 
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["application/pdf","image/jpeg","image/png","image/webp"]);
@@ -786,11 +786,13 @@ export function registerProductionFeatures({
             message:"SecureID OCR supports PDF, JPEG, PNG and WebP files.",
           });
         }
-        if (!(await encryptedDocumentExists(row.encrypted_path))) {
-          return res.status(404).json({success:false,message:"Document storage object is unavailable."});
+        let encryptedText;
+        try { encryptedText = await readEncryptedDocument(row.encrypted_path); }
+        catch (error) {
+          if (error?.code === "DOCUMENT_STORAGE_NOT_FOUND") return res.status(404).json({success:false,message:"Document storage object is unavailable."});
+          throw error;
         }
-
-        const encrypted = JSON.parse(await readEncryptedDocument(row.encrypted_path));
+        const encrypted = JSON.parse(encryptedText);
         const plaintext = decryptBuffer(encrypted,key);
         if (
           plaintext.length !== Number(row.size_bytes) ||
@@ -1081,16 +1083,13 @@ export function registerProductionFeatures({
         });
       }
 
-      if(!(await encryptedDocumentExists(row.encrypted_path))){
-        return res.status(404).json({
-          success:false,
-          message:"Document storage object is unavailable."
-        });
+      let encryptedText;
+      try { encryptedText = await readEncryptedDocument(row.encrypted_path); }
+      catch (error) {
+        if (error?.code === "DOCUMENT_STORAGE_NOT_FOUND") return res.status(404).json({success:false,message:"Document storage object is unavailable."});
+        throw error;
       }
-
-      const encrypted=JSON.parse(
-        await readEncryptedDocument(row.encrypted_path)
-      );
+      const encrypted=JSON.parse(encryptedText);
 
       const plaintext=decryptBuffer(encrypted,key);
 
@@ -1193,11 +1192,16 @@ export function registerProductionFeatures({
         recordAdminDocumentAudit(req,{action:"document_download",documentId:String(req.params.id||"").slice(0,100),outcome:"not_found"});
         return res.status(404).json({success:false,message:"Document not found."});
       }
-      if(!(await encryptedDocumentExists(row.encrypted_path))) {
-        recordAdminDocumentAudit(req,{action:"document_download",documentId:row.id,ownerUserId:row.user_id,outcome:"not_found"});
-        return res.status(404).json({success:false,message:"Document storage object is unavailable."});
+      let encryptedText;
+      try { encryptedText = await readEncryptedDocument(row.encrypted_path); }
+      catch (error) {
+        if (error?.code === "DOCUMENT_STORAGE_NOT_FOUND") {
+          recordAdminDocumentAudit(req,{action:"document_download",documentId:row.id,ownerUserId:row.user_id,outcome:"not_found"});
+          return res.status(404).json({success:false,message:"Document storage object is unavailable."});
+        }
+        throw error;
       }
-      const encrypted=JSON.parse(await readEncryptedDocument(row.encrypted_path));
+      const encrypted=JSON.parse(encryptedText);
       const plaintext=decryptBuffer(encrypted,key);
       recordAdminDocumentAudit(req,{action:"document_download",documentId:row.id,ownerUserId:row.user_id,outcome:"success"});
       res.setHeader("Content-Type",row.mime_type);
@@ -1346,8 +1350,13 @@ export function registerProductionFeatures({
       const row=database.prepare("SELECT s.document_id,s.user_id,s.expires_at,s.revoked_at,s.share_reason,d.original_name,d.mime_type,d.encrypted_path FROM secure_document_shares s JOIN secure_documents d ON d.id=s.document_id WHERE s.token_hash=? AND s.user_id=d.user_id AND d.deleted_at IS NULL").get(tokenHash);
       const expiresAt=Date.parse(row?.expires_at || "");
       if(!row || row.revoked_at || !Number.isFinite(expiresAt) || Date.now()>=expiresAt) return res.status(404).json({success:false,message:"Document share not found or expired."});
-      if(!(await encryptedDocumentExists(row.encrypted_path))) return res.status(404).json({success:false,message:"Shared document unavailable."});
-      const plaintext=decryptBuffer(JSON.parse(await readEncryptedDocument(row.encrypted_path)),key);
+      let encryptedText;
+      try { encryptedText = await readEncryptedDocument(row.encrypted_path); }
+      catch (error) {
+        if (error?.code === "DOCUMENT_STORAGE_NOT_FOUND") return res.status(404).json({success:false,message:"Shared document unavailable."});
+        throw error;
+      }
+      const plaintext=decryptBuffer(JSON.parse(encryptedText),key);
       database.prepare("UPDATE secure_document_shares SET accessed_at=?, access_count=COALESCE(access_count,0)+1 WHERE token_hash=?").run(new Date().toISOString(),tokenHash);
       logEvent(row.user_id,"DOCUMENT_SHARE_ACCESSED",req);
       res.setHeader("Content-Type",row.mime_type);
@@ -2420,11 +2429,20 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       }
       enforceShareRateLimit(database,req,req.user.id);
       const document=database.prepare("SELECT id,user_id,original_name,mime_type,size_bytes,encrypted_path FROM secure_documents WHERE id=? AND user_id=? AND deleted_at IS NULL").get(row.document_id,row.student_user_id);
-      if(!document||!(await encryptedDocumentExists(document.encrypted_path))) {
+      if(!document) {
         addInstitutionReviewDocumentAccessAudit(req,row,"not_found");
         return res.status(404).json({success:false,message:"The student's selected Vault document is no longer available."});
       }
-      const encrypted=JSON.parse(await readEncryptedDocument(document.encrypted_path));
+      let encryptedText;
+      try { encryptedText = await readEncryptedDocument(document.encrypted_path); }
+      catch (error) {
+        if (error?.code === "DOCUMENT_STORAGE_NOT_FOUND") {
+          addInstitutionReviewDocumentAccessAudit(req,row,"not_found");
+          return res.status(404).json({success:false,message:"The student's selected Vault document is no longer available."});
+        }
+        throw error;
+      }
+      const encrypted=JSON.parse(encryptedText);
       const buffer=decryptBuffer(encrypted,key);
       if(buffer.length!==Number(document.size_bytes)||buffer.length===0||buffer.length>MAX_DOCUMENT_BYTES||!ALLOWED_MIME.has(document.mime_type)) {
         addInstitutionReviewDocumentAccessAudit(req,row,"error");
