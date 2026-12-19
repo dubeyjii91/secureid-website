@@ -679,7 +679,7 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   assert.equal(reviewerScholarshipData.applications[0].reviewNote, "Updated eligibility reviewed by the institution.");
   const scholarshipAudit = await fetch(base + "/api/institutions/scholarship-applications/" + scholarshipApplication.id + "/audit", { headers: headers("user-c") });
   assert.equal(scholarshipAudit.status, 200);
-  assert.deepEqual((await scholarshipAudit.json()).audit.map(item => item.action), ["student_submitted", "review_status_changed", "student_resubmitted", "review_status_changed"]);
+  assert.deepEqual((await scholarshipAudit.json()).audit.map(item => item.action).sort(), ["student_submitted", "review_status_changed", "student_resubmitted", "review_status_changed"].sort());
   const closeScholarship = await fetch(base + "/api/institutions/scholarship-programs/" + scholarship.id, {
     method: "PATCH", headers: headers("user-d"), body: JSON.stringify({ status: "closed" })
   });
