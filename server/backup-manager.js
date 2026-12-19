@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from "node:crypto";
 import { chmodSync, closeSync, createReadStream, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { isDocumentObjectStorageEnabled, readEncryptedDocument } from "./document-object-storage.js";
 
 function backupAlertConfiguration(){
   const resendConfigured=Boolean(process.env.RESEND_API_KEY?.trim());
@@ -122,7 +123,7 @@ function backupKey(){
   return key;
 }
 
-export function runEncryptedBackup(){
+export function runEncryptedBackup(documentOverrides=null){
   const dbPath=process.env.DATABASE_PATH || "./data/secureid.sqlite";
   const backupDir=process.env.BACKUP_DIR || (process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH,"secureid-backups") : "./data/backups");
   const documentDir=resolveDocumentStorageDirectory();
@@ -144,11 +145,13 @@ export function runEncryptedBackup(){
     }finally{ db.close(); }
     chmodSync(tmp,0o600);
     const databaseBytes=readFileSync(tmp);
-    const documents=existsSync(documentDir)
-      ? readdirSync(documentDir,{withFileTypes:true})
-          .filter(entry=>entry.isFile() && entry.name.endsWith(".json") && entry.name.slice(0,-5).split("-").map(part=>part.length).join("-")==="8-4-4-4-12" && /^[a-f0-9-]+$/i.test(entry.name.slice(0,-5)))
-          .map(entry=>({name:entry.name,data:readFileSync(path.join(documentDir,entry.name)).toString("base64")}))
-      : [];
+    const documents=documentOverrides instanceof Map
+      ? [...documentOverrides.entries()].map(([name,data])=>({name,data:Buffer.from(data).toString("base64")}))
+      : existsSync(documentDir)
+        ? readdirSync(documentDir,{withFileTypes:true})
+            .filter(entry=>entry.isFile() && entry.name.endsWith(".json") && entry.name.slice(0,-5).split("-").map(part=>part.length).join("-")==="8-4-4-4-12" && /^[a-f0-9-]+$/i.test(entry.name.slice(0,-5)))
+            .map(entry=>({name:entry.name,data:readFileSync(path.join(documentDir,entry.name)).toString("base64")}))
+        : [];
     const snapshotDb=new DatabaseSync(tmp,{readOnly:true});
     let databaseDocumentRecordCount=0;
     try{
@@ -187,6 +190,28 @@ export function runEncryptedBackup(){
     // leaving a plaintext SQLite snapshot on persistent storage.
     rmSync(snapshotDir,{recursive:true,force:true});
   }
+}
+
+export async function runEncryptedBackupWithObjectStorage(){
+  if(!isDocumentObjectStorageEnabled()) return runEncryptedBackup();
+  const dbPath=process.env.DATABASE_PATH || "./data/secureid.sqlite";
+  const db=new DatabaseSync(dbPath,{readOnly:true,timeout:5000});
+  let rows=[];
+  try{
+    const hasDocumentsTable=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='secure_documents'").get();
+    if(hasDocumentsTable) rows=db.prepare("SELECT id,encrypted_path FROM secure_documents WHERE deleted_at IS NULL").all();
+  }finally{db.close();}
+  const documentOverrides=new Map();
+  for(const row of rows){
+    const storedPath=String(row.encrypted_path||"");
+    const name=path.basename(storedPath);
+    if(!storedPath || name.toLowerCase()!==String(row.id||"").toLowerCase()+".json"){
+      throw new Error("Active document has an invalid local storage mapping; encrypted backup was stopped.");
+    }
+    const encrypted=await readEncryptedDocument(storedPath);
+    documentOverrides.set(name,Buffer.from(encrypted,"utf8"));
+  }
+  return runEncryptedBackup(documentOverrides);
 }
 
 export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
@@ -287,7 +312,20 @@ export function startAutomaticBackup(){
     },20_000).unref();
   }
   const intervalHours=Math.max(1,Number(process.env.BACKUP_INTERVAL_HOURS||24));
-  const run=()=>{ try{ const result=runEncryptedBackup(); console.log(JSON.stringify({level:result.documentStorageReconciled?"info":"warn",event:"encrypted_backup_completed",file:status.lastFile,documentCount:result.documentCount,databaseDocumentRecordCount:result.databaseDocumentRecordCount,documentStorageReconciled:result.documentStorageReconciled})); }catch(error){ console.error(JSON.stringify({level:"error",event:"encrypted_backup_failed",errorType:error?.name||"Error"})); } };
+  let automaticBackupRunning=false;
+  const run=async()=>{
+    if(automaticBackupRunning){
+      console.warn(JSON.stringify({level:"warn",event:"encrypted_backup_skipped",reason:"previous_backup_still_running"}));
+      return;
+    }
+    automaticBackupRunning=true;
+    try{
+      const result=await runEncryptedBackupWithObjectStorage();
+      console.log(JSON.stringify({level:result.documentStorageReconciled?"info":"warn",event:"encrypted_backup_completed",file:status.lastFile,documentCount:result.documentCount,databaseDocumentRecordCount:result.databaseDocumentRecordCount,documentStorageReconciled:result.documentStorageReconciled}));
+    }catch(error){
+      console.error(JSON.stringify({level:"error",event:"encrypted_backup_failed",errorType:error?.name||"Error"}));
+    }finally{automaticBackupRunning=false;}
+  };
   // Create a verified encrypted backup shortly after startup so a new deployment
   // does not remain without a recovery point for the first five minutes.
   setTimeout(run,10_000).unref();

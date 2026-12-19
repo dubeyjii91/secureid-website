@@ -28,6 +28,7 @@ import { registerSecureIdMonetization } from "./secureid-monetization.js";
 import { getInstitutionStorageEntitlement, registerSecureIdEntitlements } from "./secureid-entitlements.js";
 import { registerInstitutionPartnership } from "./institution-partnership.js";
 import { registerSchoolRegistration } from "./school-registration.js";
+import { writeEncryptedDocument, readEncryptedDocument, deleteEncryptedDocument } from "./document-object-storage.js";
 
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["application/pdf","image/jpeg","image/png","image/webp"]);
@@ -725,7 +726,7 @@ export function registerProductionFeatures({
       let fileIntegrityStatus="failed";
       let checkMessage="The stored file could not pass integrity checks. Upload a clear, supported PDF or image again.";
       try{
-        const payload=JSON.parse(fs.readFileSync(row.encrypted_path,"utf8"));
+        const payload=JSON.parse(await readEncryptedDocument(row.encrypted_path));
         const buffer=decryptBuffer(payload,key);
         if(buffer.length===Number(row.size_bytes) && ALLOWED_MIME.has(row.mime_type)){
           // Verify the file signature against the stored MIME, not the filename.
@@ -785,11 +786,13 @@ export function registerProductionFeatures({
             message:"SecureID OCR supports PDF, JPEG, PNG and WebP files.",
           });
         }
-        if (!fs.existsSync(row.encrypted_path)) {
-          return res.status(404).json({success:false,message:"Document storage object is unavailable."});
+        let encryptedText;
+        try { encryptedText = await readEncryptedDocument(row.encrypted_path); }
+        catch (error) {
+          if (error?.code === "DOCUMENT_STORAGE_NOT_FOUND") return res.status(404).json({success:false,message:"Document storage object is unavailable."});
+          throw error;
         }
-
-        const encrypted = JSON.parse(fs.readFileSync(row.encrypted_path,"utf8"));
+        const encrypted = JSON.parse(encryptedText);
         const plaintext = decryptBuffer(encrypted,key);
         if (
           plaintext.length !== Number(row.size_bytes) ||
@@ -950,11 +953,7 @@ export function registerProductionFeatures({
 
             // Track the path before writing so cleanup also covers a partial write failure.
             createdPaths.push(absolute);
-            fs.writeFileSync(absolute,JSON.stringify(encrypted),{
-              encoding:"utf8",
-              mode:0o600,
-              flag:"wx"
-            });
+            await writeEncryptedDocument(absolute,JSON.stringify(encrypted));
 
             const now=Date.now();
             insert.run(
@@ -981,7 +980,7 @@ export function registerProductionFeatures({
         }catch(error){
           try{ database.exec("ROLLBACK"); }catch{}
           for(const filename of createdPaths){
-            try{ fs.rmSync(filename,{force:true}); }catch{}
+            try{ await deleteEncryptedDocument(filename); }catch{}
           }
           throw error;
         }
@@ -1039,19 +1038,19 @@ export function registerProductionFeatures({
           }
           // Mark for cleanup before writing so partial writes are removed on failure.
           fileCreated=true;
-          fs.writeFileSync(absolute,JSON.stringify(encrypted),{encoding:"utf8",mode:0o600,flag:"wx"});
+          await writeEncryptedDocument(absolute,JSON.stringify(encrypted));
           database.prepare("UPDATE secure_documents SET deleted_at=? WHERE user_id=? AND document_category=? AND deleted_at IS NULL").run(now,req.user.id,category);
           insertProof.run(id,req.user.id,safeFilename(req.file.originalname),req.file.mimetype,req.file.size,absolute,category,now);
           database.exec("COMMIT");
         } catch(error) {
           try { database.exec("ROLLBACK"); } catch {}
-          if(fileCreated) { try { fs.rmSync(absolute,{force:true}); } catch {} }
+          if(fileCreated) { try { await deleteEncryptedDocument(absolute); } catch {} }
           throw error;
         }
         // Remove superseded encrypted files only after the DB commit succeeds.
         for(const old of previous){
           database.prepare("DELETE FROM smartfill_document_data WHERE user_id=? AND document_id=?").run(req.user.id,old.id);
-          try{ fs.rmSync(old.encrypted_path,{force:true}); }catch{}
+          try{ await deleteEncryptedDocument(old.encrypted_path); }catch{}
         }
         logEvent(req.user.id,category==="student_id"?"STUDENT_ID_PROOF_UPDATED":"INSTITUTION_PROOF_UPDATED",req);
         res.status(201).json({success:true,document:{id,name:safeFilename(req.file.originalname),mimeType:req.file.mimetype,sizeBytes:req.file.size,category,createdAt:now}});
@@ -1063,7 +1062,7 @@ export function registerProductionFeatures({
    * DOCUMENT DOWNLOAD
    * Ownership is checked before decryption.
    */
-  app.get("/api/documents/:id",requireAuth,requireMfaProduction,(req,res,next)=>{
+  app.get("/api/documents/:id",requireAuth,requireMfaProduction,async (req,res,next)=>{
     try{
       const row=database.prepare(`
         SELECT
@@ -1084,16 +1083,13 @@ export function registerProductionFeatures({
         });
       }
 
-      if(!fs.existsSync(row.encrypted_path)){
-        return res.status(404).json({
-          success:false,
-          message:"Document storage object is unavailable."
-        });
+      let encryptedText;
+      try { encryptedText = await readEncryptedDocument(row.encrypted_path); }
+      catch (error) {
+        if (error?.code === "DOCUMENT_STORAGE_NOT_FOUND") return res.status(404).json({success:false,message:"Document storage object is unavailable."});
+        throw error;
       }
-
-      const encrypted=JSON.parse(
-        fs.readFileSync(row.encrypted_path,"utf8")
-      );
+      const encrypted=JSON.parse(encryptedText);
 
       const plaintext=decryptBuffer(encrypted,key);
 
@@ -1186,7 +1182,7 @@ export function registerProductionFeatures({
     }
   });
 
-  app.get("/api/admin/documents/:id/download",requireAuth,requireOwnerDocumentAccess,(req,res,next)=>{
+  app.get("/api/admin/documents/:id/download",requireAuth,requireOwnerDocumentAccess,async (req,res,next)=>{
     try {
       const row=database.prepare(`
         SELECT id,user_id,original_name,mime_type,encrypted_path
@@ -1196,11 +1192,16 @@ export function registerProductionFeatures({
         recordAdminDocumentAudit(req,{action:"document_download",documentId:String(req.params.id||"").slice(0,100),outcome:"not_found"});
         return res.status(404).json({success:false,message:"Document not found."});
       }
-      if(!fs.existsSync(row.encrypted_path)) {
-        recordAdminDocumentAudit(req,{action:"document_download",documentId:row.id,ownerUserId:row.user_id,outcome:"not_found"});
-        return res.status(404).json({success:false,message:"Document storage object is unavailable."});
+      let encryptedText;
+      try { encryptedText = await readEncryptedDocument(row.encrypted_path); }
+      catch (error) {
+        if (error?.code === "DOCUMENT_STORAGE_NOT_FOUND") {
+          recordAdminDocumentAudit(req,{action:"document_download",documentId:row.id,ownerUserId:row.user_id,outcome:"not_found"});
+          return res.status(404).json({success:false,message:"Document storage object is unavailable."});
+        }
+        throw error;
       }
-      const encrypted=JSON.parse(fs.readFileSync(row.encrypted_path,"utf8"));
+      const encrypted=JSON.parse(encryptedText);
       const plaintext=decryptBuffer(encrypted,key);
       recordAdminDocumentAudit(req,{action:"document_download",documentId:row.id,ownerUserId:row.user_id,outcome:"success"});
       res.setHeader("Content-Type",row.mime_type);
@@ -1239,7 +1240,7 @@ export function registerProductionFeatures({
     enforceSameOrigin,
     requireAuth,
     requireMfaProduction,
-    (req,res,next)=>{
+    async (req,res,next)=>{
       try{
         assertWalletUnlocked(req.user.id);
 
@@ -1283,7 +1284,7 @@ export function registerProductionFeatures({
         }
 
         try{
-          fs.rmSync(row.encrypted_path,{force:true});
+          await deleteEncryptedDocument(row.encrypted_path);
         }catch{}
 
         logEvent(req.user.id,"DOCUMENT_DELETED",req);
@@ -1336,7 +1337,7 @@ export function registerProductionFeatures({
     }catch(error){ next(error); }
   });
 
-  app.get("/api/document-share/:token",(req,res,next)=>{
+  app.get("/api/document-share/:token",async (req,res,next)=>{
     // Apply no-cache protections to both successful and failed bearer-token lookups.
     res.setHeader("Cache-Control","no-store");
     res.setHeader("Pragma","no-cache");
@@ -1349,8 +1350,13 @@ export function registerProductionFeatures({
       const row=database.prepare("SELECT s.document_id,s.user_id,s.expires_at,s.revoked_at,s.share_reason,d.original_name,d.mime_type,d.encrypted_path FROM secure_document_shares s JOIN secure_documents d ON d.id=s.document_id WHERE s.token_hash=? AND s.user_id=d.user_id AND d.deleted_at IS NULL").get(tokenHash);
       const expiresAt=Date.parse(row?.expires_at || "");
       if(!row || row.revoked_at || !Number.isFinite(expiresAt) || Date.now()>=expiresAt) return res.status(404).json({success:false,message:"Document share not found or expired."});
-      if(!fs.existsSync(row.encrypted_path)) return res.status(404).json({success:false,message:"Shared document unavailable."});
-      const plaintext=decryptBuffer(JSON.parse(fs.readFileSync(row.encrypted_path,"utf8")),key);
+      let encryptedText;
+      try { encryptedText = await readEncryptedDocument(row.encrypted_path); }
+      catch (error) {
+        if (error?.code === "DOCUMENT_STORAGE_NOT_FOUND") return res.status(404).json({success:false,message:"Shared document unavailable."});
+        throw error;
+      }
+      const plaintext=decryptBuffer(JSON.parse(encryptedText),key);
       database.prepare("UPDATE secure_document_shares SET accessed_at=?, access_count=COALESCE(access_count,0)+1 WHERE token_hash=?").run(new Date().toISOString(),tokenHash);
       logEvent(row.user_id,"DOCUMENT_SHARE_ACCESSED",req);
       res.setHeader("Content-Type",row.mime_type);
@@ -2423,11 +2429,20 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       }
       enforceShareRateLimit(database,req,req.user.id);
       const document=database.prepare("SELECT id,user_id,original_name,mime_type,size_bytes,encrypted_path FROM secure_documents WHERE id=? AND user_id=? AND deleted_at IS NULL").get(row.document_id,row.student_user_id);
-      if(!document||!fs.existsSync(document.encrypted_path)) {
+      if(!document) {
         addInstitutionReviewDocumentAccessAudit(req,row,"not_found");
         return res.status(404).json({success:false,message:"The student's selected Vault document is no longer available."});
       }
-      const encrypted=JSON.parse(fs.readFileSync(document.encrypted_path,"utf8"));
+      let encryptedText;
+      try { encryptedText = await readEncryptedDocument(document.encrypted_path); }
+      catch (error) {
+        if (error?.code === "DOCUMENT_STORAGE_NOT_FOUND") {
+          addInstitutionReviewDocumentAccessAudit(req,row,"not_found");
+          return res.status(404).json({success:false,message:"The student's selected Vault document is no longer available."});
+        }
+        throw error;
+      }
+      const encrypted=JSON.parse(encryptedText);
       const buffer=decryptBuffer(encrypted,key);
       if(buffer.length!==Number(document.size_bytes)||buffer.length===0||buffer.length>MAX_DOCUMENT_BYTES||!ALLOWED_MIME.has(document.mime_type)) {
         addInstitutionReviewDocumentAccessAudit(req,row,"error");
@@ -3306,7 +3321,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
         return res.status(404).json({success:false,message:"The student's selected Vault document is no longer available."});
       }
       assertWalletUnlocked(application.student_user_id);
-      const payload=JSON.parse(fs.readFileSync(document.encrypted_path,"utf8"));
+      const payload=JSON.parse(await readEncryptedDocument(document.encrypted_path));
       const buffer=decryptBuffer(payload,key);
       if(buffer.length!==Number(document.size_bytes)||!ALLOWED_MIME.has(document.mime_type)) {
         database.prepare("INSERT INTO scholarship_document_access_audit(id,application_id,institution_id,document_id,actor_user_id,action,outcome,created_at) VALUES(?,?,?,?,?,'preview','error',?)")

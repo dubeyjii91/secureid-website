@@ -3,7 +3,7 @@ import { registerSecureCloudControlPlane } from "./securecloud-control-plane.js"
 import { registerOwnerDeletion } from "./owner-deletion.js";
 import { registerTestInstitutionCleanup } from "./test-institution-cleanup.js";
 import path from "node:path";
-import { existsSync, readFileSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import nodemailer from "nodemailer";
@@ -17,8 +17,9 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { database } from "./database.js";
-import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
+import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupWithObjectStorage, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
+import { deleteEncryptedDocument } from "./document-object-storage.js";
 
 const envFile = path.resolve(process.cwd(), ".env");
 if (existsSync(envFile)) {
@@ -555,7 +556,6 @@ app.delete("/api/account", enforceSameOrigin, requireAuth, requireMfa, async (re
     const password=String(req.body?.password||"");
     const row=database.prepare("SELECT password_hash FROM users WHERE id=?").get(req.user.id);
     if(!row || !(await bcrypt.compare(password,row.password_hash))) return res.status(400).json({success:false,message:"Password confirmation is incorrect."});
-    const storagePath=process.env.DOCUMENT_STORAGE_PATH || (isProduction ? "/data/secureid-documents" : path.join(process.cwd(),"data","secureid-documents"));
     const docs=database.prepare("SELECT encrypted_path FROM secure_documents WHERE user_id=?").all(req.user.id);
     database.exec("BEGIN");
     try{
@@ -640,8 +640,7 @@ app.delete("/api/account", enforceSameOrigin, requireAuth, requireMfa, async (re
       database.exec("COMMIT");
     }catch(error){database.exec("ROLLBACK");throw error;}
     for(const doc of docs){
-      const p=String(doc.encrypted_path||"");
-      const root=path.resolve(storagePath); const relative=path.relative(root,path.resolve(p)); const isInsideStorage=relative!=="" && relative!==".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); if(p && isInsideStorage) try{unlinkSync(path.resolve(p));}catch{}
+      try{await deleteEncryptedDocument(String(doc.encrypted_path||""));}catch{}
     }
     clearSessionCookie(res);
     res.json({success:true,message:"Your SecureID account and stored account data were deleted."});
@@ -857,7 +856,7 @@ registerProductionFeatures({
 registerSecureCloudControlPlane({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin });
 registerOwnerDeletion({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin, logEvent, runEncryptedBackup });
 registerTestInstitutionCleanup({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin, runEncryptedBackup });
-registerBackupTrigger({ app, runBackup: runEncryptedBackup, getBackupFile: getLatestEncryptedBackup, runRestoreDrill: runEncryptedBackupRestoreDrill });
+registerBackupTrigger({ app, runBackup: runEncryptedBackupWithObjectStorage, getBackupFile: getLatestEncryptedBackup, runRestoreDrill: runEncryptedBackupRestoreDrill });
 startAutomaticBackup();
 // Optional live URL reputation lookup. Keep the API key server-side only.
 const googleSafeBrowsingApiKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY || "";

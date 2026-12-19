@@ -25,7 +25,20 @@ Set secrets in the hosting provider's secret/variable manager. Never commit secr
 - [ ] Set `TRUST_PROXY_HOPS` only to the number of trusted reverse-proxy hops in front of the app; do not guess this value.
 - [ ] Confirm the production database and document storage are on persistent volumes and survive a redeploy.
 
-## 3. Privacy and security checks
+## 3. Encrypted object-storage mirror (opt-in)
+
+The Railway S3-compatible bucket `secureid-documents-prod` is already provisioned in the Singapore region. The application includes an encrypted-only mirror adapter and keeps the persistent volume as the primary copy. The adapter is disabled unless `DOCUMENT_OBJECT_STORAGE_ENABLED=true`; do not enable it until the bucket cost/usage is approved.
+
+When configuring the existing bucket, use Railway variable references rather than copying credentials:
+- `DOCUMENT_OBJECT_STORAGE_ACCESS_KEY_ID=${{secureid-documents-prod.ACCESS_KEY_ID}}`
+- `DOCUMENT_OBJECT_STORAGE_SECRET_ACCESS_KEY=${{secureid-documents-prod.SECRET_ACCESS_KEY}}`
+
+The endpoint and bucket name are pinned in the server adapter to the existing Railway resource; request destinations are not operator-configurable.
+- Keep `DOCUMENT_OBJECT_STORAGE_ENABLED=false` until the operator approves any storage usage charges.
+
+After approval and deployment, run `npm run storage:mirror-documents` once from the SecureID service runtime to backfill existing active encrypted blobs. The command does not modify database rows or remove local files. Confirm the object count and test recovery before switching any primary-storage behavior. Uploads fail closed if mirroring is enabled but the object store is unavailable; reads recover missing local encrypted blobs from the bucket. Never expose presigned or public object URLs to end users.
+
+## 4. Privacy and security checks
 
 - [ ] HTTPS works and the application is not exposed over an unintended plain-HTTP origin.
 - [ ] Sign-up, email verification, sign-in, MFA, recovery codes, password reset, logout, and session revocation work end-to-end.
@@ -35,7 +48,7 @@ Set secrets in the hosting provider's secret/variable manager. Never commit secr
 - [ ] Verify security notifications are delivered without logging OTPs, passwords, bearer tokens, or document contents.
 - [ ] Do not enable real PAN/Aadhaar authenticity claims until an authorized provider and compliant integration are in place. File integrity checks are not identity verification.
 
-## 4. Backup, restore, and recovery
+## 5. Backup, restore, and recovery
 
 - [ ] Create an encrypted backup with production-like data in a controlled environment.
 - [ ] Restore the backup into isolated storage using the matching backup key.
@@ -44,7 +57,7 @@ Set secrets in the hosting provider's secret/variable manager. Never commit secr
 - [ ] Keep backup encryption keys separate from the backup storage.
 - [ ] Confirm rollback steps do not discard newer user data or mix SQLite files with stale WAL/SHM sidecars.
 
-## 5. Post-deploy verification
+## 6. Post-deploy verification
 
 - [ ] Check `/api/health/ready` and confirm database and document storage are ready.
 - [ ] Test a new account using a non-sensitive test email and verify the email/MFA path.

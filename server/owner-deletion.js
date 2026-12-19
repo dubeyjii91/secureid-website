@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { deleteEncryptedDocument } from "./document-object-storage.js";
 
 const AUDIT_TABLES = new Set([
   "admin_audit_log",
@@ -300,7 +301,7 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
     });
   });
 
-  app.delete("/api/admin/users/bulk-delete", enforceSameOrigin, requireAuth, requireMfa, requireOwner, requireConfiguredOwner, (req, res) => {
+  app.delete("/api/admin/users/bulk-delete", enforceSameOrigin, requireAuth, requireMfa, requireOwner, requireConfiguredOwner, async (req, res) => {
     const confirmationEmail = String(req.body?.confirmationEmail || "").trim().toLowerCase();
     const confirmationPhrase = String(req.body?.confirmationPhrase || "").trim();
     if (confirmationEmail !== ownerEmail || confirmationPhrase !== "DELETE ALL NON-OWNER ACCOUNTS") {
@@ -339,13 +340,9 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
       return res.status(409).json({ success: false, code: "BULK_DELETE_ROLLED_BACK", message: "Bulk cleanup was fully rolled back because a dependency prevented safe deletion." });
     }
 
-    const dataRoot = path.resolve(process.env.DOCUMENT_STORAGE_PATH || (process.env.NODE_ENV === "production" ? "/data/secureid-documents" : path.join(process.cwd(), "data", "secureid-documents")));
     let filesRemoved = 0;
     for (const row of documentRows) {
-      const candidate = path.resolve(String(row.encrypted_path || ""));
-      if (candidate.startsWith(dataRoot + path.sep) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-        try { fs.unlinkSync(candidate); filesRemoved += 1; } catch {}
-      }
+      try { if (await deleteEncryptedDocument(String(row.encrypted_path || ""))) filesRemoved += 1; } catch {}
     }
     res.setHeader("Cache-Control", "private, no-store");
     return res.json({ success: true, deletedAccounts: targets.length, relatedRecordsRemoved: relatedRecords, encryptedFilesRemoved: filesRemoved, protectedOwnerEmail: ownerEmail, message: "All eligible non-Owner accounts were deleted. Owner account and administrative audit evidence were retained." });
@@ -368,7 +365,7 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
     });
   });
 
-  app.delete("/api/admin/users/:userId", enforceSameOrigin, requireAuth, requireMfa, requireOwner, requireConfiguredOwner, (req, res) => {
+  app.delete("/api/admin/users/:userId", enforceSameOrigin, requireAuth, requireMfa, requireOwner, requireConfiguredOwner, async (req, res) => {
     const targetId = String(req.params.userId || "").trim();
     const confirmationEmail = String(req.body?.confirmationEmail || "").trim().toLowerCase();
     const confirmationPhrase = String(req.body?.confirmationPhrase || "").trim();
@@ -423,13 +420,9 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
       });
     }
 
-    const dataRoot = path.resolve(process.env.DOCUMENT_STORAGE_PATH || (process.env.NODE_ENV === "production" ? "/data/secureid-documents" : path.join(process.cwd(), "data", "secureid-documents")));
     let filesRemoved = 0;
     for (const row of documentRows) {
-      const candidate = path.resolve(String(row.encrypted_path || ""));
-      if (candidate.startsWith(dataRoot + path.sep) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-        try { fs.unlinkSync(candidate); filesRemoved += 1; } catch {}
-      }
+      try { if (await deleteEncryptedDocument(String(row.encrypted_path || ""))) filesRemoved += 1; } catch {}
     }
     try { logEvent(user.id, "ACCOUNT_PERMANENTLY_DELETED_BY_OWNER", req, { targetEmail: user.email, relatedRecordsRemoved: inventory.reduce((sum, item) => sum + item.count, 0), filesRemoved }); } catch {}
     res.setHeader("Cache-Control", "private, no-store");
