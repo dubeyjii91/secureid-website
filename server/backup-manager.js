@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from "node:crypto";
 import { chmodSync, closeSync, createReadStream, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { isDocumentObjectStorageEnabled, readEncryptedDocument } from "./document-object-storage.js";
 
 function backupAlertConfiguration(){
   const resendConfigured=Boolean(process.env.RESEND_API_KEY?.trim());
@@ -189,6 +190,30 @@ export function runEncryptedBackup(){
   }
 }
 
+export async function runEncryptedBackupWithObjectStorage(){
+  if(isDocumentObjectStorageEnabled()){
+    const dbPath=process.env.DATABASE_PATH || "./data/secureid.sqlite";
+    const documentRoot=path.resolve(resolveDocumentStorageDirectory());
+    const db=new DatabaseSync(dbPath,{readOnly:true});
+    let rows=[];
+    try{
+      const hasDocumentsTable=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='secure_documents'").get();
+      if(hasDocumentsTable) rows=db.prepare("SELECT id,encrypted_path FROM secure_documents WHERE deleted_at IS NULL").all();
+    }finally{db.close();}
+    for(const row of rows){
+      const candidate=path.resolve(String(row.encrypted_path||""));
+      const relative=path.relative(documentRoot,candidate);
+      if(!row.encrypted_path || relative==="" || relative===".." || relative.startsWith(".."+path.sep) || path.isAbsolute(relative)){
+        throw new Error("Active document has an invalid local storage path; encrypted backup was stopped.");
+      }
+      // Restores a missing local encrypted blob from the S3 mirror before the
+      // normal encrypted database+blob snapshot is created.
+      await readEncryptedDocument(candidate);
+    }
+  }
+  return runEncryptedBackup();
+}
+
 export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
   const backupDir=process.env.BACKUP_DIR || (process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH,"secureid-backups") : "./data/backups");
   if(!backupPathOverride && !existsSync(backupDir)) throw new Error("Encrypted backup directory does not exist.");
@@ -287,7 +312,7 @@ export function startAutomaticBackup(){
     },20_000).unref();
   }
   const intervalHours=Math.max(1,Number(process.env.BACKUP_INTERVAL_HOURS||24));
-  const run=()=>{ try{ const result=runEncryptedBackup(); console.log(JSON.stringify({level:result.documentStorageReconciled?"info":"warn",event:"encrypted_backup_completed",file:status.lastFile,documentCount:result.documentCount,databaseDocumentRecordCount:result.databaseDocumentRecordCount,documentStorageReconciled:result.documentStorageReconciled})); }catch(error){ console.error(JSON.stringify({level:"error",event:"encrypted_backup_failed",errorType:error?.name||"Error"})); } };
+  const run=async()=>{ try{ const result=await runEncryptedBackupWithObjectStorage(); console.log(JSON.stringify({level:result.documentStorageReconciled?"info":"warn",event:"encrypted_backup_completed",file:status.lastFile,documentCount:result.documentCount,databaseDocumentRecordCount:result.databaseDocumentRecordCount,documentStorageReconciled:result.documentStorageReconciled})); }catch(error){ console.error(JSON.stringify({level:"error",event:"encrypted_backup_failed",errorType:error?.name||"Error"})); } };
   // Create a verified encrypted backup shortly after startup so a new deployment
   // does not remain without a recovery point for the first five minutes.
   setTimeout(run,10_000).unref();
