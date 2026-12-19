@@ -1,14 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { resolveDocumentStorageDirectory } from "../server/backup-manager.js";
-import { isDocumentObjectStorageEnabled, mirrorEncryptedDocument, readEncryptedDocument } from "../server/document-object-storage.js";
+import { isDocumentObjectStorageEnabled, mirrorEncryptedDocument } from "../server/document-object-storage.js";
 
 if (!isDocumentObjectStorageEnabled()) {
   throw new Error("Set DOCUMENT_OBJECT_STORAGE_ENABLED=true and configure the S3-compatible credentials before running this migration.");
 }
 const databasePath = path.resolve(process.env.DATABASE_PATH || "./data/secureid.sqlite");
-if (!existsSync(databasePath)) throw new Error("DATABASE_PATH does not exist.");
 const documentRoot = path.resolve(resolveDocumentStorageDirectory(process.env));
 const database = new DatabaseSync(databasePath, { readOnly: true, timeout: 5000 });
 let copied = 0;
@@ -26,11 +24,9 @@ try {
       continue;
     }
     try {
-      const existedLocally = existsSync(candidate);
-      await readEncryptedDocument(candidate);
       const result = await mirrorEncryptedDocument(candidate);
       if (result.mirrored) copied += 1;
-      if (!existedLocally) alreadyMirroredOrRecovered += 1;
+      else alreadyMirroredOrRecovered += 1;
     } catch {
       failed += 1;
       process.stderr.write("A document could not be mirrored; no database rows were changed.\n");
