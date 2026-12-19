@@ -340,13 +340,9 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
       return res.status(409).json({ success: false, code: "BULK_DELETE_ROLLED_BACK", message: "Bulk cleanup was fully rolled back because a dependency prevented safe deletion." });
     }
 
-    const dataRoot = path.resolve(process.env.DOCUMENT_STORAGE_PATH || (process.env.NODE_ENV === "production" ? "/data/secureid-documents" : path.join(process.cwd(), "data", "secureid-documents")));
     let filesRemoved = 0;
     for (const row of documentRows) {
-      const candidate = path.resolve(String(row.encrypted_path || ""));
-      if (candidate.startsWith(dataRoot + path.sep)) {
-        try { if (await deleteEncryptedDocument(candidate)) filesRemoved += 1; } catch {}
-      }
+      try { if (await deleteEncryptedDocument(String(row.encrypted_path || ""))) filesRemoved += 1; } catch {}
     }
     res.setHeader("Cache-Control", "private, no-store");
     return res.json({ success: true, deletedAccounts: targets.length, relatedRecordsRemoved: relatedRecords, encryptedFilesRemoved: filesRemoved, protectedOwnerEmail: ownerEmail, message: "All eligible non-Owner accounts were deleted. Owner account and administrative audit evidence were retained." });
@@ -424,13 +420,9 @@ export function registerOwnerDeletion({ app, database, requireAuth, requireMfa, 
       });
     }
 
-    const dataRoot = path.resolve(process.env.DOCUMENT_STORAGE_PATH || (process.env.NODE_ENV === "production" ? "/data/secureid-documents" : path.join(process.cwd(), "data", "secureid-documents")));
     let filesRemoved = 0;
     for (const row of documentRows) {
-      const candidate = path.resolve(String(row.encrypted_path || ""));
-      if (candidate.startsWith(dataRoot + path.sep)) {
-        try { if (await deleteEncryptedDocument(candidate)) filesRemoved += 1; } catch {}
-      }
+      try { if (await deleteEncryptedDocument(String(row.encrypted_path || ""))) filesRemoved += 1; } catch {}
     }
     try { logEvent(user.id, "ACCOUNT_PERMANENTLY_DELETED_BY_OWNER", req, { targetEmail: user.email, relatedRecordsRemoved: inventory.reduce((sum, item) => sum + item.count, 0), filesRemoved }); } catch {}
     res.setHeader("Cache-Control", "private, no-store");
