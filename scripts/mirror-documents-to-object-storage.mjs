@@ -10,7 +10,7 @@ if (!isDocumentObjectStorageEnabled()) {
 const databasePath = path.resolve(process.env.DATABASE_PATH || "./data/secureid.sqlite");
 if (!existsSync(databasePath)) throw new Error("DATABASE_PATH does not exist.");
 const documentRoot = path.resolve(resolveDocumentStorageDirectory(process.env));
-const database = new DatabaseSync(databasePath, { readOnly: true });
+const database = new DatabaseSync(databasePath, { readOnly: true, timeout: 5000 });
 let copied = 0;
 let alreadyMirroredOrRecovered = 0;
 let failed = 0;
