@@ -1,6 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
-import { resolveDocumentStorageDirectory } from "../server/backup-manager.js";
 import { isDocumentObjectStorageEnabled, mirrorEncryptedDocument } from "../server/document-object-storage.js";
 
 if (!isDocumentObjectStorageEnabled()) {
