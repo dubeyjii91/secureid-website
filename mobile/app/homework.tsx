@@ -22,10 +22,10 @@ export default function HomeworkScreen() {
     setError("");
     try {
       const memberships = await listInstitutionMemberships();
-      const admin = (memberships.memberships || []).find(item => item.status === "active" && item.role === "institution_admin");
-      if (!admin) throw new Error("An active institution administrator membership is required.");
-      setInstitutionId(admin.institutionId);
-      const result = await getInstitutionSchoolPosts(admin.institutionId, "homework");
+      const active = (memberships.memberships || []).find(item => item.status === "active" && ["institution_admin", "student", "reviewer", "read_only"].includes(item.role));
+      if (!active) throw new Error("An active school membership is required to view homework.");
+      setInstitutionId(active.institutionId);
+      const result = await getInstitutionSchoolPosts(active.institutionId, "homework");
       setPosts(result.posts); setCanManage(result.canManage); setLoaded(true);
     } catch (e: any) { setError(e?.message || "Homework could not be loaded."); }
     finally { setBusy(false); setRefreshing(false); }
