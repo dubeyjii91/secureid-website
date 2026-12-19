@@ -59,7 +59,7 @@ export default function ExaminationsScreen() {
   };
 
   const addSubject = async () => {
-    if (!institutionId || !selectedExamId) return;
+    if (!institutionId || !selectedExamId || !selectedExam || !["draft", "registration_open"].includes(selectedExam.status)) return;
     const total = Number(subjectDraft.totalMarks), passing = Number(subjectDraft.passingMarks);
     if (!subjectDraft.subjectCode.trim() || subjectDraft.title.trim().length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(subjectDraft.examDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(subjectDraft.startsAt) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(subjectDraft.endsAt) || subjectDraft.endsAt <= subjectDraft.startsAt || !Number.isFinite(total) || total <= 0 || !Number.isFinite(passing) || passing < 0 || passing > total) {
       setError("Enter valid subject details, date/time and marks limits."); return;
@@ -87,6 +87,7 @@ export default function ExaminationsScreen() {
     ]);
   };
 
+  const selectedExam = exams.find(item => item.id === selectedExamId);
   const countFor = (examId: string, status: string) => registrations.filter(item => item.examId === examId && item.status === status).length;
 
   return <SafeAreaView style={styles.safe}>
@@ -120,7 +121,7 @@ export default function ExaminationsScreen() {
           <View style={styles.row}><View style={styles.half}><Text style={styles.label}>Start time</Text><TextInput accessibilityLabel="Subject start time" value={subjectDraft.startsAt} onChangeText={value => setSubjectDraft(current => ({ ...current, startsAt: value }))} placeholder="09:00" placeholderTextColor={colors.muted} style={styles.input} editable={!saving}/></View><View style={styles.half}><Text style={styles.label}>End time</Text><TextInput accessibilityLabel="Subject end time" value={subjectDraft.endsAt} onChangeText={value => setSubjectDraft(current => ({ ...current, endsAt: value }))} placeholder="12:00" placeholderTextColor={colors.muted} style={styles.input} editable={!saving}/></View></View>
           <Text style={styles.label}>Venue (optional)</Text><TextInput accessibilityLabel="Exam venue" value={subjectDraft.venue} onChangeText={value => setSubjectDraft(current => ({ ...current, venue: value }))} placeholder="Room / building" placeholderTextColor={colors.muted} style={styles.input} editable={!saving}/>
           <View style={styles.row}><View style={styles.half}><Text style={styles.label}>Total marks</Text><TextInput accessibilityLabel="Total marks" keyboardType="decimal-pad" value={subjectDraft.totalMarks} onChangeText={value => setSubjectDraft(current => ({ ...current, totalMarks: value }))} style={styles.input} editable={!saving}/></View><View style={styles.half}><Text style={styles.label}>Passing marks</Text><TextInput accessibilityLabel="Passing marks" keyboardType="decimal-pad" value={subjectDraft.passingMarks} onChangeText={value => setSubjectDraft(current => ({ ...current, passingMarks: value }))} style={styles.input} editable={!saving}/></View></View>
-          <Pressable accessibilityRole="button" disabled={saving || !selectedExamId} onPress={addSubject} style={[styles.submit, (saving || !selectedExamId) && styles.disabled]}><Text style={styles.submitText}>{saving ? "Saving…" : "Add exam subject"}</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={saving || !selectedExam || !["draft", "registration_open"].includes(selectedExam.status)} onPress={addSubject} style={[styles.submit, (saving || !selectedExam || !["draft", "registration_open"].includes(selectedExam.status)) && styles.disabled]}><Text style={styles.submitText}>{saving ? "Saving…" : "Add exam subject"}</Text></Pressable>
           {!exams.some(item => item.status === "draft" || item.status === "registration_open") ? <Text style={styles.muted}>Create an examination first to add its subjects.</Text> : null}
         </View>
 
