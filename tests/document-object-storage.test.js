@@ -21,7 +21,7 @@ function fixture(t) {
     assert.equal(parsed.hostname, "secureid-documents-prod.t3.storageapi.dev", "requests stay pinned to the provisioned Railway bucket");
     assert.ok(init.headers.Authorization.startsWith("AWS4-HMAC-SHA256 "));
     requests.push({ method: init.method, key: parsed.pathname });
-    const key = parsed.pathname.replace(/^\\/documents\\//, "");
+    const key = parsed.pathname.replace(/^\/documents\//, "");
     if (init.method === "PUT") {
       objects.set(key, Buffer.from(init.body));
       return new Response(null, { status: 200 });
