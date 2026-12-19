@@ -131,7 +131,7 @@ export default function SchoolWorkspaceScreen() {
     if (!membership) return;
     const courseCode = courseDraft.courseCode.trim().toUpperCase();
     const title = courseDraft.title.trim();
-    if (!/^[A-Z0-9_-]{2,30}$/.test(courseCode) || title.length < 2 || !/^20\\d{2}-20\\d{2}$/.test(courseDraft.academicYear.trim())) {
+    if (!/^[A-Z0-9_-]{2,30}$/.test(courseCode) || title.length < 2 || !/^20\d{2}-20\d{2}$/.test(courseDraft.academicYear.trim())) {
       setModuleError("Enter a valid class code, class/subject name and academic year (e.g. 2026-2027).");
       return;
     }
@@ -162,7 +162,7 @@ export default function SchoolWorkspaceScreen() {
     if (!membership) return;
     setAcademicBusy(true); setModuleError("");
     try {
-      const result = await updateInstitutionSection(membership.institutionId, section.id, { status: section.status === "active" ? "inactive" : "active", capacity: section.capacity ?? undefined });
+      const result = await updateInstitutionSection(membership.institutionId, section.id, { status: section.status === "active" ? "inactive" : "active", capacity: section.capacity });
       setSections(current => current.map(item => item.id === section.id ? { ...item, status: result.status, capacity: result.capacity, enrolledCount: result.enrolledCount } : item));
     } catch (e: any) { setModuleError(e?.message || "Section status could not be updated."); }
     finally { setAcademicBusy(false); }
