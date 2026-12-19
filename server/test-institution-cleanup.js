@@ -511,8 +511,9 @@ export function registerTestInstitutionCleanup({ app, database, requireAuth, req
       try {
         if (isDocumentObjectStorageEnabled()) {
           if (await encryptedDocumentExists(candidate)) { await deleteEncryptedDocument(candidate); encryptedFilesRemoved += 1; }
-        } else if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-          fs.unlinkSync(candidate); encryptedFilesRemoved += 1;
+        } else {
+          try { fs.unlinkSync(candidate); encryptedFilesRemoved += 1; }
+          catch (error) { if (error?.code !== "ENOENT") throw error; }
         }
       } catch {}
     }
