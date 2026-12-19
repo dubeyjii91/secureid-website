@@ -556,7 +556,6 @@ app.delete("/api/account", enforceSameOrigin, requireAuth, requireMfa, async (re
     const password=String(req.body?.password||"");
     const row=database.prepare("SELECT password_hash FROM users WHERE id=?").get(req.user.id);
     if(!row || !(await bcrypt.compare(password,row.password_hash))) return res.status(400).json({success:false,message:"Password confirmation is incorrect."});
-    const storagePath=process.env.DOCUMENT_STORAGE_PATH || (isProduction ? "/data/secureid-documents" : path.join(process.cwd(),"data","secureid-documents"));
     const docs=database.prepare("SELECT encrypted_path FROM secure_documents WHERE user_id=?").all(req.user.id);
     database.exec("BEGIN");
     try{
@@ -641,8 +640,7 @@ app.delete("/api/account", enforceSameOrigin, requireAuth, requireMfa, async (re
       database.exec("COMMIT");
     }catch(error){database.exec("ROLLBACK");throw error;}
     for(const doc of docs){
-      const p=String(doc.encrypted_path||"");
-      const root=path.resolve(storagePath); const relative=path.relative(root,path.resolve(p)); const isInsideStorage=relative!=="" && relative!==".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); if(p && isInsideStorage) try{const documentPath=path.resolve(p);await deleteEncryptedDocument(documentPath);}catch{}
+      try{await deleteEncryptedDocument(String(doc.encrypted_path||""));}catch{}
     }
     clearSessionCookie(res);
     res.json({success:true,message:"Your SecureID account and stored account data were deleted."});
