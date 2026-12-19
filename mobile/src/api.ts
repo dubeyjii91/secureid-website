@@ -488,12 +488,22 @@ export async function activateInstitutionStaffAccess(institutionId: string, emai
     method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }),
   });
 }
-export type InstitutionStaffInvitation = { id: string; email: string; institutionName: string; expiresAt: string; acceptancePath: string };
+export type InstitutionStaffInvitation = { id: string; email: string; institutionName?: string; expiresAt: string; acceptedAt?: string | null; revokedAt?: string | null; createdAt?: string; acceptancePath?: string };
 export async function createInstitutionStaffInvitation(institutionId: string, email: string) {
   const id = encodeURIComponent(institutionId);
   return request<{ success: boolean; invitation: InstitutionStaffInvitation }>(`/api/institutions/${id}/staff-invitations`, {
     method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }),
   });
+}
+export async function getInstitutionStaffInvitations(institutionId: string) {
+  const id = encodeURIComponent(institutionId);
+  const result = await request<{ success: boolean; invitations: InstitutionStaffInvitation[] }>(`/api/institutions/${id}/staff-invitations`);
+  if (!result.success || !Array.isArray(result.invitations)) throw new Error("Pending staff invitations could not be loaded.");
+  return result.invitations;
+}
+export async function revokeInstitutionStaffInvitation(institutionId: string, invitationId: string) {
+  const id = encodeURIComponent(institutionId), invitation = encodeURIComponent(invitationId);
+  return request<{ success: boolean; revoked: boolean }>(`/api/institutions/${id}/staff-invitations/${invitation}`, { method: "DELETE" });
 }
 export async function acceptInstitutionStaffInvitation(token: string) {
   return request<{ success: boolean; membership: { membershipId: string; institutionId: string; institutionName: string; role: "staff"; status: "active" } }>(
