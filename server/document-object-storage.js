@@ -17,15 +17,20 @@ function storageConfig(env = process.env) {
   if (!accessKeyId || !secretAccessKey) {
     throw new Error("Encrypted object storage is enabled but its Railway access credentials are incomplete.");
   }
-  return {
-    enabled: true,
-    endpoint: new URL("https://t3.storageapi.dev"),
-    bucket: "secureid-documents-prod",
-    region: "auto",
-    accessKeyId,
-    secretAccessKey,
-    urlStyle: "virtual-host",
-  };
+  const endpointValue = String(env.DOCUMENT_OBJECT_STORAGE_ENDPOINT || "").trim();
+  const bucket = String(env.DOCUMENT_OBJECT_STORAGE_BUCKET || "").trim();
+  const region = String(env.DOCUMENT_OBJECT_STORAGE_REGION || "").trim();
+  const urlStyle = String(env.DOCUMENT_OBJECT_STORAGE_URL_STYLE || "").trim().toLowerCase();
+  if (!endpointValue || !bucket || !region || !["path", "virtual-host"].includes(urlStyle)) {
+    throw new Error("Encrypted object storage is enabled but its Railway bucket connection settings are incomplete.");
+  }
+  let endpoint;
+  try { endpoint = new URL(endpointValue); }
+  catch { throw new Error("Encrypted object storage endpoint is invalid."); }
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new Error("Encrypted object storage endpoint must be a clean HTTPS URL.");
+  }
+  return { enabled: true, endpoint, bucket, region, accessKeyId, secretAccessKey, urlStyle };
 }
 function assertLocalDocumentPath(localPath, env = process.env) {
   const explicit = String(env.DOCUMENT_STORAGE_PATH || "").trim();
