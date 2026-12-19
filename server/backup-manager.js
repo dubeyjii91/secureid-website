@@ -206,8 +206,9 @@ export async function runEncryptedBackupWithObjectStorage(){
   for(const row of rows){
     const candidate=path.resolve(String(row.encrypted_path||""));
     const relative=path.relative(documentRoot,candidate);
-    if(!row.encrypted_path || relative==="" || relative===".." || relative.startsWith(".."+path.sep) || path.isAbsolute(relative)){
-      throw new Error("Active document has an invalid local storage path; encrypted backup was stopped.");
+    if(!row.encrypted_path || relative==="" || relative===".." || relative.startsWith(".."+path.sep) || path.isAbsolute(relative) ||
+       path.basename(candidate).toLowerCase()!==String(row.id||"").toLowerCase()+".json"){
+      throw new Error("Active document has an invalid local storage mapping; encrypted backup was stopped.");
     }
     const encrypted=await readEncryptedDocument(candidate);
     documentOverrides.set(path.basename(candidate),Buffer.from(encrypted,"utf8"));
