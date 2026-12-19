@@ -1,5 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -131,21 +131,6 @@ export async function readEncryptedDocument(localPath, env = process.env, fetchI
   return encrypted.toString("utf8");
 }
 
-export async function encryptedDocumentExists(localPath, env = process.env, fetchImpl = fetch) {
-  try {
-    const descriptor = openSync(localPath, "r");
-    closeSync(descriptor);
-    return true;
-  } catch (error) {
-    if (error?.code !== "ENOENT") throw error;
-  }
-  const config = storageConfig(env);
-  if (!config.enabled) return false;
-  const response = await objectRequest(config, "HEAD", objectKeyFor(localPath), Buffer.alloc(0), fetchImpl);
-  if (response.status === 404) return false;
-  if (!response.ok) throw new Error("Encrypted object-storage availability check failed with HTTP " + response.status + ".");
-  return true;
-}
 
 export async function deleteEncryptedDocument(localPath, env = process.env, fetchImpl = fetch) {
   const config = storageConfig(env);
@@ -157,6 +142,3 @@ export async function deleteEncryptedDocument(localPath, env = process.env, fetc
   return true;
 }
 
-export function getDocumentObjectKey(localPath) {
-  return objectKeyFor(localPath);
-}
