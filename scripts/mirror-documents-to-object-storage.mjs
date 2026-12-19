@@ -7,7 +7,6 @@ if (!isDocumentObjectStorageEnabled()) {
   throw new Error("Set DOCUMENT_OBJECT_STORAGE_ENABLED=true and configure the S3-compatible credentials before running this migration.");
 }
 const databasePath = path.resolve(process.env.DATABASE_PATH || "./data/secureid.sqlite");
-const documentRoot = path.resolve(resolveDocumentStorageDirectory(process.env));
 const database = new DatabaseSync(databasePath, { readOnly: true, timeout: 5000 });
 let copied = 0;
 let alreadyMirroredOrRecovered = 0;
@@ -16,15 +15,13 @@ try {
   const rows = database.prepare("SELECT id,encrypted_path FROM secure_documents WHERE deleted_at IS NULL ORDER BY id").all();
   for (const row of rows) {
     const rawPath = String(row.encrypted_path || "");
-    const candidate = path.resolve(rawPath);
-    const relative = path.relative(documentRoot, candidate);
-    if (!rawPath || relative === "" || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
+    if (!rawPath || path.basename(rawPath).toLowerCase() !== String(row.id || "").toLowerCase() + ".json") {
       failed += 1;
-      process.stderr.write("Skipped a document with an invalid storage path.\n");
+      process.stderr.write("Skipped a document with an invalid storage filename.\n");
       continue;
     }
     try {
-      const result = await mirrorEncryptedDocument(candidate);
+      const result = await mirrorEncryptedDocument(rawPath);
       if (result.mirrored) copied += 1;
       else alreadyMirroredOrRecovered += 1;
     } catch {
