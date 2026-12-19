@@ -1,5 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { constants as fsConstants, closeSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
 import path from "node:path";
 
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -126,7 +126,22 @@ export async function mirrorEncryptedDocument(localPath, env = process.env, fetc
 export async function writeEncryptedDocument(localPath, encryptedJson, env = process.env, fetchImpl = fetch) {
   const safePath = assertLocalDocumentPath(localPath, env);
   mkdirSync(path.dirname(safePath), { recursive: true });
-  writeFileSync(safePath, encryptedJson, { encoding: "utf8", mode: 0o600, flag: "wx" });
+  const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW || 0);
+  const descriptor = openSync(safePath, flags, 0o600);
+  const bytes = Buffer.from(String(encryptedJson), "utf8");
+  try {
+    let offset = 0;
+    while (offset < bytes.length) {
+      const written = writeSync(descriptor, bytes, offset, bytes.length - offset);
+      if (written <= 0) throw new Error("Encrypted document write did not complete.");
+      offset += written;
+    }
+  } catch (error) {
+    closeSync(descriptor);
+    rmSync(safePath, { force: true });
+    throw error;
+  }
+  closeSync(descriptor);
   try {
     await mirrorEncryptedDocument(localPath, env, fetchImpl);
   } catch (error) {
