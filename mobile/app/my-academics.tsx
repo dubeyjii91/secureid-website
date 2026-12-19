@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { colors } from "../src/theme";
 import { getInstitutionEnrollments, getInstitutionTimetable, listInstitutionMemberships, type InstitutionEnrollment, type InstitutionTimetableEntry } from "../src/api";
 
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAYS = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export default function StudentAcademicsScreen() {
   const [enrollments, setEnrollments] = useState<InstitutionEnrollment[]>([]);
   const [timetable, setTimetable] = useState<InstitutionTimetableEntry[]>([]);
