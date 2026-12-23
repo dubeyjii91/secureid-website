@@ -108,11 +108,13 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
       let claimed=0;
       const apply=database.transaction(()=>{
         for(const item of pending){
-          const row=JSON.parse(item.row_json),existing=database.prepare("SELECT role FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,req.user.id);
+          const row=JSON.parse(item.row_json),existing=database.prepare("SELECT id,role FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,req.user.id);
           const desired=item.kind==="students"?"student":"reviewer";
           if(existing&&existing.role!==desired)continue;
           const ts=now();
-          if(!existing)database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,?,'active',?,?)").run(id(),institutionId,req.user.id,desired,ts,ts);
+          const membershipId=existing?.id||id();
+          if(!existing)database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,?,'active',?,?)").run(membershipId,institutionId,req.user.id,desired,ts,ts);
+          if(item.kind==="staff")database.prepare("INSERT OR IGNORE INTO institution_staff_access(membership_id,granted_by,created_at) VALUES(?,?,?)").run(membershipId,item.created_by,ts);
           if(item.kind==="students"){
             database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?) ON CONFLICT(institution_id,user_id) DO UPDATE SET student_number=excluded.student_number,department=excluded.department,program=excluded.program,academic_year=excluded.academic_year,status='active',updated_at=excluded.updated_at")
               .run(institutionId,req.user.id,clean(row.studentNumber,80)||null,clean(row.department,100)||null,clean(row.program||row.class,100)||null,clean(row.academicYear,32)||null,ts,ts);
@@ -209,7 +211,9 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
           }
           const ts=now(),existing=database.prepare("SELECT id,role FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,user.id),desired=kind==="students"?"student":"reviewer";
           if(existing&&existing.role!==desired){skipped++;errors.push({row:index+1,message:"Account already has another institution role."});continue;}
-          if(!existing)database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,?,'active',?,?)").run(id(),institutionId,user.id,desired,ts,ts);
+          const membershipId=existing?.id||id();
+          if(!existing)database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,?,'active',?,?)").run(membershipId,institutionId,user.id,desired,ts,ts);
+          if(kind==="staff")database.prepare("INSERT OR IGNORE INTO institution_staff_access(membership_id,granted_by,created_at) VALUES(?,?,?)").run(membershipId,req.user.id,ts);
           if(kind==="students"){
             database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?) ON CONFLICT(institution_id,user_id) DO UPDATE SET student_number=excluded.student_number,department=excluded.department,program=excluded.program,academic_year=excluded.academic_year,status='active',updated_at=excluded.updated_at")
               .run(institutionId,user.id,clean(row.studentNumber,80)||null,clean(row.department,100)||null,clean(row.program||row.class,100)||null,clean(row.academicYear,32)||null,ts,ts);
