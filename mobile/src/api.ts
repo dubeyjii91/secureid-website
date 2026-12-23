@@ -770,3 +770,32 @@ export async function updateInstitutionWorkItem(institutionId: string, workId: s
     method: "PATCH", body: JSON.stringify({ status, reviewNote }),
   });
 }
+
+
+export type ScholarshipProgram = { id:string; institutionId:string; title:string; description:string; eligibility:string; awardAmountPaise:number; deadline:string; status:string };
+export type ScholarshipApplication = { id:string; programId:string; institutionId:string; studentUserId:string; academicYear:string; status:string; programTitle:string; studentNote:string; reviewNote:string; documents:Array<{id:string;name:string}>; createdAt:string };
+export async function getInstitutionScholarshipWorkspace(institutionId:string){
+  const result=await request<{success:boolean;membershipRole:string;programs:ScholarshipProgram[];applications:ScholarshipApplication[]}>(`/api/institutions/scholarship-workspace?institutionId=${encodeURIComponent(institutionId)}`);
+  if(!result.success) throw new Error("Scholarship workspace could not be loaded.");
+  return result;
+}
+export async function publishInstitutionScholarship(institutionId:string, program:{title:string;description:string;eligibility:string;awardAmount:string;deadline:string}){
+  return request<{success:boolean;program:ScholarshipProgram}>("/api/institutions/scholarship-programs",{method:"POST",body:JSON.stringify({...program,institutionId,awardAmount:Number(program.awardAmount)})});
+}
+export async function applyForInstitutionScholarship(programId:string,payload:{academicYear:string;studentNote:string;documentIds:string[];consent:boolean}){
+  return request<{success:boolean;application:ScholarshipApplication}>(`/api/institutions/scholarship-programs/${encodeURIComponent(programId)}/applications`,{method:"POST",body:JSON.stringify(payload)});
+}
+export async function reviewInstitutionScholarship(applicationId:string,status:"approved"|"rejected"|"needs_correction",reviewNote:string){
+  return request<{success:boolean}>(`/api/institutions/scholarship-applications/${encodeURIComponent(applicationId)}`,{method:"PATCH",body:JSON.stringify({status,reviewNote})});
+}
+export async function withdrawInstitutionScholarship(applicationId:string){
+  return request<{success:boolean;status:string}>(`/api/institutions/scholarship-applications/${encodeURIComponent(applicationId)}`,{method:"DELETE"});
+}
+export type HostelApplicationMobile={id:string;institutionId:string;institutionName:string;studentUserId?:string;academicYear:string;stayType:string;roomPreference:string;studentNote:string;status:string;reviewNote?:string;allocationId?:string|null;bedLabel?:string|null;roomNumber?:string|null;buildingName?:string|null};
+export type HostelRoomMobile={id:string;institutionId:string;buildingId:string;buildingName:string;roomNumber:string;roomType:string;capacity:number;availableBeds:number;status:string};
+export async function getMyHostelApplications(){return request<{success:boolean;applications:HostelApplicationMobile[]}>("/api/institutions/my-hostel-applications");}
+export async function getHostelReviewQueue(institutionId:string){return request<{success:boolean;applications:HostelApplicationMobile[]}>(`/api/institutions/hostel-review-queue?institutionId=${encodeURIComponent(institutionId)}`);}
+export async function getHostelInventory(institutionId:string){return request<{success:boolean;buildings:Array<{id:string;institutionId:string;name:string}>;rooms:HostelRoomMobile[]}>(`/api/institutions/hostel-inventory?institutionId=${encodeURIComponent(institutionId)}`);}
+export async function submitHostelApplication(payload:{institutionId:string;academicYear:string;stayType:"new_admission"|"renewal";roomPreference:"no_preference"|"single"|"shared";studentNote:string;consent:boolean}){return request<{success:boolean;application:HostelApplicationMobile}>("/api/institutions/hostel-applications",{method:"POST",body:JSON.stringify(payload)});}
+export async function reviewHostelApplication(id:string,status:"approved"|"rejected"|"needs_correction",reviewNote:string){return request<{success:boolean}>(`/api/institutions/hostel-applications/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({status,reviewNote})});}
+export async function allocateHostelBed(id:string,roomId:string){return request<{success:boolean}>(`/api/institutions/hostel-applications/${encodeURIComponent(id)}/allocation`,{method:"POST",body:JSON.stringify({roomId})});}
