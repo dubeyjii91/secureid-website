@@ -118,7 +118,8 @@ export default function DashboardScreen() {
         <ActionCard icon="calendar-outline" title="My classes & timetable" description="See your enrolled courses and weekly class schedule" onPress={() => router.push("/my-academics")} />
         <ActionCard icon="clipboard-outline" title="My attendance" description="View attendance history and course-wise percentage" onPress={() => router.push("/my-attendance")} />
         <ActionCard icon="school-outline" title="My exams & results" description="Register for examinations and view published marks" onPress={() => router.push("/my-exams")} />
-        <ActionCard icon="mail-open-outline" title="Accept staff invitation" description="Join your school as a teacher or staff member" onPress={() => router.push("/staff-invitation")} />
+        {!institutionMembership ? <ActionCard icon="document-text-outline" title="Apply for school / college admission" description="Submit an admission request and track the institution review" onPress={() => router.push("/admission-apply")} /> : null}
+          <ActionCard icon="mail-open-outline" title="Accept staff invitation" description="Join your school as a teacher or staff member" onPress={() => router.push("/staff-invitation")} />
         <ActionCard icon="ribbon-outline" title="Certificates" description="Request and manage school or college certificates" onPress={() => router.push("/certificates")} />
         <ActionCard icon="document-text-outline" title="Submit document to school" description="Share document metadata or authorize a 30-day file preview" onPress={() => router.push("/institution-documents")} />
         <ActionCard icon="flash-outline" title="Universal SmartFill" description="Prepare, edit and review saved details before using forms" onPress={() => router.push("/smartfill")} />
