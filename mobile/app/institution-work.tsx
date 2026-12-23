@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -113,7 +113,7 @@ export default function InstitutionWorkScreen() {
 
       {!loading && tasks.length === 0 ? <View style={styles.empty}><Ionicons name="checkbox-outline" size={28} color={colors.muted}/><Text style={styles.emptyTitle}>No tasks to show</Text><Text style={styles.muted}>{canAssign ? "Assign the first task above." : "When work is assigned to you or your department, it will appear here."}</Text></View> : null}
       {tasks.map(item => <View key={item.id} style={styles.taskCard}>
-        <View style={styles.taskTop}><Text style={styles.department}>{item.department}</Text><Text style={[styles.status, styles["status_" + item.status as keyof typeof styles] as any]}>{item.status.replaceAll("_", " ")}</Text></View>
+        <View style={styles.taskTop}><Text style={styles.department}>{item.department}</Text><Text style={[styles.status, item.status === "approved" && styles.status_approved, item.status === "completed" && styles.status_completed, item.status === "in_progress" && styles.status_in_progress, item.status === "pending" && styles.status_pending, item.status === "returned" && styles.status_returned]}>{item.status.replaceAll("_", " ")}</Text></View>
         <Text style={styles.taskTitle}>{item.title}</Text>
         {item.details ? <Text style={styles.taskDetails}>{item.details}</Text> : null}
         <Text style={styles.meta}>Assigned to {item.assigneeEmail}{item.dueAt ? " · Due " + dateLabel(item.dueAt) : ""}</Text>
