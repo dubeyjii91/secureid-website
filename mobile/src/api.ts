@@ -735,3 +735,38 @@ export async function acknowledgeSmartFillReview(formId: string, fieldKeys: stri
     body: JSON.stringify({ formId, fieldKeys }),
   });
 }
+
+
+export type InstitutionWorkItem = {
+  id: string; department: string; title: string; details: string;
+  assignedTo: string; assigneeEmail: string; createdBy: string; creatorEmail: string;
+  status: "pending" | "in_progress" | "completed" | "approved" | "returned" | "cancelled";
+  dueAt?: string | null; reviewNote?: string | null; canApprove: boolean;
+  createdAt: string; updatedAt: string;
+};
+export type InstitutionDepartmentAssignment = {
+  id: string; userId: string; email: string; department: string; title: string;
+  responsibilities: string; permissionsJson: string; status: string;
+};
+export type InstitutionOperations = {
+  role: string; currentUserId: string; assignments: InstitutionDepartmentAssignment[];
+  tasks: InstitutionWorkItem[]; integrations: unknown[]; staff: unknown[];
+};
+export async function getInstitutionOperations(institutionId: string) {
+  const id = encodeURIComponent(institutionId);
+  const result = await request<{ success: boolean } & InstitutionOperations>(`/api/institutions/${id}/operations`);
+  if (!result.success || !Array.isArray(result.tasks)) throw new Error("Institution tasks could not be loaded.");
+  return result;
+}
+export async function createInstitutionWorkItem(institutionId: string, task: { department: string; title: string; details: string; assignedTo: string; dueAt?: string }) {
+  const id = encodeURIComponent(institutionId);
+  return request<{ success: boolean; id: string }>(`/api/institutions/${id}/work-items`, {
+    method: "POST", body: JSON.stringify(task),
+  });
+}
+export async function updateInstitutionWorkItem(institutionId: string, workId: string, status: "in_progress" | "completed" | "approved" | "returned", reviewNote = "") {
+  const id = encodeURIComponent(institutionId), item = encodeURIComponent(workId);
+  return request<{ success: boolean }>(`/api/institutions/${id}/work-items/${item}`, {
+    method: "PATCH", body: JSON.stringify({ status, reviewNote }),
+  });
+}
