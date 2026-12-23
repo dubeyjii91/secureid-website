@@ -286,7 +286,8 @@ export function runEncryptedBackupRestoreDrill(backupPathOverride=null){
       restoredDocumentCount===sourceDocumentCount && restoredDocumentBytesMatch && recordToBlobMappingVerified;
     const documentRestoreVerified=sourceDocumentCount>0 && documentStorageReconciled && restoredDocumentCount===sourceDocumentCount;
     if(!documentStorageReconciled)throw new Error("Document storage reconciliation failed: backup DB records="+sourceDatabaseDocumentRecordCount+", backup blobs="+sourceDocumentCount+", restored DB records="+restoredDatabaseDocumentRecordCount+", restored blobs="+restoredDocumentCount+", record-to-blob mapping="+recordToBlobMappingVerified+".");
-    const resultSummary={success:true,backup:path.basename(backup.fullPath),databaseIntegrity:"ok",tableCount,sourceDatabaseDocumentRecordCount,sourceDocumentCount,restoredDatabaseDocumentRecordCount,restoredDocumentCount,documentStorageReconciled,recordToBlobMappingVerified,documentRestoreVerified,isolated:true};
+    const documentRestoreStatus=documentRestoreVerified?"verified":"not_exercised_no_active_documents";
+    const resultSummary={success:true,backup:path.basename(backup.fullPath),databaseIntegrity:"ok",tableCount,sourceDatabaseDocumentRecordCount,sourceDocumentCount,restoredDatabaseDocumentRecordCount,restoredDocumentCount,documentStorageReconciled,recordToBlobMappingVerified,documentRestoreVerified,documentRestoreStatus,isolated:true};
     console.log(JSON.stringify({level:"info",event:"encrypted_backup_restore_drill_completed",...resultSummary}));
     return resultSummary;
   }finally{
