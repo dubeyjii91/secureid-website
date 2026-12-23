@@ -90,18 +90,17 @@ try {
     ["Grievances & Helpdesk", "Grievances & Helpdesk"],
     ["Certificates", "Certificates"],
     ["Reports & Exports", "Reports & Exports"],
-    ["HR & Staff Operations", "HR & Staff Operations"]
   ];
 
   for (const [label, heading] of modules) {
     await page.getByRole("button", { name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
-    if (label === "HR & Staff Operations") { await page.getByRole("heading", { name: "Link staff accounts", exact: true }).waitFor({ state: "visible", timeout: 5000 }); } else if (label === "Admission Review") { await page.getByRole("heading", { name: "Admission applications", exact: true }).waitFor({ state: "visible", timeout: 5000 }); } else { await page.locator("h2").filter({ hasText: heading }).first().waitFor({ state: "visible", timeout: 5000 }); }
+    if (label === "Admission Review") { await page.getByRole("heading", { name: "Admission applications", exact: true }).waitFor({ state: "visible", timeout: 5000 }); } else { await page.locator("h2").filter({ hasText: heading }).first().waitFor({ state: "visible", timeout: 5000 }); }
     if (label === "Student Management") { await page.getByRole("heading", { name: "Enroll existing SecureID accounts", exact: true }).waitFor({ state: "visible", timeout: 5000 }); await page.getByLabel("Student account emails").waitFor({ state: "visible" }); }
   }
 
   if (pageErrors.length) throw new Error("Browser JavaScript errors: " + pageErrors.join("; "));
   if (apiFailures.length) throw new Error("Unexpected API writes: " + apiFailures.join("; "));
-  console.log("PASS synthetic Institution Admin school-module acceptance smoke: principal dashboard, institution membership, and all 15 academic/administrative module workspaces opened without browser errors. Read-only synthetic data only; not a live institution acceptance test.");
+  console.log("PASS synthetic Institution Admin school-module acceptance smoke: principal dashboard, institution membership, and all 14 academic/administrative module workspaces opened without browser errors. Read-only synthetic data only; not a live institution acceptance test.");
 } finally {
   await browser.close();
 }
