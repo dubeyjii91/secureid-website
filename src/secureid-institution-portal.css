@@ -160,3 +160,29 @@
   .institutionAdminApp *, .institutionAdminApp *::before, .institutionAdminApp *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
 
+
+/* Desktop workspaces must occupy the entire viewport after the fixed sidebar. */
+@media (min-width: 1101px) {
+  html, body, #root { width: 100%; min-width: 0; }
+  #root { max-width: none !important; }
+  #root > .shell {
+    display: flex !important;
+    width: 100vw !important;
+    min-width: 100vw !important;
+    max-width: none !important;
+  }
+  #root > .shell > .main {
+    flex: 0 0 calc(100vw - 268px) !important;
+    width: calc(100vw - 268px) !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+  #root > .shell > .main > .content,
+  #root > .shell > .main > .content.narrow {
+    width: 100% !important;
+    max-width: none !important;
+    margin-inline: 0 !important;
+  }
+  #root > .shell > .main > .topbar { width: 100% !important; }
+  #root footer { width: 100% !important; max-width: none !important; }
+}
