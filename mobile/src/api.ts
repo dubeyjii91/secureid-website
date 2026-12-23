@@ -8,7 +8,7 @@ const CLIENT_HEADER = "X-SecureID-Client";
 
 type ApiError = Error & { status?: number; payload?: any };
 export type SessionUser = { email: string; mfaVerified: boolean; trustedDevice?: boolean };
-export type InstitutionMembership = { institutionId: string; institutionName: string; role: string; baseRole?: string; status: string };
+export type InstitutionMembership = { institutionId: string; institutionName: string; institutionType?: "school" | "college" | "university"; role: string; baseRole?: string; status: string };
 export type StaffAttendanceSession = { id: string; title: string; status: "open" | "closed"; createdAt: string; expiresAt: string; closedAt?: string | null; checkInCount?: number };
 export type StaffAttendanceRecord = { id: string; sessionId: string; sessionTitle: string; checkedInAt: string; userId?: string; email?: string };
 export type DocumentRecord = { id: string; name: string; mimeType: string; sizeBytes: number; category?: string; expiryDate?: string | null; createdAt: number | string };
