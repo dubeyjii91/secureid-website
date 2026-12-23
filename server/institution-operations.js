@@ -246,7 +246,7 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
   });
   app.post("/api/integration-webhooks/:integrationId", (req,res,next)=>{
     try{
-      const integrationId=clean(req.params.integrationId,128),integration=database.prepare("SELECT id,institution_id AS institutionId,auth_mode AS authMode,status,field_map_json AS fieldMapJson,webhook_secret_encrypted AS secret FROM institution_integrations WHERE id=?").get(integrationId);
+      const integrationId=clean(req.params.integrationId,128),integration=database.prepare("SELECT id,institution_id AS institutionId,created_by AS createdBy,auth_mode AS authMode,status,field_map_json AS fieldMapJson,webhook_secret_encrypted AS secret FROM institution_integrations WHERE id=?").get(integrationId);
       if(!integration||integration.status!=="configured"||integration.authMode!=="signed_webhook"||!integration.secret)return fail(res,404,"Configured signed-webhook integration was not found.");
       const timestamp=String(req.get("x-secureid-timestamp")||""),signature=String(req.get("x-secureid-signature")||"").replace(/^sha256=/i,""),eventId=clean(req.get("x-secureid-event-id"),120);
       const seconds=Number(timestamp);
@@ -267,7 +267,7 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
           const row=mapRow(raw||{}),email=clean(row.email,254).toLowerCase(),name=clean(row.fullName,160);
           if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||(kind==="staff"&&name.length<2)){skipped++;errors.push({row:index+1,message:"Record requires a valid email and, for staff, a full name."});continue;}
           const user=database.prepare("SELECT id FROM users WHERE lower(email)=?").get(email);
-          if(!user){database.prepare("INSERT INTO institution_pending_imports(id,institution_id,kind,email,row_json,status,created_by,created_at) VALUES(?,?,?,?,?,'pending',?,?) ON CONFLICT(institution_id,kind,email) DO UPDATE SET row_json=excluded.row_json,status='pending',created_by=excluded.created_by,created_at=excluded.created_at").run(id(),integration.institutionId,kind,email,JSON.stringify(row),integration.institutionId,now());pending++;continue;}
+          if(!user){database.prepare("INSERT INTO institution_pending_imports(id,institution_id,kind,email,row_json,status,created_by,created_at) VALUES(?,?,?,?,?,'pending',?,?) ON CONFLICT(institution_id,kind,email) DO UPDATE SET row_json=excluded.row_json,status='pending',created_by=excluded.created_by,created_at=excluded.created_at").run(id(),integration.institutionId,kind,email,JSON.stringify(row),integration.createdBy,now());pending++;continue;}
           const ts=now(),existing=database.prepare("SELECT role FROM institution_memberships WHERE institution_id=? AND user_id=?").get(integration.institutionId,user.id),role=kind==="students"?"student":"reviewer";
           if(existing&&existing.role!==role){skipped++;continue;}
           if(!existing)database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,?,'active',?,?)").run(id(),integration.institutionId,user.id,role,ts,ts);
