@@ -19,6 +19,7 @@ import {
 import { database } from "./database.js";
 import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupWithObjectStorage, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
+import { registerSecureIdMonetization } from "./secureid-monetization.js";
 import { deleteEncryptedDocument } from "./document-object-storage.js";
 
 const envFile = path.resolve(process.cwd(), ".env");
@@ -888,6 +889,7 @@ registerProductionFeatures({
 registerSecureCloudControlPlane({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin });
 registerOwnerDeletion({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin, logEvent, runEncryptedBackup });
 registerTestInstitutionCleanup({ app, database, requireAuth, requireMfa, requireOwner, enforceSameOrigin, runEncryptedBackup });
+registerSecureIdMonetization({ app, database, requireAuth, requireMfaProduction: requireMfa, enforceSameOrigin });
 registerBackupTrigger({ app, runBackup: runEncryptedBackupWithObjectStorage, getBackupFile: getLatestEncryptedBackup, runRestoreDrill: runEncryptedBackupRestoreDrill });
 startAutomaticBackup();
 // Optional live URL reputation lookup. Keep the API key server-side only.
