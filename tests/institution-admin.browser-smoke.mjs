@@ -39,7 +39,7 @@ try {
     }
     if (path === "/api/college-pilot/requests" && method === "GET") return route.fulfill(json({ requests: [] }));
     if (path === "/api/institutions/memberships" && method === "GET") {
-      return route.fulfill(json({ memberships: [{ institutionId: "qa-school-150", institutionName: "SecureID QA School", role: "institution_admin", status: "active", joinedAt: now }] }));
+      return route.fulfill(json({ memberships: [{ institutionId: "qa-school-150", institutionName: "SecureID QA School", institutionType: "school", role: "institution_admin", status: "active", joinedAt: now }] }));
     }
     if (path === "/api/institutions/review-queue" && method === "GET") return route.fulfill(json({ submissions: [] }));
     if (path === "/api/institutions/qa-school-150/admission-requests" && method === "GET") return route.fulfill(json({success:true,applications:[{id:"synthetic-admission-1",institutionId:"qa-school-150",studentUserId:"synthetic-student",studentEmail:"applicant@secureid.test",fullName:"Synthetic Applicant",course:"Class 3",department:"Primary",academicYear:"2026-2027",admissionYear:"2026",studentNumber:"QA-003",message:"Synthetic browser test",status:"submitted",consentVersion:"admissions-v1",consentedAt:now,createdAt:now,updatedAt:now}]}));
@@ -65,15 +65,13 @@ try {
 
   const response = await page.goto(baseURL, { waitUntil: "networkidle" });
   if (!response?.ok()) throw new Error("Preview homepage did not return HTTP 200.");
-  await page.getByRole("button", { name: /Continue securely/i }).click();
-  await page.getByRole("button", { name: "School / College Management" }).click();
-  await page.getByRole("heading", { name: "Institution Admin Dashboard" }).waitFor({ timeout: 8000 }).catch(async () => {
-    throw new Error("Principal dashboard did not render. Page text: " + (await page.locator("body").innerText()).slice(0, 3500) + "\\nAPI trace: " + apiTrace.join(" | "));
-  });
-  await page.getByRole("heading", { name: "Your school / college memberships" }).waitFor({ timeout: 5000 }).catch(async () => {
-    throw new Error("Institution membership panel did not render. Page text: " + (await page.locator("body").innerText()).slice(0, 3500) + "\\nAPI trace: " + apiTrace.join(" | "));
+  await page.getByRole("heading", { name: "School Dashboard", exact: true }).waitFor({ timeout: 8000 }).catch(async () => {
+    throw new Error("Dedicated school dashboard did not render. Page text: " + (await page.locator("body").innerText()).slice(0, 3500) + "\\nAPI trace: " + apiTrace.join(" | "));
   });
   await page.getByRole("heading", { name: "SecureID QA School", exact: true }).waitFor();
+  if (await page.getByRole("button", { name: "School / College Management" }).count()) {
+    throw new Error("Institution administrator was shown general user navigation instead of the school workspace.");
+  }
 
   const modules = [
     ["Student Management", "Student Management"],
