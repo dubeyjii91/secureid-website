@@ -14,11 +14,13 @@ import InstitutionReports from "./institution-modules/InstitutionReports.jsx";
 import InstitutionCalendar from "./institution-modules/InstitutionCalendar.jsx";
 import InstitutionSchoolPosts from "./institution-modules/InstitutionSchoolPosts.jsx";
 import InstitutionAdmissions from "./institution-modules/InstitutionAdmissions.jsx";
+import InstitutionHR from "./institution-modules/InstitutionHR.jsx";
 
 const moduleCards = [
   { key:"Students", title:"Student Management", description:"Student profiles, guardian contacts, status history and enrollment.", icon:"graduation" },
   { key:"Admissions", title:"Admission Review", description:"Review student applications, request corrections and approve or reject admissions.", icon:"file-check" }, 
   { key:"Staff", title:"Staff Management", description:"Employee directory, departments, designations and staff status.", icon:"users" },
+  { key:"HR", title:"HR & Payroll", description:"Staff leave approvals, daily attendance, payroll records and payslips.", icon:"users" },
   { key:"Academics", title:"Academics", description:"Classes, subjects, sections, attendance, timetable and results.", icon:"book" },
   { key:"Homework", title:"Homework & Assignments", description:"Class-wise homework, subject instructions and due dates.", icon:"book-open" },
   { key:"Notices", title:"Notices & Circulars", description:"School announcements for students, teachers and staff.", icon:"message-square" },
@@ -41,7 +43,7 @@ function DashboardBarChart({title,subtitle,items,emptyLabel="No records availabl
   </section>;
 }
 const moduleGroups = [
-  { title:"People & admissions", description:"Manage your school community and student lifecycle.", keys:["Students","Admissions","Staff"] },
+  { title:"People & admissions", description:"Manage your school community and student lifecycle.", keys:["Students","Admissions","Staff","HR"] },
   { title:"Teaching & learning", description:"Organise classes, learning activities and academic schedules.", keys:["Academics","Homework","Notices","Examinations","Calendar","Library"] },
   { title:"Finance & school operations", description:"Handle collections, services, student support and records.", keys:["Finance","Queue","Grievances","Certificates","Reports"] }
 ];
@@ -144,7 +146,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
   if(!institutionId)return <section className="panel"><h3>Institution modules</h3><p>Select an active institution administrator membership to manage its modules.</p></section>;
   const navGroups = [
     { title:"ACADEMIC", items:[["Academics","Academics"],["Homework","Homework & Assignments"],["Notices","Notices & Circulars"],["Examinations","Examinations"],["Calendar","Academic Calendar"],["Library","Library"],["Reports","Reports & Exports"]] },
-    { title:"ADMINISTRATION", items:[["Students","Student Management"],["Admissions","Admission Review"],["Staff","Staff Management"],["Finance","Finance & Fees"],["Queue","Service Queue"],["Grievances","Grievances & Helpdesk"],["Certificates","Certificates"]] }
+    { title:"ADMINISTRATION", items:[["Students","Student Management"],["Admissions","Admission Review"],["Staff","Staff Management"],["HR","HR & Payroll"],["Finance","Finance & Fees"],["Queue","Service Queue"],["Grievances","Grievances & Helpdesk"],["Certificates","Certificates"]] }
   ];
   return <section className="panel institutionModules institutionDashboardShell">
     <div className="eyebrow dark">SECUREID · {institutionLabel.toUpperCase()} MANAGEMENT</div>
@@ -181,6 +183,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
     {tab==="Admissions"&&<InstitutionAdmissions applications={admissionApplications} canReview={canReviewAdmissions} reviewAdmission={reviewAdmission} busy={busy}/>}
     {tab==="Students"&&<InstitutionStudents institutionId={institutionId} institutionType={institutionType} canManageStudents={canManageStudents} students={students} profileDrafts={profileDrafts} setProfileDrafts={setProfileDrafts} saveStudentProfile={saveStudentProfile} promoteStudent={promoteStudent} busy={busy} refreshStudents={load}/>}
     {tab==="Staff"&&<InstitutionStaff institutionId={institutionId} staff={staff} staffForm={staffForm} setStaffForm={setStaffForm} saveStaff={saveStaff} busy={busy} run={run}/>}
+    {tab==="HR"&&<InstitutionHR institutionId={institutionId} staff={staff}/>}
     {tab==="Finance"&&<InstitutionFinance students={students} invoiceForm={invoiceForm} setInvoiceForm={setInvoiceForm} saveInvoice={saveInvoice} invoices={invoices} money={money} paymentForm={paymentForm} setPaymentForm={setPaymentForm} receivePayment={receivePayment} createOnlinePaymentLink={createOnlinePaymentLink} refundPayments={refundPayments} refundRequests={refundRequests} canRequestRefund={canRequestRefund} canReviewRefunds={canReviewRefunds} requestRefund={requestRefund} reviewRefund={reviewRefund} busy={busy}/>}
     {tab==="Academics"&&<InstitutionAcademics institutionType={institutionType} sections={sections} sectionForm={sectionForm} setSectionForm={setSectionForm} saveSection={saveSection} enrollments={enrollments} enrollmentForm={enrollmentForm} setEnrollmentForm={setEnrollmentForm} saveEnrollment={saveEnrollment} withdrawEnrollment={withdrawEnrollment} courses={courses} courseForm={courseForm} setCourseForm={setCourseForm} saveCourse={saveCourse} attendanceForm={attendanceForm} setAttendanceForm={setAttendanceForm} markAttendance={markAttendance} students={students} staff={staff} timetable={timetable} timetableForm={timetableForm} setTimetableForm={setTimetableForm} saveTimetableEntry={saveTimetableEntry} deleteTimetableEntry={deleteTimetableEntry} assessmentForm={assessmentForm} setAssessmentForm={setAssessmentForm} loadAssessments={loadAssessments} saveAssessment={saveAssessment} assessments={assessments} resultForm={resultForm} setResultForm={setResultForm} saveResult={saveResult} busy={busy}/>}
     {tab==="Queue"&&<InstitutionQueue institutionId={institutionId}/>}
