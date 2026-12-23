@@ -1,6 +1,6 @@
 # SecureID feature inventory
 
-**Last checked:** 19 December 2026  
+**Last checked:** 23 December 2026  
 **Source of truth:** current `main` branch and the production app at `https://secureid-production-b732.up.railway.app/`  
 **Current database:** SQLite on the existing Railway `/data` volume. PostgreSQL migration is not live.
 
@@ -37,7 +37,7 @@ These require the appropriate active institution membership/role; they are not a
 - Native Android student admission request and review tracking use the same institution authorization and consent workflow as web.
 - Native Android workflows include student hostel applications, institution review, room inventory creation and approved bed allocation. The website retains the broader hostel fee ledger, occupancy history, and check-in/check-out controls.
 - Native Android workflows include official scholarship portal handoffs and institution scholarship publishing/application/review.
-- Native Android student services include scheduled calendar events, library catalogue/active loans, book reservations when inventory is exhausted, grievance submission and replies, queue tokens and service appointment requests. Institution staff controls for the library, counters, full appointment review and reporting remain website workflows. Scholarship document previews and audit review remain available in the web workspace.
+- Native Android student services include scheduled calendar events, library catalogue/active loans, book reservations when inventory is exhausted, grievance submission and replies, queue tokens and service appointment requests. Institution staff controls for the library catalogue, counters and reporting remain website workflows. Appointment review (confirm/reject, complete/no-show/cancel with required notes) is available in the native service workspace to institution administrators and reviewers. Scholarship document previews and audit review remain available in the web workspace.
 - Native Android institution task screen supports department task assignment, progress submission and approval/return, enforced by the same institution-scoped API permissions as the web workspace. The landing screen selects a separate institution administrator view and institution-type label for schools, colleges and universities.
 - Native Android QR camera check-in, push/device integrations and biometric session lock are app-only device workflows. Owner console, CSV bulk import, ERP webhook setup, full reports/exports, and advanced operations remain website workflows. The mobile app links into shared records where its native screens are available; these platform-specific screens are listed here to avoid implying identical controls everywhere.
 - Parent Portal with authorized linked-child access to published attendance, fee, homework and result records. Parent access is read-only and requires an active link/membership.
@@ -63,7 +63,7 @@ Owner-only and MFA-protected controls include:
 
 | Area | Actual status |
 |---|---|
-| Production hosting | Railway SecureID service; PR #261 is deployed. Railway HTTP records show repeated `/api/health/ready` HTTP 200 responses on 2026-12-14; the service has application sleep enabled, so cold-start behavior remains an operational check |
+| Production hosting | Railway SecureID service; PR #336 deployed successfully on 2026-12-23. The service has application sleep enabled, so cold-start behavior remains an operational check |
 | Database | SQLite on the existing persistent volume |
 | PostgreSQL | Read-only migration preflight and migration plan only; no live PostgreSQL service or database switch |
 | Object storage | Encrypted S3-compatible mirror adapter, signed requests, missing-local recovery, deletion cleanup and idempotent backfill are implemented; the existing Railway bucket is provisioned in Singapore. Runtime mirror remains disabled until storage usage is explicitly approved; local persistent volume remains primary. |
