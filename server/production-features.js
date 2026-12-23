@@ -3366,7 +3366,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
   });
 
   registerInstitutionModules({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
-  registerInstitutionOperations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership });
+  registerInstitutionOperations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, encryptValue: value => jsonEncrypt(value,key), decryptValue: value => jsonDecrypt(value,key) });
   registerParentPortal({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionFeeRefunds({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionStudentLifecycle({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });

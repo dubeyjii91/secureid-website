@@ -134,7 +134,7 @@ if (isProduction && !appOrigin.startsWith("https://")) throw new Error("APP_ORIG
 
 
 app.disable("x-powered-by");
-app.use(express.json({ limit: "32kb", verify(req, res, buffer) { req.rawBody = Buffer.from(buffer); } }));
+app.use(express.json({ limit: "256kb", verify(req, res, buffer) { req.rawBody = Buffer.from(buffer); } }));
 app.use(express.urlencoded({ extended: false, limit: "32kb" }));
 if (isProduction) app.set("trust proxy", Math.max(0, Number(process.env.TRUST_PROXY_HOPS || 0)));
 
@@ -286,6 +286,38 @@ function requireAuth(req, res, next) {
   const effectiveRole = configuredOwnerEmail && row.email.toLowerCase() === configuredOwnerEmail ? "owner" : "user";
   if (row.role !== effectiveRole) database.prepare("UPDATE users SET role = ? WHERE id = ?").run(effectiveRole, row.id);
   req.user = { id: row.id, email: row.email, role: effectiveRole, mfaVerified: Number(row.mfa_verified_until || 0) > Date.now() || Number(row.trusted_until || 0) > Date.now(), trustedDevice: Number(row.trusted_until || 0) > Date.now() };
+  // Institution roster imports can be staged before a person creates a SecureID account.
+  // Claim matching pending records automatically on the first authenticated request.
+  try {
+    const pendingTable = database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='institution_pending_imports'").get();
+    if (pendingTable) {
+      const pendingImports = database.prepare("SELECT * FROM institution_pending_imports WHERE lower(email)=lower(?) AND status='pending' ORDER BY created_at ASC LIMIT 100").all(row.email);
+      for (const pending of pendingImports) {
+        const existing = database.prepare("SELECT id,role FROM institution_memberships WHERE institution_id=? AND user_id=?").get(pending.institution_id,row.id);
+        const desiredRole = pending.kind === "students" ? "student" : "reviewer";
+        if (existing && existing.role !== desiredRole) continue;
+        const ts = new Date().toISOString();
+        let membershipId = existing?.id;
+        if (!existing) {
+          membershipId = randomUUID();
+          database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,?,'active',?,?)").run(membershipId,pending.institution_id,row.id,desiredRole,ts,ts);
+        }
+        const profile = JSON.parse(pending.row_json || "{}");
+        if (pending.kind === "students") {
+          database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?) ON CONFLICT(institution_id,user_id) DO UPDATE SET student_number=excluded.student_number,department=excluded.department,program=excluded.program,academic_year=excluded.academic_year,status='active',updated_at=excluded.updated_at")
+            .run(pending.institution_id,row.id,String(profile.studentNumber||"").slice(0,80)||null,String(profile.department||"").slice(0,100)||null,String(profile.program||profile.class||"").slice(0,100)||null,String(profile.academicYear||"").slice(0,32)||null,ts,ts);
+        } else {
+          const staff = database.prepare("SELECT id FROM institution_staff WHERE institution_id=? AND lower(COALESCE(email,''))=lower(?)").get(pending.institution_id,row.email);
+          if (staff) database.prepare("UPDATE institution_staff SET full_name=?,employee_code=?,department=?,designation=?,status='active',updated_at=? WHERE id=?").run(String(profile.fullName||profile.name||row.email).slice(0,160),String(profile.employeeCode||"").slice(0,80)||null,String(profile.department||"").slice(0,100)||null,String(profile.designation||"").slice(0,100)||null,ts,staff.id);
+          else database.prepare("INSERT INTO institution_staff(id,institution_id,full_name,email,employee_code,department,designation,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'active',?,?,?)").run(randomUUID(),pending.institution_id,String(profile.fullName||profile.name||row.email).slice(0,160),row.email,String(profile.employeeCode||"").slice(0,80)||null,String(profile.department||"").slice(0,100)||null,String(profile.designation||"").slice(0,100)||null,pending.created_by,ts,ts);
+          database.prepare("INSERT OR IGNORE INTO institution_staff_access(membership_id,granted_by,created_at) VALUES(?,?,?)").run(membershipId,pending.created_by,ts);
+        }
+        database.prepare("UPDATE institution_pending_imports SET status='claimed',claimed_by=?,claimed_at=? WHERE id=?").run(row.id,ts,pending.id);
+      }
+    }
+  } catch (claimError) {
+    console.error("[institution-import-claim]", claimError?.message || claimError);
+  }
   next();
 }
 
