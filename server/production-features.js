@@ -2160,7 +2160,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       const institutionType=["school","college","university"].includes(req.body?.institutionType)?req.body.institutionType:"school";
       const id=crypto.randomUUID(), now=new Date().toISOString();
       database.prepare("INSERT INTO institutions(id,name,institution_type,created_at) VALUES(?,?,?,?)").run(id,name,institutionType,now);
-      database.prepare(`INSERT INTO institution_subscriptions(institution_id,plan_key,status,features_json,starts_at,updated_by,updated_at) VALUES(?,'school-pilot','pilot','["hostel","scholarship","student_submissions","academics","student_management","staff_management","students","staff","finance","admissions","homework","notices","library","calendar","examinations","timetable","reports","hr","certificates","grievances","queue"]',?,?,?)`)
+      database.prepare(`INSERT INTO institution_subscriptions(institution_id,plan_key,status,features_json,starts_at,updated_by,updated_at) VALUES(?,'school-pilot','pilot','["hostel","scholarship","student_submissions","academics","student_management","staff_management","students","staff","finance","admissions","homework","notices","library","calendar","examinations","timetable","reports","certificates","grievances","queue"]',?,?,?)`)
         .run(id,now,req.user.id,now);
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_CREATED",req);
       res.setHeader("Cache-Control","private, no-store");
