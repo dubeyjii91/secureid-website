@@ -132,4 +132,42 @@ export function registerInstitutionHR({app,database,requireAuth,requireMfaProduc
   const ts=now();database.prepare("INSERT INTO institution_staff_attendance(id,institution_id,staff_id,attendance_date,status,marked_by,note,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(staff_id,attendance_date) DO UPDATE SET status=excluded.status,marked_by=excluded.marked_by,note=excluded.note,updated_at=excluded.updated_at").run(id(),i,staffId,date,status,req.user.id,note||null,ts,ts);
   audit(i,req.user.id,"staff_attendance_marked",staffId,{date,status});return res.json({success:true,status,date});
  }catch(e){next(e);}});
+ database.exec(`
+ CREATE TABLE IF NOT EXISTS institution_faculty_workload(
+  id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  staff_id TEXT NOT NULL REFERENCES institution_staff(id),course_title TEXT NOT NULL,
+  department TEXT NOT NULL,academic_year TEXT NOT NULL,term TEXT NOT NULL,
+  workload_type TEXT NOT NULL CHECK(workload_type IN ('lecture','lab','tutorial','project','administrative')),
+  weekly_hours INTEGER NOT NULL CHECK(weekly_hours BETWEEN 1 AND 60),
+  notes TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','completed','cancelled')),
+  assigned_by TEXT NOT NULL REFERENCES users(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+ );
+ CREATE INDEX IF NOT EXISTS idx_faculty_workload_institution ON institution_faculty_workload(institution_id,status,academic_year,department);
+ CREATE INDEX IF NOT EXISTS idx_faculty_workload_staff ON institution_faculty_workload(staff_id,status,academic_year);
+ `);
+ app.get("/api/institutions/:institutionId/hr/workload",requireAuth,requireMfaProduction,(req,res,next)=>{try{
+  const i=clean(req.params.institutionId,128),m=member(req,res,i,["institution_admin","reviewer","read_only","student"]);if(!m)return;
+  const own=database.prepare("SELECT id FROM institution_staff WHERE institution_id=? AND user_id=? AND status='active'").get(i,req.user.id);
+  if(m.role!=="institution_admin"&&!own)return fail(res,403,"Your account is not linked to an active staff record.");
+  const rows=database.prepare(`SELECT w.id,w.staff_id AS staffId,s.full_name AS staffName,s.employee_code AS employeeCode,w.course_title AS courseTitle,w.department,w.academic_year AS academicYear,w.term,w.workload_type AS workloadType,w.weekly_hours AS weeklyHours,w.notes,w.status,w.created_at AS createdAt FROM institution_faculty_workload w JOIN institution_staff s ON s.id=w.staff_id WHERE w.institution_id=? ${m.role==="institution_admin"?"":"AND s.user_id=?"} ORDER BY w.academic_year DESC,w.department,s.full_name,w.course_title LIMIT 1000`).all(...(m.role==="institution_admin"?[i]:[i,req.user.id]));
+  const summary=rows.filter(x=>x.status==="active").reduce((acc,row)=>{acc.totalWeeklyHours+=row.weeklyHours;acc.assignments+=1;acc.byDepartment[row.department]=(acc.byDepartment[row.department]||0)+row.weeklyHours;return acc;},{totalWeeklyHours:0,assignments:0,byDepartment:{}});
+  res.setHeader("Cache-Control","private, no-store");return res.json({success:true,workload:rows,summary,canManage:m.role==="institution_admin"});
+ }catch(e){next(e);}});
+ app.post("/api/institutions/:institutionId/hr/workload",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{try{
+  const i=clean(req.params.institutionId,128);if(!member(req,res,i,["institution_admin"]))return;
+  const staffId=clean(req.body?.staffId,128),courseTitle=clean(req.body?.courseTitle,160),department=clean(req.body?.department,100),academicYear=clean(req.body?.academicYear,24),term=clean(req.body?.term,40),workloadType=clean(req.body?.workloadType,24),weeklyHours=Number(req.body?.weeklyHours),notes=clean(req.body?.notes,500);
+  if(!staffId||courseTitle.length<2||!department||!/^\d{4}[-/]\d{4}$/.test(academicYear)||!term||!["lecture","lab","tutorial","project","administrative"].includes(workloadType)||!Number.isInteger(weeklyHours)||weeklyHours<1||weeklyHours>60)return fail(res,400,"Enter a staff member, course, department, academic year, term, workload type and 1–60 weekly hours.");
+  const staff=database.prepare("SELECT id FROM institution_staff WHERE id=? AND institution_id=? AND status='active'").get(staffId,i);if(!staff)return fail(res,404,"Active institution staff record not found.");
+  const workloadId=id(),ts=now();database.prepare("INSERT INTO institution_faculty_workload(id,institution_id,staff_id,course_title,department,academic_year,term,workload_type,weekly_hours,notes,assigned_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run(workloadId,i,staffId,courseTitle,department,academicYear,term,workloadType,weeklyHours,notes,req.user.id,ts,ts);
+  audit(i,req.user.id,"faculty_workload_assigned",workloadId,{staffId,courseTitle,department,academicYear,term,workloadType,weeklyHours});
+  return res.status(201).json({success:true,workload:{id:workloadId,staffId,courseTitle,department,academicYear,term,workloadType,weeklyHours,status:"active"}});
+ }catch(e){next(e);}});
+ app.patch("/api/institutions/:institutionId/hr/workload/:workloadId",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{try{
+  const i=clean(req.params.institutionId,128),workloadId=clean(req.params.workloadId,128);if(!member(req,res,i,["institution_admin"]))return;
+  const status=clean(req.body?.status,20);if(!["active","completed","cancelled"].includes(status))return fail(res,400,"Select a valid workload status.");
+  const changed=database.prepare("UPDATE institution_faculty_workload SET status=?,updated_at=? WHERE id=? AND institution_id=?").run(status,now(),workloadId,i);
+  if(!changed.changes)return fail(res,404,"Faculty workload assignment not found.");
+  audit(i,req.user.id,"faculty_workload_status_changed",workloadId,{status});return res.json({success:true,status});
+ }catch(e){next(e);}});
+
 }
