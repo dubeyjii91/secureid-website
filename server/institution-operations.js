@@ -5,7 +5,7 @@ const now = () => new Date().toISOString();
 const clean = (value, max = 200) => String(value ?? "").trim().slice(0, max);
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
 
-export function registerInstitutionOperations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership }) {
+export function registerInstitutionOperations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, encryptValue, decryptValue }) {
   database.exec(`
     CREATE TABLE IF NOT EXISTS institution_department_assignments (
       id TEXT PRIMARY KEY, institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
@@ -31,7 +31,7 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
       name TEXT NOT NULL, provider TEXT NOT NULL CHECK(provider IN ('sis','erp','csv')),
       base_url TEXT, auth_mode TEXT NOT NULL CHECK(auth_mode IN ('oauth2','signed_webhook','manual_csv')),
       status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','configured','paused')),
-      field_map_json TEXT NOT NULL DEFAULT '{}', webhook_secret_hash TEXT,
+      field_map_json TEXT NOT NULL DEFAULT '{}', webhook_secret_encrypted TEXT,
       created_by TEXT NOT NULL REFERENCES users(id),
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       UNIQUE(institution_id,name)
@@ -61,7 +61,8 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
       ON institution_pending_imports(institution_id,status,kind);
   `);
   const integrationColumns = database.prepare("PRAGMA table_info(institution_integrations)").all().map(row=>row.name);
-  if (!integrationColumns.includes("webhook_secret_hash")) database.exec("ALTER TABLE institution_integrations ADD COLUMN webhook_secret_hash TEXT");
+  if (!integrationColumns.includes("webhook_secret_encrypted")) database.exec("ALTER TABLE institution_integrations ADD COLUMN webhook_secret_encrypted TEXT");
+  database.exec(`CREATE TABLE IF NOT EXISTS institution_integration_events (integration_id TEXT NOT NULL REFERENCES institution_integrations(id) ON DELETE CASCADE,event_id TEXT NOT NULL,received_at TEXT NOT NULL,PRIMARY KEY(integration_id,event_id))`);
   const membership = (req, res, institutionId, roles) => {
     const row = getInstitutionMembership(req.user.id, institutionId);
     if (!row || row.status !== "active" || (roles && !roles.includes(row.role))) {
@@ -133,7 +134,7 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
       const isAdmin=m.role==="institution_admin";
       const assignments=database.prepare("SELECT a.id,a.user_id AS userId,u.email,a.department,a.title,a.responsibilities,a.permissions_json AS permissionsJson,a.status,a.updated_at AS updatedAt FROM institution_department_assignments a JOIN users u ON u.id=a.user_id WHERE a.institution_id=? AND a.status='active' ORDER BY a.department,u.email").all(institutionId);
       const tasks=database.prepare("SELECT w.id,w.department,w.title,w.details,w.assigned_to AS assignedTo,assignee.email AS assigneeEmail,w.created_by AS createdBy,creator.email AS creatorEmail,w.status,w.due_at AS dueAt,w.review_note AS reviewNote,w.created_at AS createdAt,w.updated_at AS updatedAt FROM institution_work_items w JOIN users assignee ON assignee.id=w.assigned_to JOIN users creator ON creator.id=w.created_by WHERE w.institution_id=? AND (?=1 OR w.assigned_to=? OR EXISTS (SELECT 1 FROM institution_department_assignments a WHERE a.institution_id=w.institution_id AND a.user_id=? AND a.department=w.department AND a.status='active')) ORDER BY CASE w.status WHEN 'pending' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,w.created_at DESC LIMIT 300").all(institutionId,isAdmin?1:0,req.user.id,req.user.id);
-      const integrations=isAdmin?database.prepare("SELECT id,name,provider,base_url AS baseUrl,auth_mode AS authMode,status,field_map_json AS fieldMapJson,updated_at AS updatedAt FROM institution_integrations WHERE institution_id=? ORDER BY name").all(institutionId):[];
+      const integrations=isAdmin?database.prepare("SELECT id,name,provider,base_url AS baseUrl,auth_mode AS authMode,status,field_map_json AS fieldMapJson,(webhook_secret_encrypted IS NOT NULL) AS webhookSecretConfigured,updated_at AS updatedAt FROM institution_integrations WHERE institution_id=? ORDER BY name").all(institutionId):[];
       const staff=database.prepare("SELECT id,full_name AS fullName,email,department,designation,status FROM institution_staff WHERE institution_id=? AND status='active' ORDER BY department,full_name").all(institutionId);
       res.setHeader("Cache-Control","private, no-store");
       const visibleTasks=tasks.map(item=>({...item,canApprove:isAdmin||can(institutionId,req.user.id,"tasks.approve",item.department)}));
@@ -232,13 +233,52 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
       if(baseUrl){try{const url=new URL(baseUrl);if(url.protocol!=="https:")return fail(res,400,"Integration endpoints must use HTTPS.");}catch{return fail(res,400,"Enter a valid HTTPS integration endpoint.");}}
       const fieldMap=typeof req.body?.fieldMap==="object"&&req.body.fieldMap&&!Array.isArray(req.body.fieldMap)?req.body.fieldMap:{};
       const safeMap={};for(const [key,value] of Object.entries(fieldMap).slice(0,40)){const a=clean(key,60),b=clean(value,100);if(a&&b)safeMap[a]=b;}
-      const ts=now(),idValue=integrationId||id();
-      if(integrationId==="new")database.prepare("INSERT INTO institution_integrations(id,institution_id,name,provider,base_url,auth_mode,status,field_map_json,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?, 'configured',?,?,?,?)").run(idValue,institutionId,name,provider,baseUrl||null,authMode,JSON.stringify(safeMap),req.user.id,ts,ts);
+      const webhookSecret=clean(req.body?.webhookSecret,256);
+      if(authMode==="signed_webhook"&&integrationId==="new"&&webhookSecret.length<32)return fail(res,400,"Set a webhook signing secret of at least 32 characters.");
+      const ts=now(),idValue=integrationId||id(),encryptedSecret=webhookSecret&&encryptValue?JSON.stringify(encryptValue(webhookSecret)):null;
+      if(integrationId==="new")database.prepare("INSERT INTO institution_integrations(id,institution_id,name,provider,base_url,auth_mode,status,field_map_json,webhook_secret_encrypted,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?, 'configured',?,?,?,?,?)").run(idValue,institutionId,name,provider,baseUrl||null,authMode,JSON.stringify(safeMap),encryptedSecret,req.user.id,ts,ts);
       else {
-        const changed=database.prepare("UPDATE institution_integrations SET name=?,provider=?,base_url=?,auth_mode=?,status='configured',field_map_json=?,updated_at=? WHERE id=? AND institution_id=?").run(name,provider,baseUrl||null,authMode,JSON.stringify(safeMap),ts,integrationId,institutionId);
+        const changed=database.prepare("UPDATE institution_integrations SET name=?,provider=?,base_url=?,auth_mode=?,status='configured',field_map_json=?,webhook_secret_encrypted=COALESCE(?,webhook_secret_encrypted),updated_at=? WHERE id=? AND institution_id=?").run(name,provider,baseUrl||null,authMode,JSON.stringify(safeMap),encryptedSecret,ts,integrationId,institutionId);
         if(!changed.changes)return fail(res,404,"Integration setup was not found.");
       }
-      res.json({success:true,id:idValue,credentialHandling:"Credentials are intentionally not stored in this integration registry."});
+      res.json({success:true,id:idValue,webhookSecretConfigured:Boolean(encryptedSecret)||Boolean(database.prepare("SELECT webhook_secret_encrypted FROM institution_integrations WHERE id=?").get(idValue)?.webhook_secret_encrypted)});
+    }catch(error){next(error);}
+  });
+  app.post("/api/integration-webhooks/:integrationId", (req,res,next)=>{
+    try{
+      const integrationId=clean(req.params.integrationId,128),integration=database.prepare("SELECT id,institution_id AS institutionId,auth_mode AS authMode,status,field_map_json AS fieldMapJson,webhook_secret_encrypted AS secret FROM institution_integrations WHERE id=?").get(integrationId);
+      if(!integration||integration.status!=="configured"||integration.authMode!=="signed_webhook"||!integration.secret)return fail(res,404,"Configured signed-webhook integration was not found.");
+      const timestamp=String(req.get("x-secureid-timestamp")||""),signature=String(req.get("x-secureid-signature")||"").replace(/^sha256=/i,""),eventId=clean(req.get("x-secureid-event-id"),120);
+      const seconds=Number(timestamp);
+      if(!Number.isInteger(seconds)||Math.abs(Date.now()/1000-seconds)>300||!/^[a-f0-9]{64}$/i.test(signature)||!eventId)return fail(res,401,"Webhook signature, timestamp or event ID is invalid.");
+      const secret=decryptValue(JSON.parse(integration.secret));
+      const expected=crypto.createHmac("sha256",secret).update(timestamp+".").update(req.rawBody||Buffer.from("")).digest();
+      const supplied=Buffer.from(signature,"hex");
+      if(supplied.length!==expected.length||!crypto.timingSafeEqual(supplied,expected))return fail(res,401,"Webhook signature verification failed.");
+      const seen=database.prepare("SELECT 1 FROM institution_integration_events WHERE integration_id=? AND event_id=?").get(integrationId,eventId);
+      if(seen)return res.json({success:true,duplicate:true,imported:0,pending:0,skipped:0});
+      const payload=req.body||{},kind=clean(payload.kind,20),records=Array.isArray(payload.records)?payload.records:[];
+      if(!["students","staff"].includes(kind)||!records.length||records.length>500)return fail(res,400,"Webhook must contain 1–500 student or staff records.");
+      let imported=0,pending=0,skipped=0;const errors=[];
+      const fieldMap=JSON.parse(integration.fieldMapJson||"{}");
+      const mapRow=record=>{const value=key=>record[fieldMap[key]||key];return {email:value("email"),fullName:value("fullName")||value("name"),studentNumber:value("studentNumber"),department:value("department"),program:value("program")||value("class"),academicYear:value("academicYear"),employeeCode:value("employeeCode"),designation:value("designation")};};
+      const apply=database.transaction(()=>{
+        for(const [index,raw] of records.entries()){
+          const row=mapRow(raw||{}),email=clean(row.email,254).toLowerCase(),name=clean(row.fullName,160);
+          if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||(kind==="staff"&&name.length<2)){skipped++;errors.push({row:index+1,message:"Record requires a valid email and, for staff, a full name."});continue;}
+          const user=database.prepare("SELECT id FROM users WHERE lower(email)=?").get(email);
+          if(!user){database.prepare("INSERT INTO institution_pending_imports(id,institution_id,kind,email,row_json,status,created_by,created_at) VALUES(?,?,?,?,?,'pending',?,?) ON CONFLICT(institution_id,kind,email) DO UPDATE SET row_json=excluded.row_json,status='pending',created_by=excluded.created_by,created_at=excluded.created_at").run(id(),integration.institutionId,kind,email,JSON.stringify(row),integration.institutionId,now());pending++;continue;}
+          const ts=now(),existing=database.prepare("SELECT role FROM institution_memberships WHERE institution_id=? AND user_id=?").get(integration.institutionId,user.id),role=kind==="students"?"student":"reviewer";
+          if(existing&&existing.role!==role){skipped++;continue;}
+          if(!existing)database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,?,'active',?,?)").run(id(),integration.institutionId,user.id,role,ts,ts);
+          if(kind==="students")database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?) ON CONFLICT(institution_id,user_id) DO UPDATE SET student_number=excluded.student_number,department=excluded.department,program=excluded.program,academic_year=excluded.academic_year,status='active',updated_at=excluded.updated_at").run(integration.institutionId,user.id,clean(row.studentNumber,80)||null,clean(row.department,100)||null,clean(row.program,100)||null,clean(row.academicYear,32)||null,ts,ts);
+          else {const staff=database.prepare("SELECT id FROM institution_staff WHERE institution_id=? AND lower(COALESCE(email,''))=?").get(integration.institutionId,email);if(staff)database.prepare("UPDATE institution_staff SET full_name=?,department=?,designation=?,status='active',updated_at=? WHERE id=?").run(name,clean(row.department,100)||null,clean(row.designation,100)||null,ts,staff.id);else database.prepare("INSERT INTO institution_staff(id,institution_id,full_name,email,employee_code,department,designation,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'active',?,?,?)").run(id(),integration.institutionId,name,email,clean(row.employeeCode,80)||null,clean(row.department,100)||null,clean(row.designation,100)||null,integration.institutionId,ts,ts);}
+          imported++;
+        }
+        database.prepare("INSERT INTO institution_integration_events(integration_id,event_id,received_at) VALUES(?,?,?)").run(integrationId,eventId,now());
+      });
+      apply();
+      res.json({success:true,imported,pending,skipped,errors});
     }catch(error){next(error);}
   });
   app.patch("/api/institutions/:institutionId/integrations/:integrationId/status",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
