@@ -19,7 +19,6 @@ import { registerInstitutionGrievances } from "./institution-grievances.js";
 import { registerInstitutionCertificates } from "./institution-certificates.js";
 import { registerInstitutionFeeGateway } from "./institution-fee-gateway.js";
 import { registerInstitutionReports } from "./institution-reports.js";
-import { registerInstitutionHR } from "./institution-hr.js";
 import { registerInstitutionCalendar } from "./institution-calendar.js";
 import { registerInstitutionSchoolPosts } from "./institution-school-posts.js";
 import { registerStudentAdmissions } from "./student-admissions.js";
@@ -1845,6 +1844,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
         SELECT
           m.institution_id AS institutionId,
           i.name AS institutionName,
+          i.institution_type AS institutionType,
           CASE
             WHEN EXISTS (SELECT 1 FROM institution_membership_role_grants g WHERE g.membership_id=m.id AND g.role='warden') THEN 'warden'
             WHEN EXISTS (SELECT 1 FROM institution_staff_access s WHERE s.membership_id=m.id) THEN 'staff'
@@ -2138,7 +2138,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       const planKey=String(req.body?.planKey||"").trim().slice(0,40);
       const status=String(req.body?.status||"");
       const features=Array.isArray(req.body?.features)?[...new Set(req.body.features.map(String))]:[];
-      const allowedFeatures=new Set(["hostel","scholarship","student_submissions","academics","student_management","staff_management","students","staff","finance","admissions","homework","notices","library","calendar","examinations","timetable","reports","hr","certificates","grievances","queue"]);
+      const allowedFeatures=new Set(["hostel","scholarship","student_submissions","academics","student_management","staff_management","students","staff","finance","admissions","homework","notices","library","calendar","examinations","timetable","reports","certificates","grievances","queue"]);
       const startsAt=req.body?.startsAt?String(req.body.startsAt):null;
       const endsAt=req.body?.endsAt?String(req.body.endsAt):null;
       if(!planKey||!["pilot","active","past_due","suspended","expired"].includes(status)||features.length>allowedFeatures.size||features.some(feature=>!allowedFeatures.has(feature)))
@@ -2157,13 +2157,14 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
     try {
       const name=String(req.body?.name||"").trim();
       if(!name||name.length>160) return res.status(400).json({success:false,message:"Institution name must be 1–160 characters."});
+      const institutionType=["school","college","university"].includes(req.body?.institutionType)?req.body.institutionType:"school";
       const id=crypto.randomUUID(), now=new Date().toISOString();
-      database.prepare("INSERT INTO institutions(id,name,created_at) VALUES(?,?,?)").run(id,name,now);
+      database.prepare("INSERT INTO institutions(id,name,institution_type,created_at) VALUES(?,?,?,?)").run(id,name,institutionType,now);
       database.prepare(`INSERT INTO institution_subscriptions(institution_id,plan_key,status,features_json,starts_at,updated_by,updated_at) VALUES(?,'school-pilot','pilot','["hostel","scholarship","student_submissions","academics","student_management","staff_management","students","staff","finance","admissions","homework","notices","library","calendar","examinations","timetable","reports","hr","certificates","grievances","queue"]',?,?,?)`)
         .run(id,now,req.user.id,now);
       if(typeof logEvent==="function") logEvent(req.user.id,"INSTITUTION_CREATED",req);
       res.setHeader("Cache-Control","private, no-store");
-      res.status(201).json({success:true,institution:{id,name,createdAt:now}});
+      res.status(201).json({success:true,institution:{id,name,institutionType,createdAt:now}});
     } catch(error){next(error);}
   });
   app.post("/api/admin/institutions/:institutionId/membership-roles", enforceSameOrigin, requireAuth, requireTrustedInstitutionOperator, (req,res,next) => {
@@ -3375,7 +3376,6 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
   registerInstitutionCertificates({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionFeeGateway({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionReports({ app, database, requireAuth, requireMfaProduction, getInstitutionMembership, hasInstitutionFeature });
-  registerInstitutionHR({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionCalendar({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionSchoolPosts({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionPartnership({ app, database, requireAuth, enforceSameOrigin });

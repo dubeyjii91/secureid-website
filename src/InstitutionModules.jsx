@@ -11,7 +11,6 @@ import InstitutionExaminations from "./institution-modules/InstitutionExaminatio
 import InstitutionGrievances from "./institution-modules/InstitutionGrievances.jsx";
 import InstitutionCertificates from "./institution-modules/InstitutionCertificates.jsx";
 import InstitutionReports from "./institution-modules/InstitutionReports.jsx";
-import InstitutionHR from "./institution-modules/InstitutionHR.jsx";
 import InstitutionCalendar from "./institution-modules/InstitutionCalendar.jsx";
 import InstitutionSchoolPosts from "./institution-modules/InstitutionSchoolPosts.jsx";
 import InstitutionAdmissions from "./institution-modules/InstitutionAdmissions.jsx";
@@ -31,7 +30,6 @@ const moduleCards = [
   { key:"Grievances", title:"Grievances & Helpdesk", description:"Student tickets, service deadlines, staff replies and resolution.", icon:"message-square" },
   { key:"Certificates", title:"Certificates", description:"Bonafide, character, transfer and fee-clearance certificate workflow.", icon:"file-check" },
   { key:"Reports", title:"Reports & Exports", description:"Download student, attendance, finance, library and examination reports.", icon:"file-spreadsheet" },
-  { key:"HR", title:"HR & Staff Operations", description:"Staff account mapping, leave approvals and daily attendance.", icon:"users" }
 ];
 const money = paise => "₹" + (Number(paise || 0) / 100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 function DashboardBarChart({title,subtitle,items,emptyLabel="No records available yet"}) {
@@ -43,12 +41,13 @@ function DashboardBarChart({title,subtitle,items,emptyLabel="No records availabl
   </section>;
 }
 const moduleGroups = [
-  { title:"People & admissions", description:"Manage your school community and student lifecycle.", keys:["Students","Admissions","Staff","HR"] },
+  { title:"People & admissions", description:"Manage your school community and student lifecycle.", keys:["Students","Admissions","Staff"] },
   { title:"Teaching & learning", description:"Organise classes, learning activities and academic schedules.", keys:["Academics","Homework","Notices","Examinations","Calendar","Library"] },
   { title:"Finance & school operations", description:"Handle collections, services, student support and records.", keys:["Finance","Queue","Grievances","Certificates","Reports"] }
 ];
 
-export default function InstitutionModules({ institutionId }) {
+export default function InstitutionModules({ institutionId, institutionType="college" }) {
+  const isSchool=institutionType==="school";
   const [tab,setTab]=useState("Overview");
   const [students,setStudents]=useState([]);
   const [admissionApplications,setAdmissionApplications]=useState([]);
@@ -135,7 +134,7 @@ export default function InstitutionModules({ institutionId }) {
   async function createOnlinePaymentLink(invoiceId){setBusy(true);setError("");setMessage("");try{const result=await api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/invoices/${encodeURIComponent(invoiceId)}/payment-link`,{method:"POST",body:JSON.stringify({})});setMessage("Secure payment link created. Payment will be recorded only after verified provider confirmation.");await load();return result.paymentLink||null;}catch(err){setError(err.message||"Online payment link could not be created.");return null;}finally{setBusy(false);}}
   async function reviewAdmission(requestId,status,reviewNote){await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/admission-requests/${encodeURIComponent(requestId)}`,{method:"PATCH",body:JSON.stringify({status,reviewNote})}),status==="approved"?"Admission approved; student membership created.":status==="rejected"?"Admission rejected.":"Correction requested from student.");}
   async function saveStudentProfile(userId){const draft=profileDrafts[userId]||{};await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/students/${encodeURIComponent(userId)}`,{method:"PUT",body:JSON.stringify(draft)}),"Student profile updated.");}
-  async function promoteStudent(userId,nextProgram){const draft=profileDrafts[userId]||{};await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/students/${encodeURIComponent(userId)}`,{method:"PUT",body:JSON.stringify({...draft,program:nextProgram})}),"Student promoted to "+nextProgram+".");}
+  async function promoteStudent(userId,nextProgram){const draft=profileDrafts[userId]||{};const graduating=nextProgram==="__graduate__";await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/students/${encodeURIComponent(userId)}`,{method:"PUT",body:JSON.stringify({...draft,program:graduating?"Class 12":nextProgram,...(graduating?{status:"graduated",statusReason:"Completed Class 12"}:{})})}),graduating?"Student graduated after Class 12.":"Student promoted to "+nextProgram+".");}
   async function loadAssessments(courseId){setAssessmentForm(v=>({...v,courseId}));setResultForm(v=>({...v,assessmentId:"",studentUserId:""}));if(!courseId){setAssessments([]);return;}try{const a=await api(`/api/institutions/${encodeURIComponent(institutionId)}/courses/${encodeURIComponent(courseId)}/assessments`,{cache:"no-store"});setAssessments(a.assessments||[]);}catch(err){setError(err.message||"Assessments could not be loaded.");}}
   async function saveAssessment(e){e.preventDefault();await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/courses/${encodeURIComponent(assessmentForm.courseId)}/assessments`,{method:"POST",body:JSON.stringify(assessmentForm)}),"Assessment created.");setAssessmentForm(v=>({...v,title:"",totalMarks:"100"}));}
   async function saveResult(e){e.preventDefault();await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/assessments/${encodeURIComponent(resultForm.assessmentId)}/results/${encodeURIComponent(resultForm.studentUserId)}`,{method:"PUT",body:JSON.stringify({marksObtained:Number(resultForm.marksObtained)})}),"Student result saved.");}
@@ -143,11 +142,11 @@ export default function InstitutionModules({ institutionId }) {
   if(!institutionId)return <section className="panel"><h3>Institution modules</h3><p>Select an active institution administrator membership to manage its modules.</p></section>;
   const navGroups = [
     { title:"ACADEMIC", items:[["Academics","Academics"],["Homework","Homework & Assignments"],["Notices","Notices & Circulars"],["Examinations","Examinations"],["Calendar","Academic Calendar"],["Library","Library"],["Reports","Reports & Exports"]] },
-    { title:"ADMINISTRATION", items:[["Students","Student Management"],["Admissions","Admission Review"],["Staff","Staff Management"],["HR","HR & Staff Operations"],["Finance","Finance & Fees"],["Queue","Service Queue"],["Grievances","Grievances & Helpdesk"],["Certificates","Certificates"]] }
+    { title:"ADMINISTRATION", items:[["Students","Student Management"],["Admissions","Admission Review"],["Staff","Staff Management"],["Finance","Finance & Fees"],["Queue","Service Queue"],["Grievances","Grievances & Helpdesk"],["Certificates","Certificates"]] }
   ];
   return <section className="panel institutionModules institutionDashboardShell">
-    <div className="eyebrow dark">SECUREID · SCHOOL MANAGEMENT</div>
-    <h2>{tab==="Overview"?"School Dashboard":moduleCards.find(item=>item.key===tab)?.title||"Institution module"}</h2>
+    <div className="eyebrow dark">SECUREID · {isSchool?"SCHOOL":"COLLEGE"} MANAGEMENT</div>
+    <h2>{tab==="Overview"?(isSchool?"School Dashboard":"College Dashboard"):moduleCards.find(item=>item.key===tab)?.title||"Institution module"}</h2>
     <div className="institutionWorkspaceLayout">
       <aside className="institutionSidebar" aria-label="School management navigation">
         <button type="button" className={tab==="Overview"?"active":""} onClick={()=>setTab("Overview")}><span>▦</span> Dashboard</button>
@@ -202,10 +201,10 @@ export default function InstitutionModules({ institutionId }) {
     </div>}
     {busy&&<p>Loading / saving securely…</p>}
     {tab==="Admissions"&&<InstitutionAdmissions applications={admissionApplications} canReview={canReviewAdmissions} reviewAdmission={reviewAdmission} busy={busy}/>}
-    {tab==="Students"&&<InstitutionStudents institutionId={institutionId} canManageStudents={canManageStudents} students={students} profileDrafts={profileDrafts} setProfileDrafts={setProfileDrafts} saveStudentProfile={saveStudentProfile} promoteStudent={promoteStudent} busy={busy} refreshStudents={load}/>}
+    {tab==="Students"&&<InstitutionStudents institutionId={institutionId} institutionType={institutionType} canManageStudents={canManageStudents} students={students} profileDrafts={profileDrafts} setProfileDrafts={setProfileDrafts} saveStudentProfile={saveStudentProfile} promoteStudent={promoteStudent} busy={busy} refreshStudents={load}/>}
     {tab==="Staff"&&<InstitutionStaff institutionId={institutionId} staff={staff} staffForm={staffForm} setStaffForm={setStaffForm} saveStaff={saveStaff} busy={busy} run={run}/>}
     {tab==="Finance"&&<InstitutionFinance students={students} invoiceForm={invoiceForm} setInvoiceForm={setInvoiceForm} saveInvoice={saveInvoice} invoices={invoices} money={money} paymentForm={paymentForm} setPaymentForm={setPaymentForm} receivePayment={receivePayment} createOnlinePaymentLink={createOnlinePaymentLink} refundPayments={refundPayments} refundRequests={refundRequests} canRequestRefund={canRequestRefund} canReviewRefunds={canReviewRefunds} requestRefund={requestRefund} reviewRefund={reviewRefund} busy={busy}/>}
-    {tab==="Academics"&&<InstitutionAcademics sections={sections} sectionForm={sectionForm} setSectionForm={setSectionForm} saveSection={saveSection} enrollments={enrollments} enrollmentForm={enrollmentForm} setEnrollmentForm={setEnrollmentForm} saveEnrollment={saveEnrollment} withdrawEnrollment={withdrawEnrollment} courses={courses} courseForm={courseForm} setCourseForm={setCourseForm} saveCourse={saveCourse} attendanceForm={attendanceForm} setAttendanceForm={setAttendanceForm} markAttendance={markAttendance} students={students} staff={staff} timetable={timetable} timetableForm={timetableForm} setTimetableForm={setTimetableForm} saveTimetableEntry={saveTimetableEntry} deleteTimetableEntry={deleteTimetableEntry} assessmentForm={assessmentForm} setAssessmentForm={setAssessmentForm} loadAssessments={loadAssessments} saveAssessment={saveAssessment} assessments={assessments} resultForm={resultForm} setResultForm={setResultForm} saveResult={saveResult} busy={busy}/>}
+    {tab==="Academics"&&<InstitutionAcademics institutionType={institutionType} sections={sections} sectionForm={sectionForm} setSectionForm={setSectionForm} saveSection={saveSection} enrollments={enrollments} enrollmentForm={enrollmentForm} setEnrollmentForm={setEnrollmentForm} saveEnrollment={saveEnrollment} withdrawEnrollment={withdrawEnrollment} courses={courses} courseForm={courseForm} setCourseForm={setCourseForm} saveCourse={saveCourse} attendanceForm={attendanceForm} setAttendanceForm={setAttendanceForm} markAttendance={markAttendance} students={students} staff={staff} timetable={timetable} timetableForm={timetableForm} setTimetableForm={setTimetableForm} saveTimetableEntry={saveTimetableEntry} deleteTimetableEntry={deleteTimetableEntry} assessmentForm={assessmentForm} setAssessmentForm={setAssessmentForm} loadAssessments={loadAssessments} saveAssessment={saveAssessment} assessments={assessments} resultForm={resultForm} setResultForm={setResultForm} saveResult={saveResult} busy={busy}/>}
     {tab==="Queue"&&<InstitutionQueue institutionId={institutionId}/>}
     {tab==="Library"&&<InstitutionLibrary institutionId={institutionId} students={students}/>}
     {tab==="Calendar"&&<InstitutionCalendar institutionId={institutionId}/>}
@@ -213,7 +212,6 @@ export default function InstitutionModules({ institutionId }) {
     {tab==="Grievances"&&<InstitutionGrievances institutionId={institutionId}/>}
     {tab==="Certificates"&&<InstitutionCertificates institutionId={institutionId}/>}
     {tab==="Reports"&&<InstitutionReports institutionId={institutionId}/>}
-    {tab==="HR"&&<InstitutionHR institutionId={institutionId} staff={staff}/>}
     {tab==="Homework"&&<InstitutionSchoolPosts institutionId={institutionId} type="homework"/>}
     {tab==="Notices"&&<InstitutionSchoolPosts institutionId={institutionId} type="notice"/>}
     {error&&<p className="collegeAlert error" role="alert">{error}</p>}{message&&<p className="collegeAlert" role="status">{message}</p>}

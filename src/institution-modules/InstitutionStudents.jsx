@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import api from "../api.js";
+const SCHOOL_GRADES=["Nursery","LKG","UKG",...Array.from({length:12},(_,i)=>"Class "+(i+1))];
+function nextSchoolGrade(program){const i=SCHOOL_GRADES.findIndex(x=>x.toLowerCase()===String(program||"").trim().toLowerCase());return i>=0?SCHOOL_GRADES[i+1]||null:null;}
 
 const emptyGuardian={fullName:"",relationship:"parent",email:"",phone:"",isPrimary:false};
 
-export default function InstitutionStudents({institutionId,canManageStudents,students,profileDrafts,setProfileDrafts,saveStudentProfile,promoteStudent,busy,refreshStudents}){
+export default function InstitutionStudents({institutionId,institutionType="college",canManageStudents,students,profileDrafts,setProfileDrafts,saveStudentProfile,promoteStudent,busy,refreshStudents}){
+ const isSchool=institutionType==="school";
  const [selectedStudentId,setSelectedStudentId]=useState("");
  const [guardians,setGuardians]=useState([]);
  const [canManageGuardians,setCanManageGuardians]=useState(false);
@@ -79,7 +82,7 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
    <h4>Enroll existing SecureID accounts</h4>
    <p className="collegePrivacyNote">Enter one email per line, or separate emails with commas. Only existing SecureID accounts are enrolled; this does not create accounts or send invitations.</p>
    <label>Student account emails<textarea required rows="4" maxLength="20000" placeholder={"student1@example.com\nstudent2@example.com"} value={enrollmentEmails} onChange={event=>setEnrollmentEmails(event.target.value)}/></label>
-   <label>Class / grade or program<input required maxLength="120" placeholder="Class 3 or B.Tech" value={enrollmentProgram} onChange={event=>setEnrollmentProgram(event.target.value)}/></label>
+   <label>{isSchool?"Class / grade":"Program"}<input required list={isSchool?"schoolGrades":undefined} maxLength="120" placeholder="Class 3 or B.Tech" value={enrollmentProgram} onChange={event=>setEnrollmentProgram(event.target.value)}/></label>{isSchool&&<datalist id="schoolGrades">{SCHOOL_GRADES.map(grade=><option key={grade} value={grade}/>)}</datalist>}
    <label>Section / department<input maxLength="100" placeholder="Section A or AIML" value={enrollmentDepartment} onChange={event=>setEnrollmentDepartment(event.target.value)}/></label>
    <label>Academic year<input required pattern="20[0-9]{2}-20[0-9]{2}" placeholder="2026-2027" value={enrollmentYear} onChange={event=>setEnrollmentYear(event.target.value)}/></label>
    <label>Link to class / course (optional)<select value={selectedCourseId} onChange={event=>setSelectedCourseId(event.target.value)}><option value="">Create student record only</option>{academicCourses.filter(course=>course.academicYear===enrollmentYear).map(course=><option key={course.id} value={course.id}>{course.title} · {course.courseCode}{course.department?" · "+course.department:""}</option>)}</select></label>
@@ -91,13 +94,13 @@ export default function InstitutionStudents({institutionId,canManageStudents,stu
    <div className="collegeSubmissionForm">
     <label>Student number<input disabled={!canManageStudents} value={profileDrafts[s.userId]?.studentNumber||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],studentNumber:e.target.value}}))}/></label>
     <label>Section / department<input disabled={!canManageStudents} value={profileDrafts[s.userId]?.department||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],department:e.target.value}}))}/></label>
-    <label>Class / grade or program<input disabled={!canManageStudents} value={profileDrafts[s.userId]?.program||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],program:e.target.value}}))}/></label>
+    <label>{isSchool?"Class / grade":"Program"}<input disabled={!canManageStudents} list={isSchool?"schoolGrades":undefined} value={profileDrafts[s.userId]?.program||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],program:e.target.value}}))}/></label>
     <label>Academic year<input disabled={!canManageStudents} placeholder="2026-2027" value={profileDrafts[s.userId]?.academicYear||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],academicYear:e.target.value}}))}/></label>
     <label>Record status<select disabled={!canManageStudents} value={profileDrafts[s.userId]?.status||"active"} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],status:e.target.value}}))}><option value="active">Active</option><option value="graduated">Graduated</option><option value="suspended">Suspended — institution access blocked</option><option value="withdrawn">Withdrawn — institution access blocked</option></select></label>
     {["graduated","withdrawn"].includes(profileDrafts[s.userId]?.status||"")&&<p className="collegePrivacyNote">Offboarding will suspend this student's school access, withdraw active class/course enrolments and revoke parent-portal links. Attendance, fee, exam and review history will be retained; no records are automatically deleted.</p>}
     <label>Status-change reason<input disabled={!canManageStudents} minLength="5" maxLength="500" placeholder="Required only when changing status" value={profileDrafts[s.userId]?.statusReason||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],statusReason:e.target.value}}))}/></label>
     {canManageStudents&&<button type="button" className="secondary" disabled={busy} onClick={async()=>{await saveStudentProfile(s.userId);if(selectedStudentId===s.userId)await loadDetails(s.userId);}}>Save student record</button>}
-    {canManageStudents&&/^class\s*[1-6](?:\b|[- ])?/i.test(profileDrafts[s.userId]?.program||"")&&<button type="button" className="secondary" disabled={busy} onClick={()=>{const current=profileDrafts[s.userId]?.program||"";const match=current.match(/^(class\s*)([1-6])(.*)$/i);if(match&&window.confirm("Promote this student from "+current+" to "+match[1]+(Number(match[2])+1)+match[3]+"?"))promoteStudent(s.userId,match[1]+(Number(match[2])+1)+match[3]);}}>Promote to next class</button>}
+    {isSchool&&canManageStudents&&nextSchoolGrade(profileDrafts[s.userId]?.program)&&<button type="button" className="secondary" disabled={busy} onClick={()=>{const current=profileDrafts[s.userId]?.program||"";const next=nextSchoolGrade(current);if(next&&window.confirm("Promote this student from "+current+" to "+next+"?"))promoteStudent(s.userId,next);}}>Promote to next class</button>}{isSchool&&canManageStudents&&String(profileDrafts[s.userId]?.program||"").trim().toLowerCase()==="class 12"&&<button type="button" className="secondary" disabled={busy} onClick={()=>{if(window.confirm("Graduate this student after Class 12?"))promoteStudent(s.userId,"__graduate__");}}>Graduate after Class 12</button>}
     <button type="button" className="secondary" disabled={loadingDetails||savingGuardian} onClick={()=>selectedStudentId===s.userId?setSelectedStudentId(""):loadDetails(s.userId)}>{selectedStudentId===s.userId?"Close lifecycle records":"Manage guardians & status history"}</button>
    </div>
    {selectedStudentId===s.userId&&<section className="collegeRequestList">

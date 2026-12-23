@@ -364,7 +364,7 @@ export default function CollegeWorkspace() {
 
     {isInstitutionAdminWorkspace && <InstitutionAttendanceManager institutionId={activeInstitutionAdmins[0]?.institutionId} /> }
 
-    {isInstitutionAdminWorkspace && <InstitutionModules institutionId={activeInstitutionAdmins[0]?.institutionId} /> }
+    {isInstitutionAdminWorkspace && <InstitutionModules institutionId={activeInstitutionAdmins[0]?.institutionId} institutionType={activeInstitutionAdmins[0]?.institutionType||"college"} /> }
 
     {isInstitutionAdminWorkspace && <ParentLinkManager institutionId={activeInstitutionAdmins[0]?.institutionId} /> }
 

@@ -73,13 +73,13 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  response=await request("admin","/api/institutions/college/reports/finance.csv");assert.equal(response.status,200);const financeCsv=await response.text();assert.match(financeCsv,/500/);assert.match(financeCsv,/1500/);assert.doesNotMatch(financeCsv,/2600/);
  response=await request("admin","/api/institutions/college/reports/qr-attendance.csv");assert.equal(response.status,200);const qrCsv=await response.text();assert.match(qrCsv,/Morning check-in/);assert.match(qrCsv,/student@test/);assert.match(qrCsv,/2026-11-14T07:45:00.000Z/);assert.match(qrCsv,/closed/);
  response=await request("admin","/api/institutions/college/reports/hostel.csv");assert.equal(response.status,200);assert.match(await response.text(),/North Block/);
- response=await request("admin","/api/institutions/college/reports/hr.csv");assert.equal(response.status,200);const hrCsv=await response.text();assert.match(hrCsv,/EMP-01/);assert.match(hrCsv,/present/);
- response=await request("admin","/api/institutions/college/reports/payroll.csv");assert.equal(response.status,200);assert.match(await response.text(),/UTR-001/);
+ response=await request("admin","/api/institutions/college/reports/hr.csv");assert.equal(response.status,404);
+ response=await request("admin","/api/institutions/college/reports/payroll.csv");assert.equal(response.status,404);
  response=await request("admin","/api/institutions/college/reports/attendance.csv");assert.equal(response.status,200);let attendanceCsv=await response.text();assert.match(attendanceCsv,/CS101/);assert.match(attendanceCsv,/present/);
  response=await request("admin","/api/institutions/college/reports/library.csv");assert.equal(response.status,200);assert.match(await response.text(),/LIB-001/);
  response=await request("admin","/api/institutions/college/reports/examinations.csv");assert.equal(response.status,200);let examCsv=await response.text();assert.match(examCsv,/RVS-001/);assert.match(examCsv,/78/);
  response=await request("admin","/api/institutions/college/reports/grievances.csv");assert.equal(response.status,200);assert.match(await response.text(),/Exam schedule/);
- for (const [type,table,header] of [["students","institution_memberships","student_email"],["attendance","institution_attendance","course_code"],["finance","institution_fee_invoices","invoice_id"],["library","institution_library_loans","accession_number"],["examinations","institution_exams","exam"],["grievances","institution_grievances","ticket_number"],["hostel","hostel_rooms","building"],["hr","institution_staff","employee_code"],["payroll","institution_staff_payroll","employee_code"]]) {
+ for (const [type,table,header] of [["students","institution_memberships","student_email"],["attendance","institution_attendance","course_code"],["finance","institution_fee_invoices","invoice_id"],["library","institution_library_loans","accession_number"],["examinations","institution_exams","exam"],["grievances","institution_grievances","ticket_number"],["hostel","hostel_rooms","building"],]) {
   if (type==="students") db.prepare("DELETE FROM institution_memberships WHERE role='student'").run();
   else db.exec("DELETE FROM "+table);
   const empty=await request("admin","/api/institutions/college/reports/"+type+".csv");
@@ -89,5 +89,5 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  db.exec("DELETE FROM institution_fee_payments; DELETE FROM institution_fee_invoices;");
  response=await request("admin","/api/institutions/college/reports/finance.csv");assert.equal(response.status,200);assert.match(await response.text(),/invoice_id/);
  response=await request("student","/api/institutions/college/reports/hostel.csv");assert.equal(response.status,403);
- assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,20);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE action='report_exported'").get().n,16);
 });
