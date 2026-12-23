@@ -111,6 +111,16 @@ export default function DashboardScreen() {
         <ActionCard icon="ribbon-outline" title="Certificates" description="Review and issue institution certificates" onPress={() => router.push("/certificates")} />
         <ActionCard icon="ribbon-outline" title="Scholarships" description="Publish programs and review institution applications" onPress={() => router.push("/scholarships")} />
         <ActionCard icon="bed-outline" title="Hostel operations" description="Review applications, manage rooms and allot beds" onPress={() => router.push("/hostel")} />
+      </> : institutionMembership && institutionMembership.role !== "student" ? <>
+        <ActionCard icon="checkbox-outline" title="Department tasks" description="View assigned work and submit completed work for approval" onPress={() => router.push("/institution-work")} />
+        <ActionCard icon="scan-outline" title="Staff attendance" description="Scan a live QR check-in code or review your check-ins" onPress={() => router.push("/attendance")} />
+        <ActionCard icon="megaphone-outline" title="Institution notices" description="Read official circulars and announcements" onPress={() => router.push("/notices")} />
+        <ActionCard icon="book-outline" title="Homework & assignments" description="Review class work and due dates" onPress={() => router.push("/homework")} />
+        <ActionCard icon="calendar-outline" title="My classes & timetable" description="See assigned classes and schedule" onPress={() => router.push("/my-academics")} />
+        <ActionCard icon="school-outline" title="Exams & results" description="View institution examination information" onPress={() => router.push("/my-exams")} />
+        <ActionCard icon="ribbon-outline" title="Certificates" description="Request or review institution certificates" onPress={() => router.push("/certificates")} />
+        <ActionCard icon="document-text-outline" title="Student document review" description="Track student-authorized institution submissions" onPress={() => router.push("/institution-documents")} />
+        <ActionCard icon="flash-outline" title="Universal SmartFill" description="Review your saved details before using forms" onPress={() => router.push("/smartfill")} />
       </> : <>
         <ActionCard icon="checkbox-outline" title="Department tasks & approvals" description="Assign work, update progress and review completed tasks" onPress={() => router.push("/institution-work")} />
         <ActionCard icon="megaphone-outline" title="School notices & circulars" description="Read official announcements from your institution" onPress={() => router.push("/notices")} />
