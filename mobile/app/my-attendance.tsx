@@ -44,7 +44,7 @@ export default function StudentAttendanceScreen() {
       {busy ? <View style={styles.loading}><ActivityIndicator color={colors.accent}/><Text style={styles.muted}>Loading attendance records…</Text></View> : null}
       {!busy && error ? <View style={styles.notice}><Text style={styles.error}>{error}</Text><Pressable onPress={() => load()}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
       {!busy && loaded ? <>
-        <View style={styles.rateCard}><View style={styles.rateCopy}><Text style={styles.rateLabel}>Overall attendance</Text><Text style={styles.rateValue}>{totals.total ? rate + "%" : "—"}</Text><Text style={styles.muted}>{totals.attended} attended out of {totals.total} recorded classes</Text></View><View style={styles.progress}><View style={[styles.progressFill,{width: rate + "%"}]}/></View></View>
+        <View style={styles.rateCard}><View style={styles.rateCopy}><Text style={styles.rateLabel}>Overall attendance</Text><Text style={styles.rateValue}>{totals.total ? rate + "%" : "—"}</Text><Text style={styles.muted}>{totals.attended} attended out of {totals.total} recorded classes</Text></View><View style={styles.progress}><View style={[styles.progressFill,{width: `${rate}%`}]}/></View></View>
         <View style={styles.metrics}>
           <View style={styles.metric}><Text style={styles.metricValue}>{totals.attended}</Text><Text style={styles.metricLabel}>Present / late</Text></View>
           <View style={styles.metric}><Text style={styles.metricValue}>{totals.absent}</Text><Text style={styles.metricLabel}>Absent</Text></View>
@@ -56,7 +56,7 @@ export default function StudentAttendanceScreen() {
           const percent = rows.length ? Math.round(attended / rows.length * 100) : 0;
           return <View key={course.id} style={styles.courseCard}>
             <View style={styles.courseTop}><View style={{flex:1}}><Text style={styles.courseTitle}>{course.courseTitle}</Text><Text style={styles.meta}>{course.courseCode} · {course.sectionName || course.sectionCode || "Section not assigned"}</Text></View><Text style={styles.percent}>{rows.length ? percent + "%" : "—"}</Text></View>
-            <View style={styles.progress}><View style={[styles.progressFill,{width: percent + "%"}]}/></View>
+            <View style={styles.progress}><View style={[styles.progressFill,{width: `${percent}%`}]}/></View>
             <Text style={styles.meta}>{attended} attended · {rows.filter(row => row.status === "absent").length} absent · {rows.length} records</Text>
             {rows.length ? <View style={styles.history}>{rows.slice(0,12).map((row,index) => <View key={row.date + index} style={styles.historyRow}><Text style={styles.date}>{row.date}</Text><Text style={[styles.status,statusStyle(row.status)]}>{statusLabel(row.status)}</Text></View>)}</View> : <Text style={styles.muted}>No attendance has been marked for this course yet.</Text>}
             {rows.length > 12 ? <Text style={styles.muted}>Showing the latest 12 of {rows.length} records.</Text> : null}
