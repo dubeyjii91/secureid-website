@@ -30,6 +30,7 @@ export default function DashboardScreen() {
   const [userEmail, setUserEmail] = useState("");
   const [institutionMembership, setInstitutionMembership] = useState<InstitutionMembership | null>(null);
   const institutionAdmin = institutionMembership?.role === "institution_admin";
+  const institutionWorkspace = !!institutionMembership;
   const institutionLabel = institutionMembership?.institutionType === "school" ? "School" : institutionMembership?.institutionType === "university" ? "University" : "College";
 
   useEffect(() => {
@@ -87,9 +88,9 @@ export default function DashboardScreen() {
 
         <View style={styles.hero}>
           <View style={styles.heroGlow} />
-          <Text style={styles.eyebrow}>{institutionAdmin ? institutionLabel.toUpperCase() + " OPERATIONS" : "SECURE IDENTITY WALLET"}</Text>
-          <Text style={styles.heroTitle}>{institutionAdmin ? institutionMembership?.institutionName : "Your identity.\\nYour control."}</Text>
-          <Text style={styles.heroBody}>{institutionAdmin ? "Your institution dashboard, academic workflow, staff operations and student services." : "A private space for your documents and the identity details you choose to share."}</Text>
+          <Text style={styles.eyebrow}>{institutionAdmin ? institutionLabel.toUpperCase() + " OPERATIONS" : institutionMembership ? institutionMembership.role === "student" ? "STUDENT WORKSPACE" : "INSTITUTION STAFF" : "SECURE IDENTITY WALLET"}</Text>
+          <Text style={styles.heroTitle}>{institutionAdmin ? institutionMembership?.institutionName : institutionMembership ? institutionMembership.institutionName : "Your identity.\\nYour control."}</Text>
+          <Text style={styles.heroBody}>{institutionAdmin ? "Your institution dashboard, academic workflow, staff operations and student services." : institutionMembership ? "Your institution notices, learning tools and role-scoped services." : "A private space for your documents and the identity details you choose to share."}</Text>
           <View style={styles.previewBadge}>
             <View style={styles.statusDot} />
             <Text style={styles.previewText}>SECURE SESSION · MFA VERIFIED</Text>
@@ -97,7 +98,7 @@ export default function DashboardScreen() {
         </View>
 
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>{institutionAdmin ? institutionMembership?.institutionName : "Your workspace"}</Text>
+          <Text style={styles.sectionTitle}>{institutionMembership?.institutionName || "Your workspace"}</Text>
           <Text style={styles.sectionHint}>{institutionMembership ? institutionMembership.role.replaceAll("_", " ") : "Quick access"}</Text>
         </View>
         {institutionAdmin ? <>
@@ -143,14 +144,14 @@ export default function DashboardScreen() {
         <ActionCard icon="information-circle-outline" title="About SecureID" description="Product information, features and account help" onPress={() => router.push("/about")} />
         </>}
 
-        {!institutionAdmin ? <View style={styles.notice}>
+        {!institutionWorkspace ? <View style={styles.notice}>
           <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
           <Text style={styles.noticeText}>Your SecureID account is connected. Documents, shares and session controls use authenticated server APIs.</Text>
         </View> : null}
         <Text style={styles.footer}>Secure by design. Built for your control.</Text>
       </ScrollView>
 
-      {!institutionAdmin ? <View style={styles.tabBar}>
+      {!institutionWorkspace ? <View style={styles.tabBar}>
         {tabs.map((tab) => (
           <Pressable key={tab.label} accessibilityRole="button" onPress={() => { setActiveTab(tab.label); router.replace(tab.route); }} style={styles.tab}>
             <Ionicons name={tab.icon} size={21} color={activeTab === tab.label ? colors.accent : colors.muted} />
