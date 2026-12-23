@@ -1,4 +1,5 @@
 ﻿import "./document-vault.css";
+import "./secureid-institution-portal.css";
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 const DocumentVault = lazy(() => import("./DocumentVault.jsx"));
 const SecurityActivity = lazy(() => import("./SecurityActivity.jsx"));
@@ -6,6 +7,7 @@ const SecuritySessions = lazy(() => import("./SecuritySessions.jsx"));
 const ShareManagement = lazy(() => import("./ShareManagement.jsx"));
 const IdentityProfileEditor = lazy(() => import("./ShareManagement.jsx").then((module) => ({ default: module.IdentityProfileEditor })));
 const CollegeWorkspace = lazy(() => import("./CollegeWorkspace.jsx"));
+const InstitutionModules = lazy(() => import("./InstitutionModules.jsx"));
 const ParentPortal = lazy(() => import("./ParentPortal.jsx"));
 const AccountSecurity = lazy(() => import("./AccountSecurity.jsx"));
 const SecurityDashboard = lazy(() => import("./SecurityDashboard.jsx"));
@@ -132,6 +134,9 @@ function App() {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionUser, setSessionUser] = useState("");
   const [sessionRole, setSessionRole] = useState("user");
+  const [institutionAdminContext, setInstitutionAdminContext] = useState(null);
+  const [institutionAdminCheck, setInstitutionAdminCheck] = useState(false);
+  const [institutionAccessCheckError, setInstitutionAccessCheckError] = useState("");
   const [wallet, setWallet] = useState(defaultWallet);
   const [authMode, setAuthMode] = useState("login");
   const [authEmail, setAuthEmail] = useState("");
@@ -333,6 +338,32 @@ function App() {
     return () => { active = false; };
   }, [isAuthenticated, page, mfaVerified]);
 
+  useEffect(() => {
+    if (!isAuthenticated || !mfaVerified || sessionRole === "owner") {
+      setInstitutionAdminContext(null);
+      setInstitutionAdminCheck(false);
+      setInstitutionAccessCheckError("");
+      return undefined;
+    }
+    let active = true;
+    setInstitutionAccessCheckError("");
+    setInstitutionAdminCheck(true);
+    api("/api/institutions/memberships", { cache: "no-store" })
+      .then((result) => {
+        if (!active) return;
+        const institution = (result.memberships || []).find((item) => item.status === "active" && item.role === "institution_admin");
+        setInstitutionAdminContext(institution || null);
+      })
+      .catch((error) => {
+        if (active) {
+          setInstitutionAdminContext(null);
+          setInstitutionAccessCheckError(error.message || "We couldn't confirm your institution access.");
+        }
+      })
+      .finally(() => { if (active) setInstitutionAdminCheck(false); });
+    return () => { active = false; };
+  }, [isAuthenticated, mfaVerified, sessionRole]);
+
   const submitAuth = async (event) => {
     event.preventDefault();
     if (authLoading) return;
@@ -475,6 +506,8 @@ function App() {
     setIsAuthenticated(false);
     setSessionUser("");
     setSessionRole("user");
+    setInstitutionAdminContext(null);
+    setInstitutionAccessCheckError("");
     setWallet(defaultWallet);
     setAuthEmail("");
     setAuthPassword("");
@@ -944,6 +977,23 @@ function App() {
         {showWelcome && <WelcomeSplash onClose={() => setShowWelcome(false)} />}
       </div>
     );
+  }
+
+  if (institutionAdminCheck) return <div className="institutionAdminLoading"><div className="spinner" /><p>Loading your institution workspace…</p></div>;
+  if (institutionAccessCheckError && isAuthenticated && mfaVerified && sessionRole !== "owner") return <div className="institutionAccessCheckFailed"><span className="institutionAdminSecureMark">S</span><h1>Institution access unavailable</h1><p>{institutionAccessCheckError} Try again before opening another SecureID area.</p><div><button type="button" className="institutionAdminSignOut" onClick={() => window.location.reload()}>Try again</button><button type="button" className="institutionAdminSignOut" onClick={signOut}>Sign out</button></div></div>;
+  if (institutionAdminContext && sessionRole !== "owner" && mfaVerified) {
+    const institutionType = institutionAdminContext.institutionType || "college";
+    const institutionLabel = institutionType === "school" ? "School" : institutionType === "university" ? "University" : "College";
+    return <div className={`institutionAdminApp institutionAdminApp-${institutionType}`}>
+      <header className="institutionAdminTopbar">
+        <div className="institutionAdminTopbarBrand"><span className="institutionAdminSecureMark">S</span><div><strong>SecureID</strong><small>{institutionLabel} workspace</small></div></div>
+        <div className="institutionAdminTopbarContext"><span className="institutionAdminOnline" />{institutionAdminContext.institutionName}<small>{sessionUser}</small></div>
+        <button type="button" className="institutionAdminSignOut" onClick={signOut}>Sign out</button>
+      </header>
+      <Suspense fallback={<div className="institutionAdminLoading"><div className="spinner" /><p>Opening your dashboard…</p></div>}>
+        <InstitutionModules key={institutionAdminContext.institutionId} institutionId={institutionAdminContext.institutionId} institutionName={institutionAdminContext.institutionName} institutionType={institutionType} />
+      </Suspense>
+    </div>;
   }
 
   return <div className="shell">
