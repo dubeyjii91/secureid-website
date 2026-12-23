@@ -802,3 +802,10 @@ export async function allocateHostelBed(id:string,roomId:string){return request<
 
 export async function createHostelBuilding(institutionId:string,name:string){return request<{success:boolean}>("/api/institutions/hostel-buildings",{method:"POST",body:JSON.stringify({institutionId,name})});}
 export async function createHostelRoom(institutionId:string,room:{buildingId:string;roomNumber:string;roomType:"single"|"shared"|"dormitory";capacity:number;manualOccupiedBeds:number}){return request<{success:boolean}>("/api/institutions/hostel-rooms",{method:"POST",body:JSON.stringify({...room,institutionId})});}
+
+export type AdmissionInstitution={id:string;name:string};
+export type StudentAdmissionApplication={id:string;institutionId:string;institutionName:string;status:string;reviewNote?:string;createdAt:string;updatedAt:string;fullName:string;course:string;department:string;academicYear:string;admissionYear:string;studentNumber?:string;message?:string};
+export async function getAdmissionInstitutions(){return request<{success:boolean;institutions:AdmissionInstitution[]}>("/api/admissions/institutions");}
+export async function getMyAdmissionApplications(){return request<{success:boolean;applications:StudentAdmissionApplication[]}>("/api/admissions/mine");}
+export async function submitStudentAdmission(payload:{institutionId:string;fullName:string;studentNumber:string;department:string;course:string;academicYear:string;admissionYear:string;message:string;consent:boolean}){return request<{success:boolean;application:StudentAdmissionApplication}>("/api/admissions/applications",{method:"POST",body:JSON.stringify(payload)});}
+export async function withdrawStudentAdmission(id:string){return request<{success:boolean;status:string}>(`/api/admissions/applications/${encodeURIComponent(id)}`,{method:"DELETE"});}
