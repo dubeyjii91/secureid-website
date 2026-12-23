@@ -8,6 +8,7 @@ import { rateLimit } from "express-rate-limit";
 import { fileTypeFromBuffer } from "file-type";
 import { enforceShareRateLimit } from "./share-rate-limit.js";
 import { registerInstitutionModules } from "./institution-modules.js";
+import { registerInstitutionOperations } from "./institution-operations.js";
 import { registerParentPortal } from "./parent-portal.js";
 import { registerInstitutionFeeRefunds } from "./institution-fee-refunds.js";
 import { registerInstitutionStudentLifecycle } from "./institution-student-lifecycle.js";
@@ -3365,6 +3366,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
   });
 
   registerInstitutionModules({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
+  registerInstitutionOperations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership });
   registerParentPortal({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionFeeRefunds({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionStudentLifecycle({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
