@@ -132,10 +132,10 @@ export default function DashboardScreen() {
         <ActionCard icon="information-circle-outline" title="About SecureID" description="Product information, features and account help" onPress={() => router.push("/about")} />
         </>}
 
-        <View style={styles.notice}>
+        {!institutionAdmin ? <View style={styles.notice}>
           <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
           <Text style={styles.noticeText}>Your SecureID account is connected. Documents, shares and session controls use authenticated server APIs.</Text>
-        </View>
+        </View> : null}
         <Text style={styles.footer}>Secure by design. Built for your control.</Text>
       </ScrollView>
 
