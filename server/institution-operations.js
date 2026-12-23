@@ -31,11 +31,37 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
       name TEXT NOT NULL, provider TEXT NOT NULL CHECK(provider IN ('sis','erp','csv')),
       base_url TEXT, auth_mode TEXT NOT NULL CHECK(auth_mode IN ('oauth2','signed_webhook','manual_csv')),
       status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','configured','paused')),
-      field_map_json TEXT NOT NULL DEFAULT '{}', created_by TEXT NOT NULL REFERENCES users(id),
+      field_map_json TEXT NOT NULL DEFAULT '{}', webhook_secret_hash TEXT,
+      created_by TEXT NOT NULL REFERENCES users(id),
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       UNIQUE(institution_id,name)
     );
+    CREATE TABLE IF NOT EXISTS institution_setup (
+      institution_id TEXT PRIMARY KEY REFERENCES institutions(id) ON DELETE CASCADE,
+      institution_type TEXT NOT NULL DEFAULT 'college',
+      departments_json TEXT NOT NULL DEFAULT '[]',
+      programs_json TEXT NOT NULL DEFAULT '[]',
+      campuses_json TEXT NOT NULL DEFAULT '[]',
+      academic_year TEXT NOT NULL DEFAULT '',
+      timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+      setup_complete INTEGER NOT NULL DEFAULT 0,
+      updated_by TEXT REFERENCES users(id),
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS institution_pending_imports (
+      id TEXT PRIMARY KEY, institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('students','staff')),
+      email TEXT NOT NULL, row_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','claimed','cancelled')),
+      created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+      claimed_by TEXT REFERENCES users(id), claimed_at TEXT,
+      UNIQUE(institution_id,kind,email)
+    );
+    CREATE INDEX IF NOT EXISTS idx_institution_pending_imports
+      ON institution_pending_imports(institution_id,status,kind);
   `);
+  const integrationColumns = database.prepare("PRAGMA table_info(institution_integrations)").all().map(row=>row.name);
+  if (!integrationColumns.includes("webhook_secret_hash")) database.exec("ALTER TABLE institution_integrations ADD COLUMN webhook_secret_hash TEXT");
   const membership = (req, res, institutionId, roles) => {
     const row = getInstitutionMembership(req.user.id, institutionId);
     if (!row || row.status !== "active" || (roles && !roles.includes(row.role))) {
@@ -50,6 +76,57 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
     const rows = database.prepare("SELECT department,permissions_json FROM institution_department_assignments WHERE institution_id=? AND user_id=? AND status='active'").all(institutionId,userId);
     return rows.some(row => (!department || row.department.toLowerCase() === department.toLowerCase()) && JSON.parse(row.permissions_json || "[]").includes(permission));
   };
+  app.get("/api/institutions/:institutionId/setup", requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=clean(req.params.institutionId,128),m=membership(req,res,institutionId,["institution_admin","reviewer","read_only"]);
+      if(!m)return;
+      const row=database.prepare("SELECT institution_type AS institutionType,departments_json AS departments,programs_json AS programs,campuses_json AS campuses,academic_year AS academicYear,timezone,setup_complete AS setupComplete,updated_at AS updatedAt FROM institution_setup WHERE institution_id=?").get(institutionId);
+      const parse=value=>{try{return JSON.parse(value||"[]")}catch{return []}};
+      res.json({success:true,setup:row?{...row,departments:parse(row.departments),programs:parse(row.programs),campuses:parse(row.campuses),setupComplete:Boolean(row.setupComplete)}:{institutionType:"college",departments:[],programs:[],campuses:[],academicYear:"",timezone:"Asia/Kolkata",setupComplete:false}});
+    }catch(error){next(error);}
+  });
+  app.put("/api/institutions/:institutionId/setup",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
+    try{
+      const institutionId=clean(req.params.institutionId,128);if(!admin(req,res,institutionId))return;
+      const institutionType=["school","college","university","institute"].includes(clean(req.body?.institutionType,20))?clean(req.body.institutionType,20):"college";
+      const list=(value,max)=>Array.isArray(value)?[...new Set(value.map(x=>clean(x,100)).filter(Boolean))].slice(0,max):[];
+      const departments=list(req.body?.departments,100),programs=list(req.body?.programs,300),campuses=list(req.body?.campuses,30);
+      const academicYear=clean(req.body?.academicYear,24),timezone=clean(req.body?.timezone,80)||"Asia/Kolkata";
+      if(!departments.length||!programs.length||!academicYear)return fail(res,400,"Add at least one department, one program/class and the current academic year.");
+      const ts=now();
+      database.prepare("INSERT INTO institution_setup(institution_id,institution_type,departments_json,programs_json,campuses_json,academic_year,timezone,setup_complete,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,1,?,?) ON CONFLICT(institution_id) DO UPDATE SET institution_type=excluded.institution_type,departments_json=excluded.departments_json,programs_json=excluded.programs_json,campuses_json=excluded.campuses_json,academic_year=excluded.academic_year,timezone=excluded.timezone,setup_complete=1,updated_by=excluded.updated_by,updated_at=excluded.updated_at")
+        .run(institutionId,institutionType,JSON.stringify(departments),JSON.stringify(programs),JSON.stringify(campuses),academicYear,timezone,req.user.id,ts);
+      res.json({success:true,setupComplete:true,updatedAt:ts});
+    }catch(error){next(error);}
+  });
+  app.post("/api/institutions/:institutionId/claim-import",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
+    try{
+      const institutionId=clean(req.params.institutionId,128),email=clean(req.user.email,254).toLowerCase();
+      const pending=database.prepare("SELECT * FROM institution_pending_imports WHERE institution_id=? AND lower(email)=? AND status='pending' ORDER BY created_at ASC").all(institutionId,email);
+      if(!pending.length)return res.json({success:true,claimed:0});
+      let claimed=0;
+      const apply=database.transaction(()=>{
+        for(const item of pending){
+          const row=JSON.parse(item.row_json),existing=database.prepare("SELECT role FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,req.user.id);
+          const desired=item.kind==="students"?"student":"reviewer";
+          if(existing&&existing.role!==desired)continue;
+          const ts=now();
+          if(!existing)database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,?,'active',?,?)").run(id(),institutionId,req.user.id,desired,ts,ts);
+          if(item.kind==="students"){
+            database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?) ON CONFLICT(institution_id,user_id) DO UPDATE SET student_number=excluded.student_number,department=excluded.department,program=excluded.program,academic_year=excluded.academic_year,status='active',updated_at=excluded.updated_at")
+              .run(institutionId,req.user.id,clean(row.studentNumber,80)||null,clean(row.department,100)||null,clean(row.program||row.class,100)||null,clean(row.academicYear,32)||null,ts,ts);
+          }else{
+            const existingStaff=database.prepare("SELECT id FROM institution_staff WHERE institution_id=? AND lower(COALESCE(email,''))=?").get(institutionId,email);
+            if(!existingStaff)database.prepare("INSERT INTO institution_staff(id,institution_id,full_name,email,employee_code,department,designation,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'active',?,?,?)").run(id(),institutionId,clean(row.fullName||row.name,160)||email,email,clean(row.employeeCode,80)||null,clean(row.department,100)||null,clean(row.designation,100)||null,item.created_by,ts,ts);
+          }
+          database.prepare("UPDATE institution_pending_imports SET status='claimed',claimed_by=?,claimed_at=? WHERE id=?").run(req.user.id,ts,item.id);
+          claimed++;
+        }
+      });
+      apply();
+      res.json({success:true,claimed});
+    }catch(error){next(error);}
+  });
   app.get("/api/institutions/:institutionId/operations", requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const institutionId=clean(req.params.institutionId,128), m=active(req,res,institutionId); if(!m)return;
@@ -116,29 +193,35 @@ export function registerInstitutionOperations({ app, database, requireAuth, requ
     try {
       const institutionId=clean(req.params.institutionId,128);if(!admin(req,res,institutionId))return;
       const kind=clean(req.body?.kind,20),rows=Array.isArray(req.body?.rows)?req.body.rows:[];
-      if(!["students","staff"].includes(kind)||!rows.length||rows.length>500)return fail(res,400,"Upload 1–500 student or staff rows.");
-      let imported=0,skipped=0;const errors=[];
-      for(const [index,row] of rows.entries()){
-        const email=clean(row?.email,254).toLowerCase(),name=clean(row?.fullName||row?.name,160);
-        if(!email.includes("@")){skipped++;errors.push({row:index+1,message:"Valid email is required."});continue;}
-        const user=database.prepare("SELECT id FROM users WHERE lower(email)=?").get(email);
-        if(!user){skipped++;errors.push({row:index+1,message:"No existing SecureID account matches this email."});continue;}
-        const ts=now();
-        if(kind==="students"){
-          const existing=database.prepare("SELECT id,role FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,user.id);
-          if(existing&&existing.role!=="student"){skipped++;errors.push({row:index+1,message:"Account already has another institution role."});continue;}
-          if(!existing)database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,'student','active',?,?)").run(id(),institutionId,user.id,ts,ts);
-          database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?) ON CONFLICT(institution_id,user_id) DO UPDATE SET student_number=excluded.student_number,department=excluded.department,program=excluded.program,academic_year=excluded.academic_year,status='active',updated_at=excluded.updated_at")
-            .run(institutionId,user.id,clean(row.studentNumber,80)||null,clean(row.department,100)||null,clean(row.program||row.class,100)||null,clean(row.academicYear,32)||null,ts,ts);
-        }else{
-          if(name.length<2){skipped++;errors.push({row:index+1,message:"Staff name is required."});continue;}
-          const existing=database.prepare("SELECT id FROM institution_staff WHERE institution_id=? AND lower(COALESCE(email,''))=?").get(institutionId,email);
-          if(existing)database.prepare("UPDATE institution_staff SET full_name=?,employee_code=?,department=?,designation=?,status='active',updated_at=? WHERE id=?").run(name,clean(row.employeeCode,80)||null,clean(row.department,100)||null,clean(row.designation,100)||null,ts,existing.id);
-          else database.prepare("INSERT INTO institution_staff(id,institution_id,full_name,email,employee_code,department,designation,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'active',?,?,?)").run(id(),institutionId,name,email,clean(row.employeeCode,80)||null,clean(row.department,100)||null,clean(row.designation,100)||null,req.user.id,ts,ts);
+      if(!["students","staff"].includes(kind)||!rows.length||rows.length>500)return fail(res,400,"Import each batch with 1–500 rows; the web importer supports up to 5,000 rows per file.");
+      let imported=0,pending=0,skipped=0;const errors=[];
+      const apply=database.transaction(()=>{
+        for(const [index,row] of rows.entries()){
+          const email=clean(row?.email,254).toLowerCase(),name=clean(row?.fullName||row?.name,160);
+          if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){skipped++;errors.push({row:index+1,message:"Valid email is required."});continue;}
+          if(kind==="staff"&&name.length<2){skipped++;errors.push({row:index+1,message:"Staff name is required."});continue;}
+          const user=database.prepare("SELECT id FROM users WHERE lower(email)=?").get(email);
+          if(!user){
+            database.prepare("INSERT INTO institution_pending_imports(id,institution_id,kind,email,row_json,status,created_by,created_at) VALUES(?,?,?,?,?,'pending',?,?) ON CONFLICT(institution_id,kind,email) DO UPDATE SET row_json=excluded.row_json,status='pending',created_by=excluded.created_by,created_at=excluded.created_at")
+              .run(id(),institutionId,kind,email,JSON.stringify(row),req.user.id,now());
+            pending++;continue;
+          }
+          const ts=now(),existing=database.prepare("SELECT id,role FROM institution_memberships WHERE institution_id=? AND user_id=?").get(institutionId,user.id),desired=kind==="students"?"student":"reviewer";
+          if(existing&&existing.role!==desired){skipped++;errors.push({row:index+1,message:"Account already has another institution role."});continue;}
+          if(!existing)database.prepare("INSERT INTO institution_memberships(id,institution_id,user_id,role,status,created_at,updated_at) VALUES(?,?,?,?,'active',?,?)").run(id(),institutionId,user.id,desired,ts,ts);
+          if(kind==="students"){
+            database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?) ON CONFLICT(institution_id,user_id) DO UPDATE SET student_number=excluded.student_number,department=excluded.department,program=excluded.program,academic_year=excluded.academic_year,status='active',updated_at=excluded.updated_at")
+              .run(institutionId,user.id,clean(row.studentNumber,80)||null,clean(row.department,100)||null,clean(row.program||row.class,100)||null,clean(row.academicYear,32)||null,ts,ts);
+          }else{
+            const existingStaff=database.prepare("SELECT id FROM institution_staff WHERE institution_id=? AND lower(COALESCE(email,''))=?").get(institutionId,email);
+            if(existingStaff)database.prepare("UPDATE institution_staff SET full_name=?,employee_code=?,department=?,designation=?,status='active',updated_at=? WHERE id=?").run(name,clean(row.employeeCode,80)||null,clean(row.department,100)||null,clean(row.designation,100)||null,ts,existingStaff.id);
+            else database.prepare("INSERT INTO institution_staff(id,institution_id,full_name,email,employee_code,department,designation,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'active',?,?,?)").run(id(),institutionId,name,email,clean(row.employeeCode,80)||null,clean(row.department,100)||null,clean(row.designation,100)||null,req.user.id,ts,ts);
+          }
+          imported++;
         }
-        imported++;
-      }
-      res.status(200).json({success:true,imported,skipped,errors});
+      });
+      apply();
+      res.status(200).json({success:true,imported,pending,skipped,errors});
     }catch(error){next(error);}
   });
   app.put("/api/institutions/:institutionId/integrations/:integrationId",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
