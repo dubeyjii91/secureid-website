@@ -139,14 +139,14 @@ export default function DashboardScreen() {
         <Text style={styles.footer}>Secure by design. Built for your control.</Text>
       </ScrollView>
 
-      <View style={styles.tabBar}>
+      {!institutionAdmin ? <View style={styles.tabBar}>
         {tabs.map((tab) => (
           <Pressable key={tab.label} accessibilityRole="button" onPress={() => { setActiveTab(tab.label); router.replace(tab.route); }} style={styles.tab}>
             <Ionicons name={tab.icon} size={21} color={activeTab === tab.label ? colors.accent : colors.muted} />
             <Text style={[styles.tabLabel, activeTab === tab.label && styles.tabLabelActive]}>{tab.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </View> : null}
     </SafeAreaView>
   );
 }
