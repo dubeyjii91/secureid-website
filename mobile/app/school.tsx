@@ -30,11 +30,11 @@ function Empty({ message }: { message: string }) {
 
 export default function SchoolWorkspaceScreen() {
   const [busy, setBusy] = useState(true);
-  const workspaceLabel = membership?.institutionType === "school" ? "School" : membership?.institutionType === "university" ? "University" : "College";
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [moduleError, setModuleError] = useState("");
   const [membership, setMembership] = useState<InstitutionMembership | null>(null);
+  const workspaceLabel = membership?.institutionType === "school" ? "School" : membership?.institutionType === "university" ? "University" : "College";
   const [overview, setOverview] = useState<InstitutionWorkspaceOverview | null>(null);
   const [area, setArea] = useState<Area>("Overview");
   const [selected, setSelected] = useState<Module>("Overview");
