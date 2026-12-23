@@ -101,6 +101,7 @@ export default function DashboardScreen() {
           <Text style={styles.sectionTitle}>{institutionMembership?.institutionName || "Your workspace"}</Text>
           <Text style={styles.sectionHint}>{institutionMembership ? institutionMembership.role.replaceAll("_", " ") : "Quick access"}</Text>
         </View>
+        {institutionMembership ? <ActionCard icon="apps-outline" title="Campus services" description="Academic calendar, library, helpdesk and service queue" onPress={() => router.push("/campus-services")} /> : null}
         {institutionAdmin ? <>
         <ActionCard icon="school-outline" title={institutionLabel + " operations"} description="Institution dashboard, academics, students, staff and finance" onPress={() => router.push("/school")} />
         <ActionCard icon="document-text-outline" title="Admission management" description="Review requests and record student admission decisions" onPress={() => router.push("/admissions")} />
