@@ -74,6 +74,7 @@ test("encrypted backup includes document blobs and isolated restore verifies the
   assert.equal(drill.documentStorageReconciled,true);
   assert.equal(drill.recordToBlobMappingVerified,true);
   assert.equal(drill.documentRestoreVerified,true);
+  assert.equal(drill.documentRestoreStatus,"verified");
  }finally{
   for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}
   rmSync(root,{recursive:true,force:true});
@@ -105,6 +106,37 @@ test("restore drill rejects equal-count document blobs that do not map to active
   const artifact=path.join(root,"downloaded-offsite-artifact.backup.json");
   copyFileSync(backup.file,artifact);
   assert.throws(()=>runEncryptedBackupRestoreDrill(artifact),/record-to-blob mapping=false/);
+ }finally{
+  for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}
+  rmSync(root,{recursive:true,force:true});
+ }
+});
+
+
+test("empty production backup reports document recovery as not exercised instead of verified",()=>{
+ const root=mkdtempSync(path.join(tmpdir(),"secureid-empty-backup-drill-"));
+ const dbPath=path.join(root,"secureid.sqlite"),backupDir=path.join(root,"backups"),documentDir=path.join(root,"secureid-documents");
+ const keys=["DATABASE_PATH","BACKUP_DIR","DOCUMENT_STORAGE_PATH","BACKUP_ENCRYPTION_KEY","RAILWAY_VOLUME_MOUNT_PATH","NODE_ENV"];
+ const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
+ try{
+  mkdirSync(documentDir,{recursive:true});
+  const db=new DatabaseSync(dbPath);
+  db.exec("CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL); INSERT INTO users VALUES('owner','owner@example.test'); CREATE TABLE secure_documents(id TEXT PRIMARY KEY,user_id TEXT,deleted_at INTEGER,encrypted_path TEXT);");
+  db.close();
+  process.env.DATABASE_PATH=dbPath;
+  process.env.BACKUP_DIR=backupDir;
+  process.env.DOCUMENT_STORAGE_PATH=documentDir;
+  process.env.BACKUP_ENCRYPTION_KEY=randomBytes(32).toString("base64");
+  process.env.NODE_ENV="test";
+  delete process.env.RAILWAY_VOLUME_MOUNT_PATH;
+  const backup=runEncryptedBackup();
+  const drill=runEncryptedBackupRestoreDrill(backup.file);
+  assert.equal(drill.success,true);
+  assert.equal(drill.databaseIntegrity,"ok");
+  assert.equal(drill.documentStorageReconciled,true);
+  assert.equal(drill.sourceDocumentCount,0);
+  assert.equal(drill.documentRestoreVerified,false);
+  assert.equal(drill.documentRestoreStatus,"not_exercised_no_active_documents");
  }finally{
   for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}
   rmSync(root,{recursive:true,force:true});
