@@ -15,6 +15,7 @@ import InstitutionCalendar from "./institution-modules/InstitutionCalendar.jsx";
 import InstitutionSchoolPosts from "./institution-modules/InstitutionSchoolPosts.jsx";
 import InstitutionAdmissions from "./institution-modules/InstitutionAdmissions.jsx";
 import InstitutionOperations from "./InstitutionOperations.jsx";
+import InstitutionAudit from "./institution-modules/InstitutionAudit.jsx";
 
 const moduleCards = [
   { key:"Students", title:"Student Management", description:"Student profiles, guardian contacts, status history and enrollment.", icon:"graduation" },
@@ -32,6 +33,7 @@ const moduleCards = [
   { key:"Certificates", title:"Certificates", description:"Bonafide, character, transfer and fee-clearance certificate workflow.", icon:"file-check" },
   { key:"Reports", title:"Reports & Exports", description:"Download student, attendance, finance, library and examination reports.", icon:"file-spreadsheet" },
   { key:"Operations", title:"Departments, Tasks & ERP", description:"Department permissions, task approvals, bulk imports and ERP setup.", icon:"settings" },
+  { key:"Audit", title:"Security & Audit History", description:"Review institution activity, sensitive changes and audit event details.", icon:"shield-check" },
 ];
 const money = paise => "₹" + (Number(paise || 0) / 100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 function DashboardBarChart({title,subtitle,items,emptyLabel="No records available yet"}) {
@@ -146,7 +148,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
   if(!institutionId)return <section className="panel"><h3>Institution modules</h3><p>Select an active institution administrator membership to manage its modules.</p></section>;
   const navGroups = [
     { title:"ACADEMIC", items:[["Academics","Academics"],["Homework","Homework & Assignments"],["Notices","Notices & Circulars"],["Examinations","Examinations"],["Calendar","Academic Calendar"],["Library","Library"],["Reports","Reports & Exports"]] },
-    { title:"ADMINISTRATION", items:[["Students","Student Management"],["Admissions","Admission Review"],["Staff","Staff Management"],["Finance","Finance & Fees"],["Queue","Service Queue"],["Grievances","Grievances & Helpdesk"],["Certificates","Certificates"],["Operations","Departments, Tasks & ERP"]] }
+    { title:"ADMINISTRATION", items:[["Students","Student Management"],["Admissions","Admission Review"],["Staff","Staff Management"],["Finance","Finance & Fees"],["Queue","Service Queue"],["Grievances","Grievances & Helpdesk"],["Certificates","Certificates"],["Operations","Departments, Tasks & ERP"],["Audit","Security & Audit History"]] }
   ];
   return <section className="panel institutionModules institutionDashboardShell">
     <div className="eyebrow dark">SECUREID · {institutionLabel.toUpperCase()} MANAGEMENT</div>
@@ -193,6 +195,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
     {tab==="Certificates"&&<InstitutionCertificates institutionId={institutionId}/>}
     {tab==="Reports"&&<InstitutionReports institutionId={institutionId}/>}
     {tab==="Operations"&&<InstitutionOperations institutionId={institutionId} institutionType={institutionType} onNavigate={(next)=>setTab(next)}/>}
+    {tab==="Audit"&&<InstitutionAudit institutionId={institutionId}/>}
     {tab==="Homework"&&<InstitutionSchoolPosts institutionId={institutionId} type="homework"/>}
     {tab==="Notices"&&<InstitutionSchoolPosts institutionId={institutionId} type="notice"/>}
     {error&&<p className="collegeAlert error" role="alert">{error}</p>}{message&&<p className="collegeAlert" role="status">{message}</p>}
