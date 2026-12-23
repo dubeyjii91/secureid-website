@@ -34,6 +34,7 @@ export default function SchoolWorkspaceScreen() {
   const [error, setError] = useState("");
   const [moduleError, setModuleError] = useState("");
   const [membership, setMembership] = useState<InstitutionMembership | null>(null);
+  const workspaceLabel = membership?.institutionType === "school" ? "School" : membership?.institutionType === "university" ? "University" : "College";
   const [overview, setOverview] = useState<InstitutionWorkspaceOverview | null>(null);
   const [area, setArea] = useState<Area>("Overview");
   const [selected, setSelected] = useState<Module>("Overview");
@@ -199,12 +200,12 @@ export default function SchoolWorkspaceScreen() {
     ]);
   };
   const chooseArea = (next: Area) => { setArea(next); setSelected(next === "Overview" ? "Overview" : next === "Academic" ? "Students" : "Staff"); };
-  const heading = selected === "Students" ? "Student directory" : selected === "Staff" ? "Staff directory" : selected === "Academics" ? "Classes & subjects" : selected === "Timetable" ? "Timetable & sections" : selected === "Finance" ? "Fees & finance" : "School overview";
+  const heading = selected === "Students" ? "Student directory" : selected === "Staff" ? "Staff directory" : selected === "Academics" ? "Classes & subjects" : selected === "Timetable" ? "Timetable & sections" : selected === "Finance" ? "Fees & finance" : `${workspaceLabel} overview`;
 
   return <SafeAreaView style={styles.safe}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={colors.accent}/>}>
       <Pressable onPress={() => router.back()} style={styles.back}><Ionicons name="arrow-back" size={20} color={colors.text}/><Text style={styles.backText}>Back to SecureID</Text></Pressable>
-      <View style={styles.heading}><Text style={styles.eyebrow}>SECUREID · INSTITUTION</Text><Text style={styles.title}>School workspace</Text><Text style={styles.subtitle}>Academic and administrative operations in one place.</Text></View>
+      <View style={styles.heading}><Text style={styles.eyebrow}>SECUREID · INSTITUTION</Text><Text style={styles.title}>{workspaceLabel} workspace</Text><Text style={styles.subtitle}>Academic and administrative operations in one place.</Text></View>
       {busy ? <View style={styles.loading}><ActivityIndicator color={colors.accent}/><Text style={styles.muted}>Loading school data securely…</Text></View> : null}
       {!busy && error ? <View style={styles.notice}><Ionicons name="alert-circle-outline" size={22} color={colors.warning}/><Text style={styles.noticeText}>{error}</Text><Pressable onPress={() => load()} style={styles.retry}><Text style={styles.retryText}>Try again</Text></Pressable></View> : null}
       {!busy && !error && membership && overview ? <>
@@ -213,7 +214,7 @@ export default function SchoolWorkspaceScreen() {
           {(["Overview", "Academic", "Administration"] as Area[]).map(item => <Pressable key={item} onPress={() => chooseArea(item)} style={[styles.areaTab, area === item && styles.areaTabActive]}><Text style={[styles.areaText, area === item && styles.areaTextActive]}>{item}</Text></Pressable>)}
         </View>
         {area === "Overview" ? <>
-          <Text style={styles.sectionTitle}>School at a glance</Text>
+          <Text style={styles.sectionTitle}>{workspaceLabel} at a glance</Text>
           <View style={styles.grid}>
             <Metric label="Students" value={overview.students.toLocaleString("en-IN")} icon="people-outline"/>
             <Metric label="Staff members" value={overview.staff.toLocaleString("en-IN")} icon="briefcase-outline"/>

@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
-import { getSession } from "../src/api";
+import { getSession, listInstitutionMemberships, type InstitutionMembership } from "../src/api";
 import { requireBiometricUnlock } from "../src/biometric";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
@@ -28,6 +28,10 @@ export default function DashboardScreen() {
   const [activeTab, setActiveTab] = useState("Home");
   const [authChecking, setAuthChecking] = useState(true);
   const [userEmail, setUserEmail] = useState("");
+  const [institutionMembership, setInstitutionMembership] = useState<InstitutionMembership | null>(null);
+  const institutionAdmin = institutionMembership?.role === "institution_admin";
+  const institutionWorkspace = !!institutionMembership;
+  const institutionLabel = institutionMembership?.institutionType === "school" ? "School" : institutionMembership?.institutionType === "university" ? "University" : "College";
 
   useEffect(() => {
     let active = true;
@@ -43,6 +47,12 @@ export default function DashboardScreen() {
         if (!active) return;
         setUserEmail(result.user?.email || "");
         if (!result.user?.mfaVerified) router.replace("/mfa");
+        try {
+          const membershipData = await listInstitutionMemberships();
+          const active = (membershipData.memberships || []).filter(item => item.status === "active");
+          const selected = active.find(item => item.role === "institution_admin") || active.find(item => item.role !== "student") || active.find(item => item.role === "student") || null;
+          setInstitutionMembership(selected);
+        } catch { setInstitutionMembership(null); }
       } catch {
         if (active) router.replace("/login");
       } finally {
@@ -78,9 +88,9 @@ export default function DashboardScreen() {
 
         <View style={styles.hero}>
           <View style={styles.heroGlow} />
-          <Text style={styles.eyebrow}>SECURE IDENTITY WALLET</Text>
-          <Text style={styles.heroTitle}>Your identity.{ "\n" }Your control.</Text>
-          <Text style={styles.heroBody}>A private space for your documents and the identity details you choose to share.</Text>
+          <Text style={styles.eyebrow}>{institutionAdmin ? institutionLabel.toUpperCase() + " OPERATIONS" : institutionMembership ? institutionMembership.role === "student" ? "STUDENT WORKSPACE" : "INSTITUTION STAFF" : "SECURE IDENTITY WALLET"}</Text>
+          <Text style={styles.heroTitle}>{institutionAdmin ? institutionMembership?.institutionName : institutionMembership ? institutionMembership.institutionName : "Your identity.\\nYour control."}</Text>
+          <Text style={styles.heroBody}>{institutionAdmin ? "Your institution dashboard, academic workflow, staff operations and student services." : institutionMembership ? "Your institution notices, learning tools and role-scoped services." : "A private space for your documents and the identity details you choose to share."}</Text>
           <View style={styles.previewBadge}>
             <View style={styles.statusDot} />
             <Text style={styles.previewText}>SECURE SESSION · MFA VERIFIED</Text>
@@ -88,42 +98,67 @@ export default function DashboardScreen() {
         </View>
 
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Your workspace</Text>
-          <Text style={styles.sectionHint}>Quick access</Text>
+          <Text style={styles.sectionTitle}>{institutionMembership?.institutionName || "Your workspace"}</Text>
+          <Text style={styles.sectionHint}>{institutionMembership ? institutionMembership.role.replaceAll("_", " ") : "Quick access"}</Text>
         </View>
-        <ActionCard icon="school-outline" title="School workspace" description="Principal dashboard and institution overview" onPress={() => router.push("/school")} />
+        {institutionAdmin ? <>
+        <ActionCard icon="school-outline" title={institutionLabel + " operations"} description="Institution dashboard, academics, students, staff and finance" onPress={() => router.push("/school")} />
+        <ActionCard icon="document-text-outline" title="Admission management" description="Review requests and record student admission decisions" onPress={() => router.push("/admissions")} />
+        <ActionCard icon="checkbox-outline" title="Department tasks & approvals" description="Assign work, update progress and review completed tasks" onPress={() => router.push("/institution-work")} />
+        <ActionCard icon="scan-outline" title="Staff QR attendance" description="Open and monitor institution attendance sessions" onPress={() => router.push("/attendance")} />
+        <ActionCard icon="megaphone-outline" title="Notices & circulars" description="Publish institution announcements" onPress={() => router.push("/notices")} />
+        <ActionCard icon="book-outline" title="Homework & assignments" description="Publish class-wise assignments and due dates" onPress={() => router.push("/homework")} />
+        <ActionCard icon="school-outline" title="Examinations" description="Create exam schedules and manage results" onPress={() => router.push("/examinations")} />
+        <ActionCard icon="ribbon-outline" title="Certificates" description="Review and issue institution certificates" onPress={() => router.push("/certificates")} />
+        <ActionCard icon="ribbon-outline" title="Scholarships" description="Publish programs and review institution applications" onPress={() => router.push("/scholarships")} />
+        <ActionCard icon="bed-outline" title="Hostel operations" description="Review applications, manage rooms and allot beds" onPress={() => router.push("/hostel")} />
+      </> : institutionMembership && institutionMembership.role !== "student" ? <>
+        <ActionCard icon="checkbox-outline" title="Department tasks" description="View assigned work and submit completed work for approval" onPress={() => router.push("/institution-work")} />
+        <ActionCard icon="scan-outline" title="Staff attendance" description="Scan a live QR check-in code or review your check-ins" onPress={() => router.push("/attendance")} />
+        <ActionCard icon="megaphone-outline" title="Institution notices" description="Read official circulars and announcements" onPress={() => router.push("/notices")} />
+        <ActionCard icon="book-outline" title="Homework & assignments" description="Review class work and due dates" onPress={() => router.push("/homework")} />
+        <ActionCard icon="calendar-outline" title="My classes & timetable" description="See assigned classes and schedule" onPress={() => router.push("/my-academics")} />
+        <ActionCard icon="school-outline" title="Exams & results" description="View institution examination information" onPress={() => router.push("/my-exams")} />
+        <ActionCard icon="ribbon-outline" title="Certificates" description="Request or review institution certificates" onPress={() => router.push("/certificates")} />
+        <ActionCard icon="document-text-outline" title="Student document review" description="Track student-authorized institution submissions" onPress={() => router.push("/institution-documents")} />
+        <ActionCard icon="flash-outline" title="Universal SmartFill" description="Review your saved details before using forms" onPress={() => router.push("/smartfill")} />
+      </> : <>
         <ActionCard icon="checkbox-outline" title="Department tasks & approvals" description="Assign work, update progress and review completed tasks" onPress={() => router.push("/institution-work")} />
         <ActionCard icon="megaphone-outline" title="School notices & circulars" description="Read official announcements from your institution" onPress={() => router.push("/notices")} />
         <ActionCard icon="book-outline" title="Homework & assignments" description="View school assignments and due dates" onPress={() => router.push("/homework")} />
         <ActionCard icon="calendar-outline" title="My classes & timetable" description="See your enrolled courses and weekly class schedule" onPress={() => router.push("/my-academics")} />
         <ActionCard icon="clipboard-outline" title="My attendance" description="View attendance history and course-wise percentage" onPress={() => router.push("/my-attendance")} />
         <ActionCard icon="school-outline" title="My exams & results" description="Register for examinations and view published marks" onPress={() => router.push("/my-exams")} />
-        <ActionCard icon="mail-open-outline" title="Accept staff invitation" description="Join your school as a teacher or staff member" onPress={() => router.push("/staff-invitation")} />
+        {!institutionMembership ? <ActionCard icon="document-text-outline" title="Apply for school / college admission" description="Submit an admission request and track the institution review" onPress={() => router.push("/admission-apply")} /> : null}
+          <ActionCard icon="mail-open-outline" title="Accept staff invitation" description="Join your school as a teacher or staff member" onPress={() => router.push("/staff-invitation")} />
         <ActionCard icon="ribbon-outline" title="Certificates" description="Request and manage school or college certificates" onPress={() => router.push("/certificates")} />
         <ActionCard icon="document-text-outline" title="Submit document to school" description="Share document metadata or authorize a 30-day file preview" onPress={() => router.push("/institution-documents")} />
         <ActionCard icon="flash-outline" title="Universal SmartFill" description="Prepare, edit and review saved details before using forms" onPress={() => router.push("/smartfill")} />
+        <ActionCard icon="ribbon-outline" title="Scholarships" description="Official portal guidance and institution application tracking" onPress={() => router.push("/scholarships")} />
+        <ActionCard icon="bed-outline" title="Hostel services" description="Apply for accommodation or manage hostel applications and rooms" onPress={() => router.push("/hostel")} />
         <ActionCard icon="folder-open-outline" title="Document vault" description="Your private document space" onPress={() => router.push("/vault")} />
         <ActionCard icon="id-card-outline" title="Identity profile" description="Manage your identity details" onPress={() => router.push("/identity")} />
         <ActionCard icon="scan-outline" title="Staff attendance" description="Start a session or scan a live QR code" onPress={() => router.push("/attendance")} />
         <ActionCard icon="share-social-outline" title="Secure sharing" description="Share only the details you select" onPress={() => router.push("/share")} />
         <ActionCard icon="shield-checkmark-outline" title="Security center" description="Account and device protection" onPress={() => router.push("/security")} />
         <ActionCard icon="information-circle-outline" title="About SecureID" description="Product information, features and account help" onPress={() => router.push("/about")} />
+        </>}
 
-        <View style={styles.notice}>
+        {!institutionWorkspace ? <View style={styles.notice}>
           <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
           <Text style={styles.noticeText}>Your SecureID account is connected. Documents, shares and session controls use authenticated server APIs.</Text>
-        </View>
+        </View> : null}
         <Text style={styles.footer}>Secure by design. Built for your control.</Text>
       </ScrollView>
 
-      <View style={styles.tabBar}>
+      {!institutionWorkspace ? <View style={styles.tabBar}>
         {tabs.map((tab) => (
           <Pressable key={tab.label} accessibilityRole="button" onPress={() => { setActiveTab(tab.label); router.replace(tab.route); }} style={styles.tab}>
             <Ionicons name={tab.icon} size={21} color={activeTab === tab.label ? colors.accent : colors.muted} />
             <Text style={[styles.tabLabel, activeTab === tab.label && styles.tabLabelActive]}>{tab.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </View> : null}
     </SafeAreaView>
   );
 }

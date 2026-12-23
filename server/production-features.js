@@ -2637,8 +2637,8 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
     try {
       const row=database.prepare("SELECT id,institution_id,status FROM hostel_applications WHERE id=?").get(String(req.params.id||""));
       if(!row) return res.status(404).json({success:false,message:"Hostel application was not found."});
-      const membership=getInstitutionMembership(req.user.id,row.institution_id);
-      if(!membership||membership.status!=="active"||!["reviewer","institution_admin"].includes(membership.role)) return res.status(403).json({success:false,code:"HOSTEL_REVIEW_FORBIDDEN",message:"An active reviewer or institution administrator membership is required."});
+      const membership=getHostelMembership(req,row.institution_id,["reviewer","institution_admin","warden"]);
+      if(!membership) return res.status(403).json({success:false,code:"HOSTEL_REVIEW_FORBIDDEN",message:"An active reviewer, institution administrator or warden membership is required."});
       const status=String(req.body?.status||""),note=String(req.body?.reviewNote||"").trim();
       if(!["needs_correction","approved","rejected"].includes(status)||note.length>500) return res.status(400).json({success:false,message:"Choose a valid review outcome and keep the note within 500 characters."});
       if(["withdrawn","approved","rejected"].includes(row.status)) return res.status(409).json({success:false,message:"This hostel application is already closed."});
