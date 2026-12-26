@@ -237,7 +237,9 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
     try {
       const sponsorships = database.prepare(`
         SELECT id,sponsor_name AS sponsorName,campaign_name AS campaignName,
-          placement_label AS placementLabel,status,starts_at AS startsAt,ends_at AS endsAt,
+          placement_label AS placementLabel,placement_key AS placementKey,
+          creative_text AS creativeText,destination_url AS destinationUrl,
+          status,starts_at AS startsAt,ends_at AS endsAt,
           notes,created_at AS createdAt,updated_at AS updatedAt
         FROM secureid_sponsorships ORDER BY created_at DESC LIMIT 200
       `).all();
