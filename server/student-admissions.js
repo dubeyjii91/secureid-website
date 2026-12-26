@@ -21,6 +21,7 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_admission_requests_institution_status ON institution_admission_requests(institution_id,status,created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_admission_requests_institution_created ON institution_admission_requests(institution_id,created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_admission_requests_student ON institution_admission_requests(student_user_id,created_at DESC);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_admission_one_open_request ON institution_admission_requests(institution_id,student_user_id) WHERE status IN ('submitted','needs_correction');
     CREATE TABLE IF NOT EXISTS institution_admission_audit (
@@ -137,19 +138,37 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
       const institutionId=clean(req.params.institutionId,128);
       const member=getInstitutionMembership(req.user.id,institutionId);
       if(!member || member.status!=="active" || member.role!=="institution_admin") return fail(res,403,"Only an active Institution Admin can view admission requests.");
+      const requestedPage=Number.parseInt(req.query.page,10);
+      const requestedSize=Number.parseInt(req.query.pageSize,10);
+      const page=Math.min(100000,Math.max(1,Number.isFinite(requestedPage)?requestedPage:1));
+      const pageSize=Math.min(100,Math.max(1,Number.isFinite(requestedSize)?requestedSize:50));
+      const status=clean(req.query.status,24)||"open";
+      const statusSql={
+        open:"r.status IN ('submitted','needs_correction')",
+        approved:"r.status='approved'",
+        rejected:"r.status='rejected'",
+        withdrawn:"r.status='withdrawn'",
+        needs_correction:"r.status='needs_correction'",
+        all:"1=1"
+      };
+      if(!Object.hasOwn(statusSql,status)) return fail(res,400,"Choose a valid admission status filter.");
+      const where=`r.institution_id=? AND ${statusSql[status]}`;
+      const total=database.prepare(`SELECT COUNT(*) AS total FROM institution_admission_requests r WHERE ${where}`).get(institutionId).total;
+      const pendingCount=database.prepare("SELECT COUNT(*) AS total FROM institution_admission_requests WHERE institution_id=? AND status IN ('submitted','needs_correction')").get(institutionId).total;
       const rows=database.prepare(`
         SELECT r.id,r.institution_id AS institutionId,r.student_user_id AS studentUserId,
           u.email AS studentEmail,r.status,r.review_note AS reviewNote,r.consent_version AS consentVersion,
           r.consented_at AS consentedAt,r.created_at AS createdAt,r.updated_at AS updatedAt,r.encrypted_application
         FROM institution_admission_requests r JOIN users u ON u.id=r.student_user_id
-        WHERE r.institution_id=? ORDER BY CASE r.status WHEN 'submitted' THEN 0 WHEN 'needs_correction' THEN 1 ELSE 2 END,r.created_at DESC LIMIT 200
-      `).all(institutionId);
+        WHERE ${where} ORDER BY CASE r.status WHEN 'submitted' THEN 0 WHEN 'needs_correction' THEN 1 ELSE 2 END,r.created_at DESC
+        LIMIT ? OFFSET ?
+      `).all(institutionId,pageSize,(page-1)*pageSize);
       const applications=rows.map(row=>{
         let application={};try{application=decrypt(JSON.parse(row.encrypted_application));}catch{}
         const {encrypted_application,...safe}=row;return {...safe,...application};
       });
       res.setHeader("Cache-Control","private, no-store");
-      return res.json({success:true,applications});
+      return res.json({success:true,applications,pagination:{page,pageSize,total,pendingCount,hasMore:page*pageSize<total}});
     } catch(error) { next(error); }
   });
 
