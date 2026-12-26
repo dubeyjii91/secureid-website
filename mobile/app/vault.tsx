@@ -338,7 +338,7 @@ export default function VaultScreen() {
               {(document.mimeType.startsWith("image/") || document.mimeType === "application/pdf") && (
                 <Pressable onPress={() => confirmLocalOcr(document)} disabled={ocrBusyId === document.id || !!downloadingId} style={styles.ocrButton}>
                   {ocrBusyId === document.id ? <ActivityIndicator color={colors.accent} size="small"/> : <Ionicons name="scan-outline" size={16} color={colors.accent}/>}
-                  <Text style={styles.ocrButtonText}>{ocrBusyId === document.id ? "{ocrProgress ? `Reading page ${ocrProgress.current} of ${ocrProgress.total}…` : "Reading on this device…"}" : document.mimeType === "application/pdf" ? "Read PDF text on this device" : "Extract text on this device"}</Text>
+                  <Text style={styles.ocrButtonText}>{ocrBusyId === document.id ? (ocrProgress ? `Reading page ${ocrProgress.current} of ${ocrProgress.total}…` : "Reading on this device…") : document.mimeType === "application/pdf" ? "Read PDF text on this device" : "Extract text on this device"}</Text>
                 </Pressable>
               )}
               <View style={styles.expiryArea}>
