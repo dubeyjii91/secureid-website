@@ -3,7 +3,9 @@ import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView,
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { getVisionAvailability, prepareVision, recognizeText } from "expo-ai-kit";
-import { extractText as extractPdfText, isAvailable as isPdfTextExtractAvailable } from "expo-pdf-text-extract";
+import { extractText as extractPdfText, getPageCount as getPdfPageCount, isAvailable as isPdfTextExtractAvailable } from "expo-pdf-text-extract";
+import PdfThumbnail from "react-native-pdf-thumbnail";
+import { extractScannedPdfText, MAX_SCANNED_PDF_PAGES } from "../src/scanned-pdf-ocr";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -71,6 +73,7 @@ export default function VaultScreen() {
   const [reminderBusy, setReminderBusy] = useState(false);
   const [ocrBusyId, setOcrBusyId] = useState("");
   const [ocrPreview, setOcrPreview] = useState<{ name: string; text: string } | null>(null);
+  const [ocrProgress, setOcrProgress] = useState<{ current: number; total: number } | null>(null);
 
 
   const loadDocuments = useCallback(async () => {
@@ -169,21 +172,61 @@ export default function VaultScreen() {
 
   async function runLocalPdfTextExtract(document: DocumentRecord) {
     setOcrBusyId(document.id);
+    setOcrProgress(null);
     let temporaryUri: string | null = null;
     try {
       if (!isPdfTextExtractAvailable()) {
-        throw new Error("On-device PDF text extraction requires the next SecureID app build. Your PDF was not uploaded to any external service.");
+        throw new Error("On-device PDF reading requires the next SecureID app build. Your PDF was not uploaded to any external service.");
       }
       temporaryUri = await downloadDocumentForLocalOcr(document.id);
-      const text = (await extractPdfText(temporaryUri)).trim();
+      const embeddedText = (await extractPdfText(temporaryUri)).trim();
+      if (embeddedText) {
+        setOcrPreview({ name: document.name, text: embeddedText });
+        return;
+      }
+
+      const pageCount = await getPdfPageCount(temporaryUri);
+      if (!Number.isInteger(pageCount) || pageCount < 1) {
+        throw new Error("No readable pages were found in this PDF.");
+      }
+      if (pageCount > MAX_SCANNED_PDF_PAGES) {
+        throw new Error(`This PDF has ${pageCount} pages. For safe on-device processing, scanned PDF OCR currently supports up to ${MAX_SCANNED_PDF_PAGES} pages at a time. Split the PDF and try again.`);
+      }
+
+      const availability = await getVisionAvailability();
+      const textRecognition = availability.textRecognition;
+      if (textRecognition.status === "unavailable") {
+        throw new Error(textRecognition.reason === "device"
+          ? "On-device OCR is not supported on this device. Your PDF was not sent to an OCR service."
+          : "On-device OCR is not enabled in this app build.");
+      }
+      if (textRecognition.status !== "available") {
+        await prepareVision({ features: ["text-recognition"], languages: ["en", "hi"] });
+      }
+
+      const text = await extractScannedPdfText({
+        pageCount,
+        renderPage: (pageIndex) => PdfThumbnail.generate(temporaryUri!, pageIndex, {
+          maxWidth: 1600,
+          maxHeight: 2200,
+          quality: 78,
+        }),
+        recognizePage: async (uri) => {
+          const result = await recognizeText({ uri }, { languages: ["en", "hi"] });
+          return result.text || "";
+        },
+        removePage: (uri) => FileSystem.deleteAsync(uri, { idempotent: true }),
+        onProgress: setOcrProgress,
+      });
       if (!text) {
-        throw new Error("No selectable text was found. This appears to be a scanned PDF; scanned-PDF image OCR is not available in this build.");
+        throw new Error("No readable text was found in the scanned pages. Try a clearer scan with better lighting and contrast.");
       }
       setOcrPreview({ name: document.name, text });
     } catch (error: any) {
       Alert.alert("On-device PDF reading unavailable", error?.message || "Text could not be read from this PDF.");
     } finally {
       if (temporaryUri) await FileSystem.deleteAsync(temporaryUri, { idempotent: true }).catch(() => {});
+      setOcrProgress(null);
       setOcrBusyId("");
     }
   }
@@ -192,7 +235,7 @@ export default function VaultScreen() {
     if (document.mimeType === "application/pdf") {
       Alert.alert(
         "Read PDF text on this device?",
-        "SecureID will temporarily download your encrypted vault PDF to this phone and extract its embedded text locally. The PDF and extracted text are not sent to an OCR service or saved to your identity profile. Scanned PDFs without an embedded text layer are not supported yet.",
+        "SecureID will temporarily download your encrypted vault PDF, read embedded text locally, and if it is a scan, render each page and run on-device OCR in English or Hindi. Processing is limited to 30 pages per run. The PDF and extracted text are not sent to an OCR service or saved to your identity profile.",
         [
           { text: "Cancel", style: "cancel" },
           { text: "Continue", onPress: () => { void runLocalPdfTextExtract(document); } },
@@ -295,7 +338,7 @@ export default function VaultScreen() {
               {(document.mimeType.startsWith("image/") || document.mimeType === "application/pdf") && (
                 <Pressable onPress={() => confirmLocalOcr(document)} disabled={ocrBusyId === document.id || !!downloadingId} style={styles.ocrButton}>
                   {ocrBusyId === document.id ? <ActivityIndicator color={colors.accent} size="small"/> : <Ionicons name="scan-outline" size={16} color={colors.accent}/>}
-                  <Text style={styles.ocrButtonText}>{ocrBusyId === document.id ? "Reading on this device…" : document.mimeType === "application/pdf" ? "Read PDF text on this device" : "Extract text on this device"}</Text>
+                  <Text style={styles.ocrButtonText}>{ocrBusyId === document.id ? "{ocrProgress ? `Reading page ${ocrProgress.current} of ${ocrProgress.total}…` : "Reading on this device…"}" : document.mimeType === "application/pdf" ? "Read PDF text on this device" : "Extract text on this device"}</Text>
                 </Pressable>
               )}
               <View style={styles.expiryArea}>
