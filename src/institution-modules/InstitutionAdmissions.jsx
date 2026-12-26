@@ -2,17 +2,17 @@ import { useState } from "react";
 
 const dateLabel=value=>value?new Date(value).toLocaleString(): "—";
 
-export default function InstitutionAdmissions({applications,canReview,reviewAdmission,busy}){
+export default function InstitutionAdmissions({applications,canReview,reviewAdmission,busy,pagination,onFilterChange,onLoadMore}){
  const [notes,setNotes]=useState({});
  const [expanded,setExpanded]=useState("");
  const [filter,setFilter]=useState("open");
- const rows=applications.filter(item=>filter==="all"||(filter==="open"?["submitted","needs_correction"].includes(item.status):item.status===filter));
- const pending=applications.filter(item=>["submitted","needs_correction"].includes(item.status)).length;
+ const rows=applications;
+ const pending=pagination?.pendingCount??0;
  if(!canReview)return <section><h3>Admission review</h3><p className="collegePrivacyNote">Only an active Institution Admin can review admission applications. Your current role does not have permission to view applicant details.</p></section>;
  return <section>
   <div className="institutionModuleHeader"><div><h3>Admission applications</h3><p className="collegePrivacyNote">Review student-submitted applications. Approval creates the student's institution membership and student profile.</p></div><strong>{pending} awaiting review</strong></div>
   <div className="institutionModuleHeader">
-   <label>Show applications <select value={filter} onChange={event=>setFilter(event.target.value)}><option value="open">Awaiting review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All applications</option></select></label>
+   <label>Show applications <select value={filter} onChange={event=>{const next=event.target.value;setFilter(next);onFilterChange?.(next);}}><option value="open">Awaiting review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All applications</option></select></label>
   </div>
   {rows.length===0?<p>No applications in this view.</p>:<div className="collegeRequestList">{rows.map(item=><article className="collegeRequest" key={item.id}>
    <div className="institutionModuleHeader"><div><strong>{item.fullName||"Applicant"}</strong><small>{item.studentEmail} · Submitted {dateLabel(item.createdAt)}</small></div><span className="collegeStatus">{String(item.status||"submitted").replaceAll("_"," ")}</span></div>
@@ -34,5 +34,6 @@ export default function InstitutionAdmissions({applications,canReview,reviewAdmi
    </div>}
    {item.reviewNote&&<p className="collegePrivacyNote"><strong>Last review note:</strong> {item.reviewNote}</p>}
   </article>)}</div>}
+  {pagination&&<div className="institutionModuleHeader"><small>Showing {rows.length.toLocaleString("en-IN")} of {(pagination.total||0).toLocaleString("en-IN")} applications · Page {pagination.page}</small>{pagination.hasMore&&<button type="button" className="secondary" disabled={busy} onClick={onLoadMore}>Load more applications</button>}</div>}
  </section>;
 }
