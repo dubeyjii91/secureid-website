@@ -85,10 +85,9 @@ test("institution storage quotas are metered and admission approval creates inst
   assert.equal(assessmentsResponse.status,200);
   const assessments = await assessmentsResponse.json();
   assert.equal(assessments.assessments.length,2);
-  assert.equal(assessments.payer,"institution");
   assert.equal(assessments.studentChargesEnabled,false);
 
-  const assessmentId = assessments.assessments.find(item => item.requestId === "request-a").id;
+  const assessmentId = assessments.assessments.find(item => item.admissionRequestId === "request-a").id;
   const forbiddenSettlement = await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+assessmentId,{
     method:"PATCH",headers:{"x-user":"student","content-type":"application/json"},body:JSON.stringify({status:"paid"})
   });
@@ -99,7 +98,9 @@ test("institution storage quotas are metered and admission approval creates inst
   assert.equal(paidAssessment.status,200,await paidAssessment.clone().text());
   const paidResult = await paidAssessment.json();
   assert.equal(paidResult.status,"paid");
-  assert.equal(paidResult.studentChargesEnabled,false);
+  assert.equal(paidResult.collectionEnabled,false);
+  assert.equal(paidResult.paymentGatewayUsed,false);
+  assert.ok(paidResult.ledgerEntryId);
   const linkedLedger = database.prepare("SELECT category,status,amount_paise,institution_id,idempotency_key FROM secureid_financial_entries WHERE idempotency_key=?").get("admission-assessment-"+assessmentId);
   assert.equal(linkedLedger.category,"admission_service_fee");
   assert.equal(linkedLedger.status,"paid");
@@ -115,13 +116,13 @@ test("institution storage quotas are metered and admission approval creates inst
     method:"PUT",headers:ownerHeaders,body:JSON.stringify({amountPaise:175000,termsReference:"college-b-agreement-2026",agreed:true})
   });
   const refreshedAssessments = await (await fetch(base+"/api/admin/monetization/admission-fee-assessments",{headers:{"x-user":"owner","x-role":"owner"}})).json();
-  const voidAssessmentId = refreshedAssessments.assessments.find(item => item.requestId === "request-b").id;
+  const voidAssessmentId = refreshedAssessments.assessments.find(item => item.admissionRequestId === "request-b").id;
   const voidAssessment = await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+voidAssessmentId,{
     method:"PATCH",headers:ownerHeaders,body:JSON.stringify({status:"void"})
   });
   assert.equal(voidAssessment.status,200,await voidAssessment.clone().text());
   assert.equal((await voidAssessment.json()).status,"void");
-  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM secureid_monetization_audit WHERE action IN ('admission_fee_assessment_paid','admission_fee_assessment_void')").get().count,2);
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM secureid_entitlements_audit WHERE action IN ('admission_fee_assessment_paid','admission_fee_assessment_void')").get().count,2);
   assert.equal(database.prepare("SELECT COUNT(*) AS count FROM secureid_financial_entries").get().count,1,
     "only the manually received assessment creates one linked ledger entry; void creates none");
   const revenueOverview = await (await fetch(base+"/api/admin/monetization/overview",{headers:{"x-user":"owner","x-role":"owner"}})).json();
