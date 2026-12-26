@@ -33,7 +33,8 @@
     "expo-updates": "~29.0.20",
     "expo-ai-kit": "~0.18.2",
     "expo-pdf-text-extract": "^1.1.0",
-    "expo-camera": "~17.0.8"
+    "expo-camera": "~17.0.8",
+    "react-native-pdf-thumbnail": "2.0.0"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",

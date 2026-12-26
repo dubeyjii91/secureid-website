@@ -44,7 +44,7 @@ test("image OCR and digital PDF text extraction are opt-in and do not save extra
   assert.match(confirm, /document\.mimeType === "application\/pdf"/);
   assert.match(confirm, /document\.mimeType\.startsWith\("image\/"\)/);
   assert.match(confirm, /Alert\.alert\([\s\S]*?Continue/);
-  assert.match(confirm, /Scanned PDFs without an embedded text layer are not supported yet/);
+  assert.match(confirm, /render each page and run on-device OCR in English or Hindi/);
   const pdfExtract = functionBlock(vault, "async function runLocalPdfTextExtract(", "function confirmLocalOcr(");
   assert.match(pdfExtract, /isPdfTextExtractAvailable/);
   assert.match(pdfExtract, /extractPdfText\(temporaryUri\)/);
