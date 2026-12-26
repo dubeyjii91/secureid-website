@@ -370,6 +370,13 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
       FROM institution_admission_requests r
       LEFT JOIN secureid_institution_admission_fee_terms t ON t.institution_id=r.institution_id
       WHERE r.status='approved'
+      ON CONFLICT(request_id) DO UPDATE SET
+        amount_paise=excluded.amount_paise,
+        status='pending',
+        terms_reference=excluded.terms_reference,
+        updated_at=excluded.updated_at
+      WHERE secureid_admission_fee_assessments.status='awaiting_terms'
+        AND excluded.status='pending'
     `).run(timestamp,timestamp);
   }
 
