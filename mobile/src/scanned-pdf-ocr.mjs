@@ -1,21 +1,12 @@
 export const MAX_SCANNED_PDF_PAGES = 30;
 
-type RenderedPage = { uri: string };
-type ScannedPdfOcrOptions = {
-  pageCount: number;
-  renderPage: (pageIndex: number) => Promise<RenderedPage>;
-  recognizePage: (uri: string, pageIndex: number) => Promise<string | { text?: string | null }>;
-  removePage: (uri: string) => Promise<unknown>;
-  onProgress?: (progress: { current: number; total: number }) => void;
-};
-
 export async function extractScannedPdfText({
   pageCount,
   renderPage,
   recognizePage,
   removePage,
   onProgress,
-}: ScannedPdfOcrOptions): Promise<string> {
+}) {
   if (!Number.isInteger(pageCount) || pageCount < 1) {
     throw new Error("The PDF does not contain any readable pages.");
   }
@@ -23,9 +14,9 @@ export async function extractScannedPdfText({
     throw new Error(`Scanned PDF OCR is limited to ${MAX_SCANNED_PDF_PAGES} pages per run.`);
   }
 
-  const extractedPages: string[] = [];
+  const extractedPages = [];
   for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
-    let rendered: RenderedPage | null = null;
+    let rendered = null;
     try {
       rendered = await renderPage(pageIndex);
       const result = await recognizePage(rendered.uri, pageIndex);
