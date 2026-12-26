@@ -71,10 +71,10 @@ export default function InstitutionStudents({institutionId,institutionType="coll
   <p className="collegePrivacyNote">Only active or institution-suspended student memberships are listed. Graduating or withdrawing a student blocks institution access, withdraws active course enrolments, revokes parent-portal links and retains historical records. No automatic deletion occurs.</p>
   {canManageStudents&&<form className="collegeSubmissionForm" onSubmit={async event=>{
    event.preventDefault();setError("");setNotice("");setEnrollmentProgress("");
-   const emails=[...new Set(enrollmentEmails.split(/[\\n,;]+/).map(value=>value.trim().toLowerCase()).filter(Boolean))];
+   const emails=[...new Set(enrollmentEmails.split(/[\n,;]+/).map(value=>value.trim().toLowerCase()).filter(Boolean))];
    if(!emails.length){setError("Upload a CSV or enter at least one existing SecureID account email.");return;}
    if(emails.length>10000){setError("A single import can contain up to 10,000 students. Split larger files into separate imports.");return;}
-   const invalid=emails.filter(email=>!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email));
+   const invalid=emails.filter(email=>!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
    if(invalid.length){setError(invalid.length+" invalid email address(es) found. Correct them before enrolling.");return;}
    setEnrolling(true);
    const batches=Array.from({length:Math.ceil(emails.length/100)},(_,index)=>emails.slice(index*100,(index+1)*100));
@@ -88,7 +88,7 @@ export default function InstitutionStudents({institutionId,institutionType="coll
       enrolledCount+=Number(result.enrolledCount||0);
      }catch(err){failedEmails.push(...batch);batchErrors.push("Batch "+(index+1)+": "+(err.message||"Enrollment failed."));}
     }
-    setEnrollmentEmails(failedEmails.join("\\n"));
+    setEnrollmentEmails(failedEmails.join("\n"));
     if(failedEmails.length){
      setError(enrolledCount+" student(s) enrolled. "+failedEmails.length+" row(s) need attention; failed rows remain in the email box so you can correct and retry. "+batchErrors.slice(0,3).join(" "));
     }else{
@@ -107,7 +107,7 @@ export default function InstitutionStudents({institutionId,institutionType="coll
     if(file.size>2*1024*1024){setError("CSV file is too large. Maximum size is 2 MB.");event.target.value="";return;}
     try{
      const source=await file.text();
-     const rows=source.replace(/^\\uFEFF/,"").split(/\\r?\\n/).filter(line=>line.trim()).map(line=>line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(cell=>cell.trim().replace(/^"(.*)"$/,"$1").replace(/""/g,'"')));
+     const rows=source.replace(/^\uFEFF/,"").split(/\r?\n/).filter(line=>line.trim()).map(line=>line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(cell=>cell.trim().replace(/^"(.*)"$/,"$1").replace(/""/g,'"')));
      if(!rows.length)throw new Error("The CSV file is empty.");
      const header=rows[0].map(value=>value.toLowerCase().replace(/[ _-]+/g,""));
      const emailColumn=header.findIndex(value=>["email","emailaddress","studentemail"].includes(value));
@@ -116,13 +116,13 @@ export default function InstitutionStudents({institutionId,institutionType="coll
      const values=rows.slice(hasHeader?1:0).map(row=>row[column]||"").filter(Boolean);
      if(!values.length)throw new Error("No student email addresses were found. Add an email column or put emails in the first column.");
      if(values.length>10000)throw new Error("This CSV contains more than 10,000 rows. Split it into smaller files.");
-     setEnrollmentEmails(values.join("\\n"));setCsvFileName(file.name);
+     setEnrollmentEmails(values.join("\n"));setCsvFileName(file.name);
      setNotice(values.length.toLocaleString("en-IN")+" email row(s) loaded from "+file.name+". Review the list and enrollment details before submitting.");
     }catch(err){setError(err.message||"CSV could not be read.");setCsvFileName("");}
     event.target.value="";
    }}/></label>
    {csvFileName&&<p className="collegePrivacyNote">Loaded file: {csvFileName}</p>}
-   <label>Student account emails<textarea required rows="5" maxLength="1000000" placeholder={"student1@example.com\\nstudent2@example.com"} value={enrollmentEmails} onChange={event=>{setEnrollmentEmails(event.target.value);setCsvFileName("");}}/></label>
+   <label>Student account emails<textarea required rows="5" maxLength="1000000" placeholder={"student1@example.com\nstudent2@example.com"} value={enrollmentEmails} onChange={event=>{setEnrollmentEmails(event.target.value);setCsvFileName("");}}/></label>
    <label>{isSchool?"Class / grade":"Program"}<input required list={isSchool?"schoolGrades":undefined} maxLength="120" placeholder="Class 3 or B.Tech" value={enrollmentProgram} onChange={event=>setEnrollmentProgram(event.target.value)}/></label>{isSchool&&<datalist id="schoolGrades">{SCHOOL_GRADES.map(grade=><option key={grade} value={grade}/>)}</datalist>}
    <label>Section / department<input maxLength="100" placeholder="Section A or AIML" value={enrollmentDepartment} onChange={event=>setEnrollmentDepartment(event.target.value)}/></label>
    <label>Academic year<input required pattern="20[0-9]{2}-20[0-9]{2}" placeholder="2026-2027" value={enrollmentYear} onChange={event=>setEnrollmentYear(event.target.value)}/></label>
