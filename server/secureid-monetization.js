@@ -327,10 +327,9 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
       return res.json({ success: true, status });
     } catch (error) { next(error); }
   });
-}
 
 
-  // Admission service fees are assessed only after an institution approves an
+  // Admission service fees are assessed only after an
   // application. The institution is the payer; no student-facing charge exists.
   database.exec(`
     CREATE TABLE IF NOT EXISTS secureid_institution_admission_fee_terms (
@@ -459,3 +458,4 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
       } catch(error) { try{database.exec("ROLLBACK");}catch{} throw error; }
     } catch(error) { next(error); }
   });
+}
