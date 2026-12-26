@@ -81,6 +81,21 @@ export default function MonetizationPanel() {
     finally { setBusy(false); }
   }
 
+  async function updateAdmissionAssessment(item, status) {
+    if (busy || item.status !== "pending") return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api("/api/admin/monetization/admission-fee-assessments/" + encodeURIComponent(item.id), {
+        method: "PATCH", body: JSON.stringify({ status })
+      });
+      setNotice(status === "paid"
+        ? "Institution fee assessment marked as manually received. No payment gateway was used."
+        : "Institution fee assessment voided. No student charge or payment was created.");
+      await load();
+    } catch (err) { setError(err.message || "Admission fee assessment could not be updated."); }
+    finally { setBusy(false); }
+  }
+
   async function createEntry(event) {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
@@ -198,13 +213,13 @@ export default function MonetizationPanel() {
     <p><small>Assessments are generated when an institution approves an admission request. “Awaiting terms” means no fee agreement was configured at approval time. “Pending” is a record payable by the institution, not a student charge.</small></p>
     {assessments.length === 0 ? <p>No approved admissions have generated fee assessments yet.</p> : <div style={{ overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-        <thead><tr><th style={{ padding: 8 }}>Institution / student</th><th style={{ padding: 8 }}>Amount</th><th style={{ padding: 8 }}>Bill to</th><th style={{ padding: 8 }}>Status</th><th style={{ padding: 8 }}>Agreement</th></tr></thead>
+        <thead><tr><th style={{ padding: 8 }}>Institution / student</th><th style={{ padding: 8 }}>Amount</th><th style={{ padding: 8 }}>Bill to</th><th style={{ padding: 8 }}>Status</th><th style={{ padding: 8 }}>Agreement</th><th style={{ padding: 8 }}>Action</th></tr></thead>
         <tbody>{assessments.map(item => <tr key={item.id}>
           <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.institutionName}<br/><small>{item.studentEmail || "Student account unavailable"} · {date(item.createdAt)}</small></td>
           <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.amountPaise === null ? "Not set" : money(item.amountPaise)}</td>
           <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>Institution</td>
           <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status}</td>
-          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.termsReference || "Awaiting agreement"}</td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.termsReference || "Awaiting agreement"}</td>\n          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status === "pending" ? <><button type="button" className="secondary" disabled={busy} onClick={() => updateAdmissionAssessment(item, "paid")}>Mark received</button> <button type="button" className="secondary" disabled={busy} onClick={() => updateAdmissionAssessment(item, "void")}>Void</button></> : "—"}</td>
         </tr>)}</tbody>
       </table>
     </div>}
