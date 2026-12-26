@@ -64,7 +64,7 @@ test("institution storage quotas are metered and admission approval creates inst
   const noTermsApproval = database.prepare("UPDATE institution_admission_requests SET status='approved',updated_at='2026-12-11T10:00:00.000Z' WHERE id='request-b'").run();
   assert.equal(noTermsApproval.changes,1);
   await fetch(base+"/api/admin/monetization/admission-fee-assessments",{headers:ownerHeaders});
-  let assessment = database.prepare("SELECT * FROM secureid_admission_fee_assessments WHERE request_id='request-b'").get();
+  let assessment = database.prepare("SELECT * FROM secureid_admission_fee_assessments WHERE admission_request_id='request-b'").get();
   assert.equal(assessment.status,"awaiting_terms");
   assert.equal(assessment.amount_paise,null);
 
@@ -74,7 +74,7 @@ test("institution storage quotas are metered and admission approval creates inst
   assert.equal(termsResponse.status,200,await termsResponse.clone().text());
   database.prepare("UPDATE institution_admission_requests SET status='approved',updated_at='2026-12-11T10:05:00.000Z' WHERE id='request-a'").run();
   await fetch(base+"/api/admin/monetization/admission-fee-assessments",{headers:ownerHeaders});
-  assessment = database.prepare("SELECT * FROM secureid_admission_fee_assessments WHERE request_id='request-a'").get();
+  assessment = database.prepare("SELECT * FROM secureid_admission_fee_assessments WHERE admission_request_id='request-a'").get();
   assert.equal(assessment.status,"pending");
   assert.equal(assessment.amount_paise,250000);
   assert.equal(assessment.terms_reference,"signed-institution-agreement-2026");
@@ -85,7 +85,7 @@ test("institution storage quotas are metered and admission approval creates inst
   assert.equal(assessmentsResponse.status,200);
   const assessments = await assessmentsResponse.json();
   assert.equal(assessments.assessments.length,2);
-  assert.equal(assessments.studentChargesEnabled,false);
+  assert.equal(assessments.collectionEnabled,false);
 
   const assessmentId = assessments.assessments.find(item => item.admissionRequestId === "request-a").id;
   const forbiddenSettlement = await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+assessmentId,{
