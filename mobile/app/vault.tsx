@@ -5,7 +5,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { getVisionAvailability, prepareVision, recognizeText } from "expo-ai-kit";
 import { extractText as extractPdfText, getPageCount as getPdfPageCount, isAvailable as isPdfTextExtractAvailable } from "expo-pdf-text-extract";
 import PdfThumbnail from "react-native-pdf-thumbnail";
-import { extractScannedPdfText, MAX_SCANNED_PDF_PAGES } from "../src/scanned-pdf-ocr";
+import { extractScannedPdfText, MAX_SCANNED_PDF_PAGES } from "../src/scanned-pdf-ocr.mjs";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
