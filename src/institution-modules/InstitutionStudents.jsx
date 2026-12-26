@@ -5,7 +5,7 @@ function nextSchoolGrade(program){const i=SCHOOL_GRADES.findIndex(x=>x.toLowerCa
 
 const emptyGuardian={fullName:"",relationship:"parent",email:"",phone:"",isPrimary:false};
 
-export default function InstitutionStudents({institutionId,institutionType="college",canManageStudents,students,profileDrafts,setProfileDrafts,saveStudentProfile,promoteStudent,busy,refreshStudents}){
+export default function InstitutionStudents({institutionId,institutionType="college",canManageStudents,students,profileDrafts,setProfileDrafts,saveStudentProfile,promoteStudent,busy,refreshStudents,pagination,loadMoreStudents}){
  const isSchool=institutionType==="school";
  const [selectedStudentId,setSelectedStudentId]=useState("");
  const [guardians,setGuardians]=useState([]);
@@ -132,6 +132,7 @@ export default function InstitutionStudents({institutionId,institutionType="coll
     {history.length===0?<p>No status changes recorded yet.</p>:history.map(item=><article className="collegeRequest" key={item.id}><strong>{item.fromStatus} → {item.toStatus}</strong><small>{new Date(item.changedAt).toLocaleString()} · {item.changedBy}</small><p>{item.reason}</p></article>)}
    </section>}
   </article>)}</div>}
+  {pagination&&<div className="institutionModuleHeader"><small>Showing {students.length.toLocaleString("en-IN")} of {pagination.total.toLocaleString("en-IN")} students · Page {pagination.page}</small>{pagination.hasMore&&<button type="button" className="secondary" disabled={busy} onClick={loadMoreStudents}>Load more students</button>}</div>}
   {error&&<p className="collegeAlert error" role="alert">{error}</p>}
   {notice&&<p className="collegeAlert" role="status">{notice}</p>}
  </>;
