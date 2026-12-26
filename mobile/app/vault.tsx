@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { getVisionAvailability, prepareVision, recognizeText } from "expo-ai-kit";
@@ -60,6 +60,7 @@ function expiryStatus(expiryDate?: string | null) {
 }
 
 export default function VaultScreen() {
+  const { height: windowHeight } = useWindowDimensions();
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -141,7 +142,7 @@ export default function VaultScreen() {
     }
   }
 
-  async function runLocalOcr(document: DocumentRecord) {
+  async function runLocalOcr(document: DocumentRecord, languages: string[]) {
     setOcrBusyId(document.id);
     let temporaryUri: string | null = null;
     try {
@@ -154,9 +155,9 @@ export default function VaultScreen() {
           : "On-device OCR is not enabled in this app build.");
       }
       if (textRecognition.status !== "available") {
-        await prepareVision({ features: ["text-recognition"], languages: ["en", "hi"] });
+        await prepareVision({ features: ["text-recognition"], languages });
       }
-      const result = await recognizeText({ uri: temporaryUri }, { languages: ["en", "hi"] });
+      const result = await recognizeText({ uri: temporaryUri }, { languages });
       setOcrPreview({
         name: document.name,
         text: result.text?.trim() || "No readable text was found in this image.",
@@ -170,7 +171,7 @@ export default function VaultScreen() {
   }
 
 
-  async function runLocalPdfTextExtract(document: DocumentRecord) {
+  async function runLocalPdfTextExtract(document: DocumentRecord, languages: string[]) {
     setOcrBusyId(document.id);
     setOcrProgress(null);
     let temporaryUri: string | null = null;
@@ -201,7 +202,7 @@ export default function VaultScreen() {
           : "On-device OCR is not enabled in this app build.");
       }
       if (textRecognition.status !== "available") {
-        await prepareVision({ features: ["text-recognition"], languages: ["en", "hi"] });
+        await prepareVision({ features: ["text-recognition"], languages });
       }
 
       const text = await extractScannedPdfText({
@@ -212,7 +213,7 @@ export default function VaultScreen() {
           quality: 78,
         }),
         recognizePage: async (uri) => {
-          const result = await recognizeText({ uri }, { languages: ["en", "hi"] });
+          const result = await recognizeText({ uri }, { languages });
           return result.text || "";
         },
         removePage: (uri) => FileSystem.deleteAsync(uri, { idempotent: true }),
@@ -231,14 +232,28 @@ export default function VaultScreen() {
     }
   }
 
+  function chooseOcrLanguage(document: DocumentRecord) {
+    const isPdf = document.mimeType === "application/pdf";
+    const start = (languages: string[]) => {
+      if (isPdf) void runLocalPdfTextExtract(document, languages);
+      else void runLocalOcr(document, languages);
+    };
+    Alert.alert("Choose OCR language", "Choose the language used in this document. If it contains both Hindi and English, select both.", [
+      { text: "English", onPress: () => start(["en"]) },
+      { text: "Hindi", onPress: () => start(["hi"]) },
+      { text: "Hindi + English", onPress: () => start(["en", "hi"]) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  }
+
   function confirmLocalOcr(document: DocumentRecord) {
     if (document.mimeType === "application/pdf") {
       Alert.alert(
         "Read PDF text on this device?",
-        "SecureID will temporarily download your encrypted vault PDF, read embedded text locally, and if it is a scan, render each page and run on-device OCR in English or Hindi. Processing is limited to 30 pages per run. The PDF and extracted text are not sent to an OCR service or saved to your identity profile.",
+        "SecureID will temporarily download your encrypted vault PDF, read embedded text locally, and if it is a scan, render each page and run on-device OCR. Processing is limited to 30 pages per run. The PDF and extracted text are not sent to an OCR service or saved to your identity profile.",
         [
           { text: "Cancel", style: "cancel" },
-          { text: "Continue", onPress: () => { void runLocalPdfTextExtract(document); } },
+          { text: "Continue", onPress: () => chooseOcrLanguage(document) },
         ],
       );
       return;
@@ -252,7 +267,7 @@ export default function VaultScreen() {
       "SecureID will temporarily download your already-stored image to this phone and run OCR locally. The image and extracted text are not sent to an OCR service or saved to your SecureID profile. Android may download the OCR language model from Google Play services once.",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Continue", onPress: () => { void runLocalOcr(document); } },
+        { text: "Continue", onPress: () => chooseOcrLanguage(document) },
       ],
     );
   }
@@ -359,7 +374,8 @@ export default function VaultScreen() {
           <View style={styles.ocrModalCard}>
             <Text style={styles.ocrModalTitle}>Extracted text preview</Text>
             <Text style={styles.ocrModalName}>{ocrPreview?.name || "Document"}</Text>
-            <ScrollView style={styles.ocrModalScroll}>
+            <Text style={styles.ocrScrollHint}>Scroll inside this box to read the complete extracted text.</Text>
+            <ScrollView style={[styles.ocrModalScroll, { height: Math.min(460, Math.max(240, windowHeight * 0.48)) }]} showsVerticalScrollIndicator nestedScrollEnabled contentContainerStyle={{ paddingBottom: 12 }}>
               <Text selectable style={styles.ocrPreviewText}>{ocrPreview?.text || ""}</Text>
             </ScrollView>
             <Text style={styles.ocrPrivacyNote}>Review the extracted text carefully; extraction can make mistakes. Nothing is automatically saved to your identity profile or sent to the SecureID server.</Text>
@@ -379,7 +395,7 @@ const styles=StyleSheet.create({
   filters:{marginBottom:13,gap:11},searchBox:{height:46,flexDirection:"row",alignItems:"center",gap:9,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,borderRadius:13,paddingHorizontal:12},searchInput:{flex:1,color:colors.text,fontSize:13,paddingVertical:0},categoryList:{gap:8,paddingBottom:2},categoryChip:{borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,borderRadius:20,paddingHorizontal:13,paddingVertical:8},categoryChipActive:{borderColor:colors.accent,backgroundColor:"#153444"},categoryText:{color:colors.muted,fontSize:12,fontWeight:"700"},categoryTextActive:{color:colors.accent},clearFilters:{marginTop:14,paddingHorizontal:15,paddingVertical:9,borderRadius:10,backgroundColor:"#153444"},clearFiltersText:{color:colors.accent,fontSize:13,fontWeight:"800"},
   reminderToggle:{flexDirection:"row",alignItems:"center",gap:11,padding:13,borderRadius:13,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,marginTop:13},reminderTitle:{color:colors.text,fontSize:13,fontWeight:"800"},reminderSubtitle:{color:colors.muted,fontSize:10,marginTop:3},reminderAction:{color:colors.accent,fontSize:12,fontWeight:"900"},
   ocrButton:{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,marginTop:11,paddingVertical:9,borderRadius:10,borderWidth:1,borderColor:"#23566b",backgroundColor:"#102a3b"},ocrButtonText:{color:colors.accent,fontSize:11,fontWeight:"800"},
-  ocrModalBackdrop:{flex:1,justifyContent:"center",padding:20,backgroundColor:"rgba(0,0,0,0.72)"},ocrModalCard:{maxHeight:"82%",borderRadius:18,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,padding:17},ocrModalTitle:{color:colors.text,fontSize:18,fontWeight:"800"},ocrModalName:{color:colors.muted,fontSize:12,marginTop:5,marginBottom:12},ocrModalScroll:{maxHeight:360,borderRadius:10,backgroundColor:colors.background,padding:12},ocrPreviewText:{color:colors.text,fontSize:13,lineHeight:20},ocrPrivacyNote:{color:colors.muted,fontSize:11,lineHeight:16,marginTop:12},ocrCloseButton:{marginTop:13,backgroundColor:colors.accent,borderRadius:11,padding:12,alignItems:"center"},ocrCloseText:{color:colors.background,fontSize:13,fontWeight:"900"},
+  ocrModalBackdrop:{flex:1,justifyContent:"center",padding:20,backgroundColor:"rgba(0,0,0,0.72)"},ocrModalCard:{maxHeight:"90%",borderRadius:18,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,padding:17},ocrModalTitle:{color:colors.text,fontSize:18,fontWeight:"800"},ocrModalName:{color:colors.muted,fontSize:12,marginTop:5,marginBottom:12},ocrScrollHint:{color:colors.muted,fontSize:10,marginBottom:6},ocrModalScroll:{borderRadius:10,backgroundColor:colors.background,padding:12},ocrPreviewText:{color:colors.text,fontSize:13,lineHeight:20},ocrPrivacyNote:{color:colors.muted,fontSize:11,lineHeight:16,marginTop:12},ocrCloseButton:{marginTop:13,backgroundColor:colors.accent,borderRadius:11,padding:12,alignItems:"center"},ocrCloseText:{color:colors.background,fontSize:13,fontWeight:"900"},
 
   empty:{alignItems:"center",padding:24,borderRadius:18,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface},emptyTitle:{color:colors.text,fontSize:16,fontWeight:"700",marginTop:13},emptyText:{color:colors.muted,fontSize:12,lineHeight:18,textAlign:"center",marginTop:7},
   document:{borderRadius:15,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,marginBottom:10,padding:12},documentTop:{flexDirection:"row",alignItems:"center"},fileIcon:{width:42,height:42,borderRadius:12,backgroundColor:"#153444",alignItems:"center",justifyContent:"center"},fileCopy:{flex:1,minWidth:0,marginHorizontal:10},fileName:{color:colors.text,fontSize:13,fontWeight:"700"},fileMeta:{color:colors.muted,fontSize:11,marginTop:4},actionIcon:{padding:8},
