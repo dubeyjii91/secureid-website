@@ -298,7 +298,7 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
       const endsAt = req.body?.endsAt ? clean(req.body.endsAt, 40) : null;
       const notes = clean(req.body?.notes, 500) || null;
       const status = clean(req.body?.status || "draft", 20);
-      if (!sponsorName || !campaignName || !placementLabel || !sponsorshipPlacements.has(placementKey) || !creativeText || !destinationUrl || !["draft", "active", "paused", "ended"].includes(status)) return fail(res, 400, "Enter a sponsor, campaign, approved placement, sponsored copy, secure HTTPS destination and valid status.");
+      if (!sponsorName || !campaignName || placementLabel !== "Sponsored" || !sponsorshipPlacements.has(placementKey) || !creativeText || !destinationUrl || !["draft", "active", "paused", "ended"].includes(status)) return fail(res, 400, "Enter a sponsor, campaign, approved placement, sponsored copy, secure HTTPS destination and valid status.");
       if (startsAt && !Number.isFinite(Date.parse(startsAt)) || endsAt && !Number.isFinite(Date.parse(endsAt)) || startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) return fail(res, 400, "Enter a valid sponsorship date range.");
       const sponsorshipId = id(), timestamp = now();
       database.prepare("INSERT INTO secureid_sponsorships(id,sponsor_name,campaign_name,placement_label,status,starts_at,ends_at,notes,created_by,created_at,updated_at,placement_key,creative_text,destination_url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
