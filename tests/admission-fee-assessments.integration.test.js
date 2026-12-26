@@ -18,7 +18,6 @@ test("approved admissions become institution-only fee assessments and reconcile 
     );
     INSERT INTO users VALUES('owner','owner@example.test'),('student','student@example.test');
     INSERT INTO institutions VALUES('college-a','College A','2026-01-01');
-    INSERT INTO secureid_plan_catalog(plan_key,updated_at) VALUES('starter','2026-01-01');
     INSERT INTO institution_admission_requests VALUES('request-a','college-a','student','submitted','2026-12-01','2026-12-01');
   `);
   const app=express();
