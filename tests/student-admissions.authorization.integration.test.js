@@ -167,8 +167,11 @@ test("institution admission review paginates large datasets and keeps totals ten
     VALUES(?,?,?,?,?,'student-admission-v1','2026-01-01','2026-01-01','2026-01-01')
   `);
   for(let index=0;index<55;index++){
-    const status=index<5?"submitted":"approved";
-    insert.run("college-a-"+index,"college-a","student-a",JSON.stringify({payload:Buffer.from(JSON.stringify({fullName:"Applicant "+index})).toString("base64")}),status);
+    insert.run("college-a-"+index,"college-a","student-a",JSON.stringify({payload:Buffer.from(JSON.stringify({fullName:"Applicant "+index})).toString("base64")}),"approved");
+  }
+  for(let index=0;index<5;index++){
+    db.prepare("INSERT INTO users(id,email) VALUES(?,?)").run("pending-"+index,"pending-"+index+"@test");
+    insert.run("college-a-pending-"+index,"college-a","pending-"+index,JSON.stringify({payload:Buffer.from(JSON.stringify({fullName:"Pending "+index})).toString("base64")}),"submitted");
   }
   insert.run("college-b-only","college-b","student-b",JSON.stringify({payload:Buffer.from(JSON.stringify({fullName:"Other tenant"})).toString("base64")}),"approved");
 
@@ -176,19 +179,19 @@ test("institution admission review paginates large datasets and keeps totals ten
   assert.equal(response.status,200);
   let result=await response.json();
   assert.equal(result.applications.length,20);
-  assert.deepEqual(result.pagination,{page:1,pageSize:20,total:55,pendingCount:5,hasMore:true});
+  assert.deepEqual(result.pagination,{page:1,pageSize:20,total:60,pendingCount:5,hasMore:true});
   assert.ok(result.applications.every(item=>item.institutionId==="college-a"));
 
   response=await request("admin-a","/api/institutions/college-a/admission-requests?page=3&pageSize=20&status=all");
   result=await response.json();
-  assert.equal(result.applications.length,15);
+  assert.equal(result.applications.length,20);
   assert.equal(result.pagination.hasMore,false);
 
   response=await request("admin-a","/api/institutions/college-a/admission-requests?page=1&pageSize=500&status=approved");
   result=await response.json();
-  assert.equal(result.applications.length,50);
+  assert.equal(result.applications.length,55);
   assert.equal(result.pagination.pageSize,100);
-  assert.equal(result.pagination.total,50);
+  assert.equal(result.pagination.total,55);
 
   response=await request("admin-a","/api/institutions/college-a/admission-requests?status=invalid");
   assert.equal(response.status,400);
