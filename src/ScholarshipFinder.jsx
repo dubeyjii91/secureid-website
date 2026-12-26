@@ -134,7 +134,7 @@ function SponsoredScholarshipPlacement() {
     <div className="eyebrow">SPONSORED</div>
     <h2>Partner information</h2>
     {campaigns.map(campaign => <article key={campaign.id}>
-      <strong>{campaign.label || "Sponsored"}</strong>
+      <strong>{campaign.label || "Sponsored"} · {campaign.sponsorName}</strong>
       <h3>{campaign.campaignName}</h3>
       <p>{campaign.text}</p>
       <a href={campaign.destinationUrl} target="_blank" rel="noopener noreferrer">Learn more ↗</a>
