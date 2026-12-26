@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
 import { registerSecureIdMonetization } from "../server/secureid-monetization.js";
+import { registerSecureIdEntitlements } from "../server/secureid-entitlements.js";
 
 test("approved admissions become institution-only fee assessments and reconcile once to the owner ledger", async t => {
   const database = new DatabaseSync(":memory:");
@@ -13,11 +14,12 @@ test("approved admissions become institution-only fee assessments and reconcile 
     CREATE TABLE institution_admission_requests(
       id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id),
       student_user_id TEXT NOT NULL REFERENCES users(id),status TEXT NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,updated_at TEXT NOT NULL
     );
     INSERT INTO users VALUES('owner','owner@example.test'),('student','student@example.test');
     INSERT INTO institutions VALUES('college-a','College A','2026-01-01');
-    INSERT INTO institution_admission_requests VALUES('request-a','college-a','student','approved','2026-12-01');
+    INSERT INTO secureid_plan_catalog(plan_key,updated_at) VALUES('starter','2026-01-01');
+    INSERT INTO institution_admission_requests VALUES('request-a','college-a','student','submitted','2026-12-01','2026-12-01');
   `);
   const app=express();
   app.use(express.json());
@@ -29,6 +31,8 @@ test("approved admissions become institution-only fee assessments and reconcile 
   const requireAuth=(req,res,next)=>req.user.id?next():res.status(401).json({success:false});
   const requireMfaProduction=(req,res,next)=>req.user.mfaVerified?next():res.status(403).json({success:false});
   registerSecureIdMonetization({app,database,requireAuth,requireMfaProduction,enforceSameOrigin:(req,res,next)=>next()});
+  registerSecureIdEntitlements({app,database,requireAuth,requireMfaProduction,enforceSameOrigin:(req,res,next)=>next()});
+  database.prepare("UPDATE institution_admission_requests SET status='approved',updated_at='2026-12-02' WHERE id='request-a'").run();
   app.use((error,req,res,next)=>res.status(500).json({success:false,message:error.message}));
   const server=app.listen(0,"127.0.0.1");
   await new Promise(resolve=>server.once("listening",resolve));
@@ -62,8 +66,8 @@ test("approved admissions become institution-only fee assessments and reconcile 
   });
   assert.equal(paid.status,200,await paid.clone().text());
   const paidData=await paid.json();
-  assert.equal(paidData.payer,"institution");
-  assert.equal(paidData.studentChargesEnabled,false);
+  assert.equal(paidData.collectionEnabled,false);
+  assert.equal(paidData.paymentGatewayUsed,false);
 
   const repeated=await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+pending.id,{
     method:"PATCH",headers:headers(),body:JSON.stringify({status:"paid"})
