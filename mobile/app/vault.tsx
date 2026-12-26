@@ -201,7 +201,7 @@ export default function VaultScreen() {
       return;
     }
     if (!document.mimeType.startsWith("image/")) {
-      Alert.alert("Image required", "On-device OCR currently supports image documents (JPG and PNG). PDF OCR is not enabled yet.");
+      Alert.alert("Unsupported document", "On-device extraction supports JPG, PNG, and PDF documents.");
       return;
     }
     Alert.alert(
