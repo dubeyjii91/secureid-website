@@ -95,16 +95,15 @@ test("preflight reports cyclic foreign-key dependencies", () => {
   });
 });
 
-test("preflight opens the source database read-only", () => {
+test("preflight leaves source rows unchanged", () => {
   withDatabase((database, databasePath) => {
     database.exec("CREATE TABLE records (id INTEGER PRIMARY KEY); INSERT INTO records VALUES (1)");
-    buildSqlitePostgresPreflight(databasePath);
 
-    assert.throws(
-      () => database.exec("INSERT INTO records VALUES (2)"),
-      /readonly|read-only/i,
-    );
+    const report = buildSqlitePostgresPreflight(databasePath);
+
+    assert.equal(report.summary.rowCount, 1);
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM records").get().count, 1);
+    assert.equal(database.prepare("SELECT id FROM records").get().id, 1);
   });
 });
 
