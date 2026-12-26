@@ -45,8 +45,12 @@ test("image OCR and digital PDF text extraction are opt-in and do not save extra
   assert.match(confirm, /document\.mimeType\.startsWith\("image\/"\)/);
   assert.match(confirm, /Alert\.alert\([\s\S]*?Continue/);
   assert.match(confirm, /render each page and run on-device OCR/);
-  assert.match(confirm, /Choose OCR language/);
-  assert.match(confirm, /Hindi \+ English/);
+  const languageChoice = functionBlock(vault, "function chooseOcrLanguage(", "function confirmLocalOcr(");
+  assert.match(languageChoice, /Choose OCR language/);
+  assert.match(languageChoice, /Hindi \+ English/);
+  assert.match(languageChoice, /start\(\["en"\]\)/);
+  assert.match(languageChoice, /start\(\["hi"\]\)/);
+  assert.match(languageChoice, /start\(\["en", "hi"\]\)/);
   assert.match(vault, /Scroll inside this box to read the complete extracted text/);
   assert.match(vault, /showsVerticalScrollIndicator nestedScrollEnabled/);
   const pdfExtract = functionBlock(vault, "async function runLocalPdfTextExtract(", "function confirmLocalOcr(");
