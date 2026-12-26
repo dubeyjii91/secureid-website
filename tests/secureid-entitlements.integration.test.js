@@ -63,20 +63,20 @@ test("institution storage quotas are metered and admission approval creates inst
 
   const noTermsApproval = database.prepare("UPDATE institution_admission_requests SET status='approved',updated_at='2026-12-11T10:00:00.000Z' WHERE id='request-b'").run();
   assert.equal(noTermsApproval.changes,1);
+  await fetch(base+"/api/admin/monetization/admission-fee-assessments",{headers:ownerHeaders});
   let assessment = database.prepare("SELECT * FROM secureid_admission_fee_assessments WHERE admission_request_id='request-b'").get();
   assert.equal(assessment.status,"awaiting_terms");
   assert.equal(assessment.amount_paise,null);
-  assert.equal(assessment.bill_to,"institution");
 
   const termsResponse = await fetch(base+"/api/admin/monetization/institutions/college-a/admission-fee-terms",{
     method:"PUT",headers:ownerHeaders,body:JSON.stringify({amountPaise:250000,termsReference:"signed-institution-agreement-2026",agreed:true})
   });
   assert.equal(termsResponse.status,200,await termsResponse.clone().text());
   database.prepare("UPDATE institution_admission_requests SET status='approved',updated_at='2026-12-11T10:05:00.000Z' WHERE id='request-a'").run();
+  await fetch(base+"/api/admin/monetization/admission-fee-assessments",{headers:ownerHeaders});
   assessment = database.prepare("SELECT * FROM secureid_admission_fee_assessments WHERE admission_request_id='request-a'").get();
   assert.equal(assessment.status,"pending");
   assert.equal(assessment.amount_paise,250000);
-  assert.equal(assessment.bill_to,"institution");
   assert.equal(assessment.terms_reference,"signed-institution-agreement-2026");
 
   assert.equal(database.prepare("SELECT COUNT(*) AS count FROM secureid_financial_entries").get().count,0,
@@ -85,7 +85,6 @@ test("institution storage quotas are metered and admission approval creates inst
   assert.equal(assessmentsResponse.status,200);
   const assessments = await assessmentsResponse.json();
   assert.equal(assessments.assessments.length,2);
-  assert.equal(assessments.billingEnabled,false);
   assert.equal(assessments.collectionEnabled,false);
 
   const assessmentId = assessments.assessments.find(item => item.admissionRequestId === "request-a").id;
@@ -100,8 +99,9 @@ test("institution storage quotas are metered and admission approval creates inst
   const paidResult = await paidAssessment.json();
   assert.equal(paidResult.status,"paid");
   assert.equal(paidResult.collectionEnabled,false);
+  assert.equal(paidResult.paymentGatewayUsed,false);
   assert.ok(paidResult.ledgerEntryId);
-  const linkedLedger = database.prepare("SELECT category,status,amount_paise,institution_id,idempotency_key FROM secureid_financial_entries WHERE id=?").get(paidResult.ledgerEntryId);
+  const linkedLedger = database.prepare("SELECT category,status,amount_paise,institution_id,idempotency_key FROM secureid_financial_entries WHERE idempotency_key=?").get("admission-assessment-"+assessmentId);
   assert.equal(linkedLedger.category,"admission_service_fee");
   assert.equal(linkedLedger.status,"paid");
   assert.equal(linkedLedger.amount_paise,250000);

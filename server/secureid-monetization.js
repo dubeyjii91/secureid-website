@@ -327,4 +327,7 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
       return res.json({ success: true, status });
     } catch (error) { next(error); }
   });
+
+
+
 }
