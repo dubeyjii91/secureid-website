@@ -199,6 +199,32 @@ export function registerSecureIdEntitlements({ app, database, requireAuth, requi
     } catch (error) { next(error); }
   });
 
+  app.patch("/api/admin/monetization/admission-fee-assessments/:assessmentId", enforceSameOrigin, requireAuth, ownerOnly, (req, res, next) => {
+    try {
+      const assessmentId = clean(req.params.assessmentId, 128);
+      const status = clean(req.body?.status, 20);
+      if (!["paid", "void"].includes(status)) return fail(res, 400, "A pending admission fee assessment can only be marked paid or void.");
+      const assessment = database.prepare(`
+        SELECT id,status,institution_id AS institutionId,amount_paise AS amountPaise,
+          admission_request_id AS admissionRequestId,terms_reference AS termsReference
+        FROM secureid_admission_fee_assessments WHERE id=?
+      `).get(assessmentId);
+      if (!assessment) return fail(res, 404, "Admission fee assessment was not found.");
+      if (assessment.status !== "pending") return fail(res, 409, "Only pending admission fee assessments can be settled or voided.");
+      const timestamp = now();
+      const changed = database.prepare(`
+        UPDATE secureid_admission_fee_assessments SET status=?,updated_at=?
+        WHERE id=? AND status='pending'
+      `).run(status, timestamp, assessmentId);
+      if (changed.changes !== 1) return fail(res, 409, "Admission fee assessment was updated by another request.");
+      database.prepare("INSERT INTO secureid_entitlements_audit(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
+        .run(id(), req.user.id, "admission_fee_assessment_" + status, "admission_fee_assessment", assessmentId,
+          JSON.stringify({ admissionRequestId: assessment.admissionRequestId, institutionId: assessment.institutionId, amountPaise: Number(assessment.amountPaise), termsReference: assessment.termsReference }), timestamp);
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.json({ success: true, assessmentId, status, amountPaise: Number(assessment.amountPaise), currency: "INR", collectionEnabled: false, paymentGatewayUsed: false });
+    } catch (error) { next(error); }
+  });
+
   app.get("/api/admin/monetization/admission-fee-assessments", requireAuth, ownerOnly, (req, res, next) => {
     try {
       const assessments = database.prepare(`
