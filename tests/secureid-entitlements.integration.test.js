@@ -88,7 +88,7 @@ test("institution storage quotas are metered and admission approval creates inst
   assert.equal(assessments.payer,"institution");
   assert.equal(assessments.studentChargesEnabled,false);
 
-  const assessmentId = assessments.assessments.find(item => item.admissionRequestId === "request-a").id;
+  const assessmentId = assessments.assessments.find(item => item.requestId === "request-a").id;
   const forbiddenSettlement = await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+assessmentId,{
     method:"PATCH",headers:{"x-user":"student","content-type":"application/json"},body:JSON.stringify({status:"paid"})
   });
@@ -115,7 +115,7 @@ test("institution storage quotas are metered and admission approval creates inst
     method:"PUT",headers:ownerHeaders,body:JSON.stringify({amountPaise:175000,termsReference:"college-b-agreement-2026",agreed:true})
   });
   const refreshedAssessments = await (await fetch(base+"/api/admin/monetization/admission-fee-assessments",{headers:{"x-user":"owner","x-role":"owner"}})).json();
-  const voidAssessmentId = refreshedAssessments.assessments.find(item => item.admissionRequestId === "request-b").id;
+  const voidAssessmentId = refreshedAssessments.assessments.find(item => item.requestId === "request-b").id;
   const voidAssessment = await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+voidAssessmentId,{
     method:"PATCH",headers:ownerHeaders,body:JSON.stringify({status:"void"})
   });
