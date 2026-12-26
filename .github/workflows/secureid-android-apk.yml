@@ -63,3 +63,5 @@ jobs:
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+# Rebuild trigger: 2026-12-26
