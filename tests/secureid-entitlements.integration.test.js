@@ -88,6 +88,37 @@ test("institution storage quotas are metered and admission approval creates inst
   assert.equal(assessments.billingEnabled,false);
   assert.equal(assessments.collectionEnabled,false);
 
+  const assessmentId = assessments.assessments.find(item => item.admissionRequestId === "request-a").id;
+  const forbiddenSettlement = await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+assessmentId,{
+    method:"PATCH",headers:{"x-user":"student","content-type":"application/json"},body:JSON.stringify({status:"paid"})
+  });
+  assert.equal(forbiddenSettlement.status,403);
+  const paidAssessment = await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+assessmentId,{
+    method:"PATCH",headers:ownerHeaders,body:JSON.stringify({status:"paid"})
+  });
+  assert.equal(paidAssessment.status,200,await paidAssessment.clone().text());
+  const paidResult = await paidAssessment.json();
+  assert.equal(paidResult.status,"paid");
+  assert.equal(paidResult.collectionEnabled,false);
+  const duplicateSettlement = await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+assessmentId,{
+    method:"PATCH",headers:ownerHeaders,body:JSON.stringify({status:"paid"})
+  });
+  assert.equal(duplicateSettlement.status,409,"settlement is one-way and idempotent");
+
+  await fetch(base+"/api/admin/monetization/institutions/college-b/admission-fee-terms",{
+    method:"PUT",headers:ownerHeaders,body:JSON.stringify({amountPaise:175000,termsReference:"college-b-agreement-2026",agreed:true})
+  });
+  const refreshedAssessments = await (await fetch(base+"/api/admin/monetization/admission-fee-assessments",{headers:{"x-user":"owner","x-role":"owner"}})).json();
+  const voidAssessmentId = refreshedAssessments.assessments.find(item => item.admissionRequestId === "request-b").id;
+  const voidAssessment = await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+voidAssessmentId,{
+    method:"PATCH",headers:ownerHeaders,body:JSON.stringify({status:"void"})
+  });
+  assert.equal(voidAssessment.status,200,await voidAssessment.clone().text());
+  assert.equal((await voidAssessment.json()).status,"void");
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM secureid_entitlements_audit WHERE action IN ('admission_fee_assessment_paid','admission_fee_assessment_void')").get().count,2);
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM secureid_financial_entries").get().count,0,
+    "settling an assessment records institution accounting status but does not create a gateway payment or duplicate ledger entry");
+
   const forbidden = await fetch(base+"/api/admin/monetization/admission-fee-assessments",{headers:{"x-user":"student"}});
   assert.equal(forbidden.status,403);
   const mfaDenied = await fetch(base+"/api/admin/monetization/admission-fee-assessments",{headers:{"x-user":"owner","x-role":"owner","x-mfa":"false"}});
