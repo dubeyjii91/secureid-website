@@ -51,6 +51,20 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
     );
   `);
 
+  for (const [column, definition] of [
+    ["placement_key", "TEXT NOT NULL DEFAULT 'public_home'"],
+    ["creative_text", "TEXT NOT NULL DEFAULT ''"],
+    ["destination_url", "TEXT NOT NULL DEFAULT ''"]
+  ]) {
+    try { database.exec("ALTER TABLE secureid_sponsorships ADD COLUMN " + column + " " + definition); }
+    catch (error) { if (!String(error?.message || "").includes("duplicate column name")) throw error; }
+  }
+  const sponsorshipPlacements = new Set(["public_home", "scholarships_info", "institution_directory"]);
+  const safeHttpsUrl = value => {
+    try { const parsed = new URL(value); return parsed.protocol === "https:" && !parsed.username && !parsed.password ? parsed.toString() : null; }
+    catch { return null; }
+  };
+
   function ownerOnly(req, res, next) {
     if (req.user?.role !== "owner") return fail(res, 403, "SecureID Owner access is required.");
     return requireMfaProduction(req, res, next);
@@ -233,11 +247,37 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
     } catch (error) { next(error); }
   });
 
+  app.get("/api/sponsorships/placements/:placementKey", (req, res, next) => {
+    try {
+      const placementKey = clean(req.params.placementKey, 40);
+      if (!sponsorshipPlacements.has(placementKey)) return fail(res, 404, "Sponsored placement was not found.");
+      const timestamp = now();
+      const campaigns = database.prepare(`
+        SELECT id,sponsor_name AS sponsorName,campaign_name AS campaignName,
+          placement_label AS placementLabel,creative_text AS creativeText,destination_url AS destinationUrl
+        FROM secureid_sponsorships
+        WHERE status='active' AND placement_key=?
+          AND (starts_at IS NULL OR starts_at='' OR starts_at<=?)
+          AND (ends_at IS NULL OR ends_at='' OR ends_at>?)
+          AND destination_url LIKE 'https://%'
+        ORDER BY created_at DESC LIMIT 3
+      `).all(placementKey, timestamp, timestamp);
+      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=120");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      return res.json({ success: true, placementKey, campaigns: campaigns.map(item => ({
+        id: item.id, sponsorName: item.sponsorName, label: item.placementLabel,
+        campaignName: item.campaignName, text: item.creativeText, destinationUrl: item.destinationUrl
+      })) });
+    } catch (error) { next(error); }
+  });
+
   app.get("/api/admin/monetization/sponsorships", requireAuth, ownerOnly, (req, res, next) => {
     try {
       const sponsorships = database.prepare(`
         SELECT id,sponsor_name AS sponsorName,campaign_name AS campaignName,
-          placement_label AS placementLabel,status,starts_at AS startsAt,ends_at AS endsAt,
+          placement_label AS placementLabel,placement_key AS placementKey,
+          creative_text AS creativeText,destination_url AS destinationUrl,
+          status,starts_at AS startsAt,ends_at AS endsAt,
           notes,created_at AS createdAt,updated_at AS updatedAt
         FROM secureid_sponsorships ORDER BY created_at DESC LIMIT 200
       `).all();
@@ -251,18 +291,21 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
       const sponsorName = clean(req.body?.sponsorName, 120);
       const campaignName = clean(req.body?.campaignName, 120);
       const placementLabel = clean(req.body?.placementLabel || "Sponsored", 40);
+      const placementKey = clean(req.body?.placementKey || "public_home", 40);
+      const creativeText = clean(req.body?.creativeText, 280);
+      const destinationUrl = safeHttpsUrl(clean(req.body?.destinationUrl, 1000));
       const startsAt = req.body?.startsAt ? clean(req.body.startsAt, 40) : null;
       const endsAt = req.body?.endsAt ? clean(req.body.endsAt, 40) : null;
       const notes = clean(req.body?.notes, 500) || null;
       const status = clean(req.body?.status || "draft", 20);
-      if (!sponsorName || !campaignName || !placementLabel || !["draft", "active", "paused", "ended"].includes(status)) return fail(res, 400, "Enter a sponsor, campaign, clear sponsored label and valid status.");
+      if (!sponsorName || !campaignName || placementLabel !== "Sponsored" || !sponsorshipPlacements.has(placementKey) || !creativeText || !destinationUrl || !["draft", "active", "paused", "ended"].includes(status)) return fail(res, 400, "Enter a sponsor, campaign, approved placement, sponsored copy, secure HTTPS destination and valid status.");
       if (startsAt && !Number.isFinite(Date.parse(startsAt)) || endsAt && !Number.isFinite(Date.parse(endsAt)) || startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) return fail(res, 400, "Enter a valid sponsorship date range.");
       const sponsorshipId = id(), timestamp = now();
-      database.prepare("INSERT INTO secureid_sponsorships(id,sponsor_name,campaign_name,placement_label,status,starts_at,ends_at,notes,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
-        .run(sponsorshipId, sponsorName, campaignName, placementLabel, status, startsAt, endsAt, notes, req.user.id, timestamp, timestamp);
-      audit(req.user.id, "sponsorship_created", "sponsorship", sponsorshipId, { sponsorName, campaignName, status });
+      database.prepare("INSERT INTO secureid_sponsorships(id,sponsor_name,campaign_name,placement_label,status,starts_at,ends_at,notes,created_by,created_at,updated_at,placement_key,creative_text,destination_url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .run(sponsorshipId, sponsorName, campaignName, placementLabel, status, startsAt, endsAt, notes, req.user.id, timestamp, timestamp, placementKey, creativeText, destinationUrl);
+      audit(req.user.id, "sponsorship_created", "sponsorship", sponsorshipId, { sponsorName, campaignName, status, placementKey });
       res.setHeader("Cache-Control", "no-store");
-      return res.status(201).json({ success: true, sponsorship: { id: sponsorshipId, sponsorName, campaignName, placementLabel, status, startsAt, endsAt, notes, createdAt: timestamp, updatedAt: timestamp } });
+      return res.status(201).json({ success: true, sponsorship: { id: sponsorshipId, sponsorName, campaignName, placementLabel, placementKey, creativeText, destinationUrl, status, startsAt, endsAt, notes, createdAt: timestamp, updatedAt: timestamp } });
     } catch (error) { next(error); }
   });
 
@@ -271,10 +314,15 @@ export function registerSecureIdMonetization({ app, database, requireAuth, requi
       const sponsorshipId = clean(req.params.sponsorshipId, 128);
       const status = clean(req.body?.status, 20);
       if (!["draft", "active", "paused", "ended"].includes(status)) return fail(res, 400, "Choose a valid sponsorship status.");
-      const row = database.prepare("SELECT id,status FROM secureid_sponsorships WHERE id=?").get(sponsorshipId);
+      const row = database.prepare("SELECT id,status,placement_key AS placementKey,creative_text AS creativeText,destination_url AS destinationUrl,starts_at AS startsAt,ends_at AS endsAt FROM secureid_sponsorships WHERE id=?").get(sponsorshipId);
       if (!row) return fail(res, 404, "Sponsorship was not found.");
+      if (status === "active") {
+        if (!sponsorshipPlacements.has(row.placementKey) || !row.creativeText || !safeHttpsUrl(row.destinationUrl)) return fail(res, 409, "Campaign needs an approved placement, sponsored copy and HTTPS destination before activation.");
+        const current = Date.parse(now());
+        if (row.startsAt && Date.parse(row.startsAt) > current || row.endsAt && Date.parse(row.endsAt) <= current) return fail(res, 409, "Campaign is outside its scheduled delivery window.");
+      }
       database.prepare("UPDATE secureid_sponsorships SET status=?,updated_at=? WHERE id=?").run(status, now(), sponsorshipId);
-      audit(req.user.id, "sponsorship_" + status, "sponsorship", sponsorshipId, { fromStatus: row.status, toStatus: status });
+      audit(req.user.id, "sponsorship_" + status, "sponsorship", sponsorshipId, { fromStatus: row.status, toStatus: status, placementKey: row.placementKey });
       res.setHeader("Cache-Control", "no-store");
       return res.json({ success: true, status });
     } catch (error) { next(error); }
