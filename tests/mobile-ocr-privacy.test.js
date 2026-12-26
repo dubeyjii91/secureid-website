@@ -39,12 +39,20 @@ test("OCR plaintext is deleted after success and every processing failure", () =
   assert.match(ocr, /setOcrPreview\(\{[\s\S]*?result\.text/);
 });
 
-test("OCR is opt-in, image-only, and does not save extracted text to the profile", () => {
+test("image OCR and digital PDF text extraction are opt-in and do not save extracted text to the profile", () => {
   const confirm = functionBlock(vault, "function confirmLocalOcr(", "async function openDocument(");
+  assert.match(confirm, /document\.mimeType === "application\/pdf"/);
   assert.match(confirm, /document\.mimeType\.startsWith\("image\/"\)/);
   assert.match(confirm, /Alert\.alert\([\s\S]*?Continue/);
-  assert.match(confirm, /PDF OCR is not enabled yet/);
+  assert.match(confirm, /Scanned PDFs without an embedded text layer are not supported yet/);
+  const pdfExtract = functionBlock(vault, "async function runLocalPdfTextExtract(", "function confirmLocalOcr(");
+  assert.match(pdfExtract, /isPdfTextExtractAvailable/);
+  assert.match(pdfExtract, /extractPdfText\(temporaryUri\)/);
+  assert.match(pdfExtract, /scanned PDF/);
+  assert.match(pdfExtract, /finally[\s\S]*?FileSystem\.deleteAsync\(temporaryUri/);
   assert.match(vault, /Extracted text preview/);
+  assert.match(vault, /expo-pdf-text-extract/);
+  assert.match(vault, /Read PDF text on this device/);
   assert.doesNotMatch(vault, /saveIdentityProfile\s*\(/);
   assert.doesNotMatch(vault, /updateDocumentExpiry\([^\n]*ocrPreview/);
 });

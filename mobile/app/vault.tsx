@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView,
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { getVisionAvailability, prepareVision, recognizeText } from "expo-ai-kit";
+import { extractText as extractPdfText, isAvailable as isPdfTextExtractAvailable } from "expo-pdf-text-extract";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -165,9 +166,42 @@ export default function VaultScreen() {
     }
   }
 
+
+  async function runLocalPdfTextExtract(document: DocumentRecord) {
+    setOcrBusyId(document.id);
+    let temporaryUri: string | null = null;
+    try {
+      if (!isPdfTextExtractAvailable()) {
+        throw new Error("On-device PDF text extraction requires the next SecureID app build. Your PDF was not uploaded to any external service.");
+      }
+      temporaryUri = await downloadDocumentForLocalOcr(document.id);
+      const text = (await extractPdfText(temporaryUri)).trim();
+      if (!text) {
+        throw new Error("No selectable text was found. This appears to be a scanned PDF; scanned-PDF image OCR is not available in this build.");
+      }
+      setOcrPreview({ name: document.name, text });
+    } catch (error: any) {
+      Alert.alert("On-device PDF reading unavailable", error?.message || "Text could not be read from this PDF.");
+    } finally {
+      if (temporaryUri) await FileSystem.deleteAsync(temporaryUri, { idempotent: true }).catch(() => {});
+      setOcrBusyId("");
+    }
+  }
+
   function confirmLocalOcr(document: DocumentRecord) {
+    if (document.mimeType === "application/pdf") {
+      Alert.alert(
+        "Read PDF text on this device?",
+        "SecureID will temporarily download your encrypted vault PDF to this phone and extract its embedded text locally. The PDF and extracted text are not sent to an OCR service or saved to your identity profile. Scanned PDFs without an embedded text layer are not supported yet.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Continue", onPress: () => { void runLocalPdfTextExtract(document); } },
+        ],
+      );
+      return;
+    }
     if (!document.mimeType.startsWith("image/")) {
-      Alert.alert("Image required", "On-device OCR currently supports image documents (JPG and PNG). PDF OCR is not enabled yet.");
+      Alert.alert("Unsupported document", "On-device extraction supports JPG, PNG, and PDF documents.");
       return;
     }
     Alert.alert(
@@ -258,10 +292,10 @@ export default function VaultScreen() {
                 <Pressable onPress={() => openDocument(document)} disabled={!!downloadingId} accessibilityLabel={`Download ${document.name}`} style={styles.actionIcon}>{downloadingId===document.id?<ActivityIndicator color={colors.accent}/>:<Ionicons name="download-outline" size={19} color={colors.accent}/>}</Pressable>
                 <Pressable onPress={() => removeDocument(document)} disabled={!!downloadingId} accessibilityLabel={`Delete ${document.name}`} style={styles.actionIcon}><Ionicons name="trash-outline" size={19} color={colors.danger}/></Pressable>
               </View>
-              {document.mimeType.startsWith("image/") && (
+              {(document.mimeType.startsWith("image/") || document.mimeType === "application/pdf") && (
                 <Pressable onPress={() => confirmLocalOcr(document)} disabled={ocrBusyId === document.id || !!downloadingId} style={styles.ocrButton}>
                   {ocrBusyId === document.id ? <ActivityIndicator color={colors.accent} size="small"/> : <Ionicons name="scan-outline" size={16} color={colors.accent}/>}
-                  <Text style={styles.ocrButtonText}>{ocrBusyId === document.id ? "Reading on this device…" : "Extract text on this device"}</Text>
+                  <Text style={styles.ocrButtonText}>{ocrBusyId === document.id ? "Reading on this device…" : document.mimeType === "application/pdf" ? "Read PDF text on this device" : "Extract text on this device"}</Text>
                 </Pressable>
               )}
               <View style={styles.expiryArea}>
@@ -285,7 +319,7 @@ export default function VaultScreen() {
             <ScrollView style={styles.ocrModalScroll}>
               <Text selectable style={styles.ocrPreviewText}>{ocrPreview?.text || ""}</Text>
             </ScrollView>
-            <Text style={styles.ocrPrivacyNote}>Review the text carefully. OCR can make mistakes. Nothing is automatically saved to your identity profile or sent to SecureID's server.</Text>
+            <Text style={styles.ocrPrivacyNote}>Review the extracted text carefully; extraction can make mistakes. Nothing is automatically saved to your identity profile or sent to the SecureID server.</Text>
             <Pressable onPress={() => setOcrPreview(null)} style={styles.ocrCloseButton}><Text style={styles.ocrCloseText}>Close preview</Text></Pressable>
           </View>
         </View>

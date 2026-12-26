@@ -32,6 +32,7 @@
     "expo-notifications": "~0.32.17",
     "expo-updates": "~29.0.20",
     "expo-ai-kit": "~0.18.2",
+    "expo-pdf-text-extract": "^1.1.0",
     "expo-camera": "~17.0.8"
   },
   "devDependencies": {
