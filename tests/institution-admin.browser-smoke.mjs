@@ -93,7 +93,7 @@ try {
   for (const [label, heading] of modules) {
     await page.getByRole("button", { name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
     if (label === "Admission Review") { await page.getByRole("heading", { name: "Admission applications", exact: true }).waitFor({ state: "visible", timeout: 5000 }); } else { await page.locator("h2").filter({ hasText: heading }).first().waitFor({ state: "visible", timeout: 5000 }); }
-    if (label === "Student Management") { await page.getByRole("heading", { name: "Enroll existing SecureID accounts", exact: true }).waitFor({ state: "visible", timeout: 5000 }); await page.getByLabel("Student account emails").waitFor({ state: "visible" }); }
+    if (label === "Student Management") { await page.getByRole("heading", { name: "Bulk student enrollment · CSV / batch import", exact: true }).waitFor({ state: "visible", timeout: 5000 }); await page.getByLabel("Upload student CSV").waitFor({ state: "visible" }); await page.getByLabel("Student account emails").waitFor({ state: "visible" }); await page.getByRole("button", { name: "Import & enroll student accounts", exact: true }).waitFor({ state: "visible" }); }
   }
 
   if (pageErrors.length) throw new Error("Browser JavaScript errors: " + pageErrors.join("; "));
