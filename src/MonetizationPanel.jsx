@@ -219,7 +219,8 @@ export default function MonetizationPanel() {
           <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.amountPaise === null ? "Not set" : money(item.amountPaise)}</td>
           <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>Institution</td>
           <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status}</td>
-          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.termsReference || "Awaiting agreement"}</td>\n          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status === "pending" ? <><button type="button" className="secondary" disabled={busy} onClick={() => updateAdmissionAssessment(item, "paid")}>Mark received</button> <button type="button" className="secondary" disabled={busy} onClick={() => updateAdmissionAssessment(item, "void")}>Void</button></> : "—"}</td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.termsReference || "Awaiting agreement"}</td>
+          <td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status === "pending" ? <><button type="button" className="secondary" disabled={busy} onClick={() => updateAdmissionAssessment(item, "paid")}>Mark received</button> <button type="button" className="secondary" disabled={busy} onClick={() => updateAdmissionAssessment(item, "void")}>Void</button></> : "—"}</td>
         </tr>)}</tbody>
       </table>
     </div>}
