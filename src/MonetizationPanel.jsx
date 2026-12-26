@@ -26,6 +26,8 @@ export default function MonetizationPanel() {
   const [placementKey, setPlacementKey] = useState("public_home");
   const [creativeText, setCreativeText] = useState("");
   const [destinationUrl, setDestinationUrl] = useState("");
+  const [campaignStartsAt, setCampaignStartsAt] = useState("");
+  const [campaignEndsAt, setCampaignEndsAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -135,9 +137,9 @@ export default function MonetizationPanel() {
     try {
       await api("/api/admin/monetization/sponsorships", {
         method: "POST",
-        body: JSON.stringify({ sponsorName, campaignName, placementLabel: "Sponsored", placementKey, creativeText, destinationUrl, status: "draft" })
+        body: JSON.stringify({ sponsorName, campaignName, placementLabel: "Sponsored", placementKey, creativeText, destinationUrl, startsAt: campaignStartsAt ? new Date(campaignStartsAt).toISOString() : null, endsAt: campaignEndsAt ? new Date(campaignEndsAt).toISOString() : null, status: "draft" })
       });
-      setSponsorName(""); setCampaignName(""); setCreativeText(""); setDestinationUrl("");
+      setSponsorName(""); setCampaignName(""); setCreativeText(""); setDestinationUrl(""); setCampaignStartsAt(""); setCampaignEndsAt("");
       setNotice("Sponsorship saved as draft. It will only be delivered in its selected public placement after you activate it.");
       await load();
     } catch (err) { setError(err.message || "Sponsorship could not be saved."); }
@@ -250,6 +252,8 @@ export default function MonetizationPanel() {
       <label>Public placement<select value={placementKey} onChange={e => setPlacementKey(e.target.value)}><option value="public_home">Public home</option><option value="scholarships_info">Scholarship information</option><option value="institution_directory">Institution directory</option></select></label>
       <label>Sponsored message<input required maxLength={280} value={creativeText} onChange={e => setCreativeText(e.target.value)} placeholder="Short, factual campaign message" /></label>
       <label>Destination URL (HTTPS)<input required type="url" pattern="https://.+" value={destinationUrl} onChange={e => setDestinationUrl(e.target.value)} placeholder="https://example.org/campaign" /></label>
+      <label>Start delivery (optional)<input type="datetime-local" value={campaignStartsAt} onChange={e => setCampaignStartsAt(e.target.value)} /></label>
+      <label>End delivery (optional)<input type="datetime-local" value={campaignEndsAt} onChange={e => setCampaignEndsAt(e.target.value)} /></label>
       <button className="primary" disabled={busy}>Save sponsorship draft</button>
     </form>
     {sponsorships.length > 0 && <div style={{ overflowX: "auto", marginTop: 12 }}><table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
