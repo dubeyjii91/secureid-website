@@ -81,7 +81,7 @@ test("SecureID monetization is owner/MFA-only, paise-based, idempotent and keeps
   const updatedOverview = await (await fetch(base + "/api/admin/monetization/overview",{headers:headers()})).json();
   assert.equal(updatedOverview.totals.paidPaise,15000);
 
-  const sponsor = await fetch(base + "/api/admin/monetization/sponsorships",{method:"POST",headers:headers(),body:JSON.stringify({sponsorName:"Learning Partner",campaignName:"Scholarship Awareness"})});
+  const sponsor = await fetch(base + "/api/admin/monetization/sponsorships",{method:"POST",headers:headers(),body:JSON.stringify({sponsorName:"Learning Partner",campaignName:"Scholarship Awareness",placementKey:"public_home",creativeText:"Learn more about SecureID.",destinationUrl:"https://example.org/secureid"})});
   assert.equal(sponsor.status,201);
   const sponsorData = (await sponsor.json()).sponsorship;
   assert.equal(sponsorData.placementLabel,"Sponsored");
