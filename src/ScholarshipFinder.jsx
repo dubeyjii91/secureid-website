@@ -119,6 +119,29 @@ const CHECKLIST = [
   { id: "bank", title: "Bank / DBT readiness", note: "Check account and Aadhaar seeding only as required. Never enter bank credentials, PINs or OTPs in SecureID." }
 ];
 
+function SponsoredScholarshipPlacement() {
+  const [campaigns, setCampaigns] = useState([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/sponsorships/placements/scholarships_info", { credentials: "omit", signal: controller.signal })
+      .then(response => response.ok ? response.json() : { campaigns: [] })
+      .then(result => setCampaigns(Array.isArray(result.campaigns) ? result.campaigns.slice(0, 3) : []))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+  if (!campaigns.length) return null;
+  return <aside className="panel scholarshipPartnerNote" aria-label="Sponsored scholarship information">
+    <div className="eyebrow">SPONSORED</div>
+    <h2>Partner information</h2>
+    {campaigns.map(campaign => <article key={campaign.id}>
+      <strong>{campaign.label || "Sponsored"}</strong>
+      <h3>{campaign.campaignName}</h3>
+      <p>{campaign.text}</p>
+      <a href={campaign.destinationUrl} target="_blank" rel="noopener noreferrer">Learn more ↗</a>
+    </article>)}
+  </aside>;
+}
+
 function numericThresholdStatus(rawValue, threshold, predicate) {
   if (rawValue === "") return "unknown";
   const value = Number(rawValue);
@@ -298,6 +321,8 @@ export default function ScholarshipFinder() {
           <small>Official links are provided below. Live status must be confirmed on each portal.</small>
         </aside>
       </div>
+
+      <SponsoredScholarshipPlacement />
 
       <section className="panel scholarshipFilters" aria-labelledby="scholarship-filter-title">
         <div className="scholarshipSectionHead">
