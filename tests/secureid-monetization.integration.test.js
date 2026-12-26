@@ -86,6 +86,34 @@ test("SecureID monetization is owner/MFA-only, paise-based, idempotent and keeps
   const sponsorData = (await sponsor.json()).sponsorship;
   assert.equal(sponsorData.placementLabel,"Sponsored");
   assert.equal(sponsorData.status,"draft");
+  const hiddenDraft = await (await fetch(base + "/api/sponsorships/placements/public_home")).json();
+  assert.equal(hiddenDraft.campaigns.length,0,"draft campaigns are never publicly delivered");
+  const invalidPlacement = await fetch(base + "/api/admin/monetization/sponsorships",{
+    method:"POST",headers:headers(),body:JSON.stringify({sponsorName:"Bad",campaignName:"Bad",placementKey:"document_vault",creativeText:"Private targeting",destinationUrl:"https://example.org"})
+  });
+  assert.equal(invalidPlacement.status,400,"private placements are not allowed");
+  const invalidUrl = await fetch(base + "/api/admin/monetization/sponsorships",{
+    method:"POST",headers:headers(),body:JSON.stringify({sponsorName:"Bad",campaignName:"Bad",placementKey:"public_home",creativeText:"Message",destinationUrl:"http://example.org"})
+  });
+  assert.equal(invalidUrl.status,400,"non-HTTPS destinations are rejected");
+  const createdFull = await fetch(base + "/api/admin/monetization/sponsorships",{
+    method:"POST",headers:headers(),body:JSON.stringify({sponsorName:"Learning Partner",campaignName:"Scholarship Awareness",placementKey:"scholarships_info",creativeText:"Explore this scholarship information.",destinationUrl:"https://example.org/scholarship",startsAt:"2026-01-01T00:00:00.000Z",endsAt:"2099-01-01T00:00:00.000Z",notes:"owner private note"})
+  });
+  assert.equal(createdFull.status,201,await createdFull.clone().text());
+  const second = (await createdFull.json()).sponsorship;
+  const activate = await fetch(base+"/api/admin/monetization/sponsorships/"+second.id,{method:"PATCH",headers:headers(),body:JSON.stringify({status:"active"})});
+  assert.equal(activate.status,200);
+  const delivered = await (await fetch(base+"/api/sponsorships/placements/scholarships_info")).json();
+  assert.equal(delivered.campaigns.length,1);
+  assert.equal(delivered.campaigns[0].label,"Sponsored");
+  assert.equal(delivered.campaigns[0].text,"Explore this scholarship information.");
+  assert.equal(Object.hasOwn(delivered.campaigns[0],"sponsorName"),false);
+  assert.equal(Object.hasOwn(delivered.campaigns[0],"notes"),false);
+  assert.equal((await fetch(base+"/api/sponsorships/placements/document_vault")).status,404);
+  const pause = await fetch(base+"/api/admin/monetization/sponsorships/"+second.id,{method:"PATCH",headers:headers(),body:JSON.stringify({status:"paused"})});
+  assert.equal(pause.status,200);
+  const pausedFeed = await (await fetch(base+"/api/sponsorships/placements/scholarships_info")).json();
+  assert.equal(pausedFeed.campaigns.length,0,"paused campaigns stop appearing");
   const sponsorships = await (await fetch(base + "/api/admin/monetization/sponsorships",{headers:headers()})).json();
-  assert.equal(sponsorships.sponsorships.length,1);
+  assert.equal(sponsorships.sponsorships.length,2);
 });
