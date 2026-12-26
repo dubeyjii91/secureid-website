@@ -23,6 +23,9 @@ export default function MonetizationPanel() {
   const [description, setDescription] = useState("");
   const [sponsorName, setSponsorName] = useState("");
   const [campaignName, setCampaignName] = useState("");
+  const [placementKey, setPlacementKey] = useState("public_home");
+  const [creativeText, setCreativeText] = useState("");
+  const [destinationUrl, setDestinationUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -132,10 +135,10 @@ export default function MonetizationPanel() {
     try {
       await api("/api/admin/monetization/sponsorships", {
         method: "POST",
-        body: JSON.stringify({ sponsorName, campaignName, placementLabel: "Sponsored", status: "draft" })
+        body: JSON.stringify({ sponsorName, campaignName, placementLabel: "Sponsored", placementKey, creativeText, destinationUrl, status: "draft" })
       });
-      setSponsorName(""); setCampaignName("");
-      setNotice("Sponsorship saved as draft. It is not displayed to users or sold automatically.");
+      setSponsorName(""); setCampaignName(""); setCreativeText(""); setDestinationUrl("");
+      setNotice("Sponsorship saved as draft. It will only be delivered in its selected public placement after you activate it.");
       await load();
     } catch (err) { setError(err.message || "Sponsorship could not be saved."); }
     finally { setBusy(false); }
@@ -145,7 +148,7 @@ export default function MonetizationPanel() {
     setBusy(true); setError(""); setNotice("");
     try {
       await api("/api/admin/monetization/sponsorships/" + encodeURIComponent(item.id), { method: "PATCH", body: JSON.stringify({ status }) });
-      setNotice("Sponsorship status updated. Sponsored content delivery is not enabled in this release.");
+      setNotice(status === "active" ? "Campaign activated. It can now appear in its public placement during its schedule." : "Campaign delivery paused or ended.");
       await load();
     } catch (err) { setError(err.message || "Sponsorship could not be updated."); }
     finally { setBusy(false); }
@@ -162,7 +165,7 @@ export default function MonetizationPanel() {
         <article className="panel"><div className="eyebrow dark">RECEIVED · MANUAL RECORDS</div><h3>{money(overview.totals.paidPaise)}</h3><small>{overview.totals.paidCount} entries marked paid</small></article>
         <article className="panel"><div className="eyebrow dark">PENDING</div><h3>{money(overview.totals.pendingPaise)}</h3><small>Not collected or gateway-confirmed</small></article>
         <article className="panel"><div className="eyebrow dark">DOCUMENT STORAGE</div><h3>{(overview.storage.bytes / (1024 ** 3)).toFixed(3)} GB</h3><small>{overview.storage.documents} active documents · usage only, not a quota</small></article>
-        <article className="panel"><div className="eyebrow dark">SPONSORSHIPS</div><h3>{overview.sponsorships.active} active</h3><small>{overview.sponsorships.total} records · delivery not enabled</small></article>
+        <article className="panel"><div className="eyebrow dark">SPONSORSHIPS</div><h3>{overview.sponsorships.active} active</h3><small>{overview.sponsorships.total} campaign records</small></article>
       </div>
     </>}
     <h4>Institution plan catalogue · draft proposals</h4>
@@ -240,15 +243,18 @@ export default function MonetizationPanel() {
       <tbody>{entries.map(entry => <tr key={entry.id}><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{entry.description}<br/><small>{entry.institutionName || "No institution"} · {date(entry.createdAt)}</small></td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{entry.category.replaceAll("_", " ")}</td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{money(entry.amountPaise)}</td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{entry.status}</td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{entry.status === "pending" ? <><button className="secondary" disabled={busy} onClick={() => updateEntry(entry, "paid")}>Mark received</button> <button className="secondary" disabled={busy} onClick={() => updateEntry(entry, "void")}>Void</button></> : "—"}</td></tr>)}</tbody>
       </table></div>}
     <h4>Sponsorship management</h4>
-    <p><small>Every future placement must be visibly labelled Sponsored. Never target ads using private identity documents or sensitive personal information.</small></p>
+    <p><small>Only generic campaigns appear in public information pages. Every placement is labelled Sponsored; delivery never targets users using identity documents, student records or sensitive personal information. Campaigns must use HTTPS destinations and can be paused immediately.</small></p>
     <form onSubmit={createSponsorship} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
       <label>Sponsor name<input required maxLength={120} value={sponsorName} onChange={e => setSponsorName(e.target.value)} /></label>
       <label>Campaign name<input required maxLength={120} value={campaignName} onChange={e => setCampaignName(e.target.value)} /></label>
+      <label>Public placement<select value={placementKey} onChange={e => setPlacementKey(e.target.value)}><option value="public_home">Public home</option><option value="scholarships_info">Scholarship information</option><option value="institution_directory">Institution directory</option></select></label>
+      <label>Sponsored message<input required maxLength={280} value={creativeText} onChange={e => setCreativeText(e.target.value)} placeholder="Short, factual campaign message" /></label>
+      <label>Destination URL (HTTPS)<input required type="url" pattern="https://.+" value={destinationUrl} onChange={e => setDestinationUrl(e.target.value)} placeholder="https://example.org/campaign" /></label>
       <button className="primary" disabled={busy}>Save sponsorship draft</button>
     </form>
     {sponsorships.length > 0 && <div style={{ overflowX: "auto", marginTop: 12 }}><table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-      <thead><tr><th style={{ padding: 8 }}>Sponsor / campaign</th><th style={{ padding: 8 }}>Label</th><th style={{ padding: 8 }}>Status</th><th style={{ padding: 8 }}>Action</th></tr></thead>
-      <tbody>{sponsorships.map(item => <tr key={item.id}><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.sponsorName}<br/><small>{item.campaignName}</small></td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.placementLabel}</td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status}</td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status === "draft" || item.status === "paused" ? <button className="secondary" disabled={busy} onClick={() => updateSponsorship(item, "active")}>Activate record</button> : item.status === "active" ? <button className="secondary" disabled={busy} onClick={() => updateSponsorship(item, "paused")}>Pause</button> : "—"}</td></tr>)}</tbody>
+      <thead><tr><th style={{ padding: 8 }}>Sponsor / campaign</th><th style={{ padding: 8 }}>Placement</th><th style={{ padding: 8 }}>Label</th><th style={{ padding: 8 }}>Status</th><th style={{ padding: 8 }}>Action</th></tr></thead>
+      <tbody>{sponsorships.map(item => <tr key={item.id}><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.sponsorName}<br/><small>{item.campaignName}</small></td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.placementKey?.replaceAll("_", " ") || "public home"}<br/><small>{item.creativeText}</small></td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.placementLabel}</td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status}<br/><small>{date(item.startsAt)} – {date(item.endsAt)}</small></td><td style={{ padding: 8, borderTop: "1px solid var(--border,#ddd)" }}>{item.status === "draft" || item.status === "paused" ? <button className="secondary" disabled={busy} onClick={() => updateSponsorship(item, "active")}>Activate delivery</button> : item.status === "active" ? <button className="secondary" disabled={busy} onClick={() => updateSponsorship(item, "paused")}>Pause delivery</button> : "—"}</td></tr>)}</tbody>
       </table></div>}
     <p><small>Billing mode: {overview?.billingMode || "loading"} · Live payments: disabled · No external payment provider connected.</small></p>
     <button type="button" className="secondary" onClick={load} disabled={busy}>Refresh revenue data</button>
