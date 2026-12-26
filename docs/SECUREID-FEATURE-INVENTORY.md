@@ -85,3 +85,9 @@ Owner-only and MFA-protected controls include:
 
 ## Change-control rule
 When a feature is added, changed or removed, update the implementation, tests and this inventory in the same pull request. Mark a feature **production**, **membership/role-gated**, **provider-dependent**, **in review**, or **not implemented** accurately. Never list a draft PR or an unconfigured integration as a live production feature.
+
+
+### Sponsorship placement delivery controls
+- Owner-created campaigns support only generic public-home, scholarship-information and institution-directory placements. Private identity, document-vault, student-record and sensitive-data targeting is not supported.
+- Campaigns require a visible “Sponsored” label, approved short copy and HTTPS destination. They remain drafts until the Owner activates delivery; pause/ended states immediately suppress public delivery.
+- Public placement feeds return at most three active campaigns within their schedule and expose no sponsor notes or user-specific data. No tracking pixels, behavioral targeting or payment gateway is enabled.
