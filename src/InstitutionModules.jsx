@@ -56,6 +56,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
   const institutionLabel=isSchool?"School":isUniversity?"University":"College";
   const [tab,setTab]=useState("Overview");
   const [students,setStudents]=useState([]);
+  const [studentPagination,setStudentPagination]=useState(null);
   const [admissionApplications,setAdmissionApplications]=useState([]);
   const [admissionPagination,setAdmissionPagination]=useState(null);
   const [admissionFilter,setAdmissionFilter]=useState("open");
@@ -93,7 +94,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
     setBusy(true);setError("");
     try {
       const [s,st,f,c,e,o,t,sec,refundData,admissionData]=await Promise.all([
-        api(`/api/institutions/${encodeURIComponent(institutionId)}/students`,{cache:"no-store"}),
+        api(`/api/institutions/${encodeURIComponent(institutionId)}/students?page=1&pageSize=100`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/staff`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/finance`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/courses`,{cache:"no-store"}),
@@ -104,11 +105,20 @@ export default function InstitutionModules({ institutionId, institutionName="", 
         api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/refunds`,{cache:"no-store"}).catch(()=>({payments:[],refunds:[],canRequest:false,canReview:false})),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/admission-requests?page=1&pageSize=50&status=open`,{cache:"no-store"}).catch(()=>({applications:[],pagination:null}))
       ]);
-      setStudents(s.students||[]);setCanManageStudents(!!s.canManage);setAdmissionApplications(admissionData.applications||[]);setAdmissionPagination(admissionData.pagination||null);setAdmissionFilter("open");setCanReviewAdmissions(admissionData.success!==false&&Array.isArray(admissionData.applications));setProfileDrafts(Object.fromEntries((s.students||[]).map(item=>[item.userId,{studentNumber:item.studentNumber||"",department:item.department||"",program:item.program||"",academicYear:item.academicYear||"",status:item.status||"active",statusReason:""}])));setStaff(st.staff||[]);setInvoices(f.invoices||[]);setRefundPayments(refundData.payments||[]);setRefundRequests(refundData.refunds||[]);setCanRequestRefund(!!refundData.canRequest);setCanReviewRefunds(!!refundData.canReview);setCourses(c.courses||[]);setEnrollments(e.enrollments||[]);setSections(sec.sections||[]);setOverview(o.overview||null);setTimetable(t.entries||[]);
+      setStudents(s.students||[]);setStudentPagination(s.pagination||null);setCanManageStudents(!!s.canManage);setAdmissionApplications(admissionData.applications||[]);setAdmissionPagination(admissionData.pagination||null);setAdmissionFilter("open");setCanReviewAdmissions(admissionData.success!==false&&Array.isArray(admissionData.applications));setProfileDrafts(Object.fromEntries((s.students||[]).map(item=>[item.userId,{studentNumber:item.studentNumber||"",department:item.department||"",program:item.program||"",academicYear:item.academicYear||"",status:item.status||"active",statusReason:""}])));setStaff(st.staff||[]);setInvoices(f.invoices||[]);setRefundPayments(refundData.payments||[]);setRefundRequests(refundData.refunds||[]);setCanRequestRefund(!!refundData.canRequest);setCanReviewRefunds(!!refundData.canReview);setCourses(c.courses||[]);setEnrollments(e.enrollments||[]);setSections(sec.sections||[]);setOverview(o.overview||null);setTimetable(t.entries||[]);
       const firstCourse=(c.courses||[])[0];
       if(firstCourse){setAssessmentForm(v=>({...v,courseId:v.courseId||firstCourse.id}));const a=await api(`/api/institutions/${encodeURIComponent(institutionId)}/courses/${encodeURIComponent(firstCourse.id)}/assessments`,{cache:"no-store"});setAssessments(a.assessments||[]);}else setAssessments([]);
     } catch(err){setError(err.message||"Institution modules could not be loaded.");}
     finally{setBusy(false);}
+  }
+  async function loadMoreStudents(){
+    if(!institutionId||!studentPagination?.hasMore)return;
+    try{
+      const page=studentPagination.page+1;
+      const result=await api(`/api/institutions/${encodeURIComponent(institutionId)}/students?page=${page}&pageSize=100`,{cache:"no-store"});
+      setStudents(current=>[...current,...(result.students||[])]);
+      setStudentPagination(result.pagination||null);
+    }catch(err){setError(err.message||"More students could not be loaded.");}
   }
   async function loadAdmissions(page=1,status=admissionFilter,append=false){
     if(!institutionId)return;
@@ -195,7 +205,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
     </div>}
     {busy&&<p>Loading / saving securely…</p>}
     {tab==="Admissions"&&<InstitutionAdmissions applications={admissionApplications} canReview={canReviewAdmissions} reviewAdmission={reviewAdmission} busy={busy} pagination={admissionPagination} onFilterChange={status=>loadAdmissions(1,status,false)} onLoadMore={()=>loadAdmissions((admissionPagination?.page||1)+1,admissionFilter,true)}/>}
-    {tab==="Students"&&<InstitutionStudents institutionId={institutionId} institutionType={institutionType} canManageStudents={canManageStudents} students={students} profileDrafts={profileDrafts} setProfileDrafts={setProfileDrafts} saveStudentProfile={saveStudentProfile} promoteStudent={promoteStudent} busy={busy} refreshStudents={load}/>}
+    {tab==="Students"&&<InstitutionStudents institutionId={institutionId} institutionType={institutionType} canManageStudents={canManageStudents} students={students} profileDrafts={profileDrafts} setProfileDrafts={setProfileDrafts} saveStudentProfile={saveStudentProfile} promoteStudent={promoteStudent} busy={busy} refreshStudents={load} pagination={studentPagination} loadMoreStudents={loadMoreStudents}/>}
     {tab==="Staff"&&<InstitutionStaff institutionId={institutionId} staff={staff} staffForm={staffForm} setStaffForm={setStaffForm} saveStaff={saveStaff} busy={busy} run={run}/>}
     {tab==="Finance"&&<InstitutionFinance students={students} invoiceForm={invoiceForm} setInvoiceForm={setInvoiceForm} saveInvoice={saveInvoice} invoices={invoices} money={money} paymentForm={paymentForm} setPaymentForm={setPaymentForm} receivePayment={receivePayment} createOnlinePaymentLink={createOnlinePaymentLink} refundPayments={refundPayments} refundRequests={refundRequests} canRequestRefund={canRequestRefund} canReviewRefunds={canReviewRefunds} requestRefund={requestRefund} reviewRefund={reviewRefund} busy={busy}/>}
     {tab==="Academics"&&<InstitutionAcademics institutionType={institutionType} sections={sections} sectionForm={sectionForm} setSectionForm={setSectionForm} saveSection={saveSection} enrollments={enrollments} enrollmentForm={enrollmentForm} setEnrollmentForm={setEnrollmentForm} saveEnrollment={saveEnrollment} withdrawEnrollment={withdrawEnrollment} courses={courses} courseForm={courseForm} setCourseForm={setCourseForm} saveCourse={saveCourse} attendanceForm={attendanceForm} setAttendanceForm={setAttendanceForm} markAttendance={markAttendance} students={students} staff={staff} timetable={timetable} timetableForm={timetableForm} setTimetableForm={setTimetableForm} saveTimetableEntry={saveTimetableEntry} deleteTimetableEntry={deleteTimetableEntry} assessmentForm={assessmentForm} setAssessmentForm={setAssessmentForm} loadAssessments={loadAssessments} saveAssessment={saveAssessment} assessments={assessments} resultForm={resultForm} setResultForm={setResultForm} saveResult={saveResult} busy={busy}/>}
