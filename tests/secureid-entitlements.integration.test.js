@@ -100,6 +100,13 @@ test("institution storage quotas are metered and admission approval creates inst
   const paidResult = await paidAssessment.json();
   assert.equal(paidResult.status,"paid");
   assert.equal(paidResult.collectionEnabled,false);
+  assert.ok(paidResult.ledgerEntryId);
+  const linkedLedger = database.prepare("SELECT category,status,amount_paise,institution_id,idempotency_key FROM secureid_financial_entries WHERE id=?").get(paidResult.ledgerEntryId);
+  assert.equal(linkedLedger.category,"admission_service_fee");
+  assert.equal(linkedLedger.status,"paid");
+  assert.equal(linkedLedger.amount_paise,250000);
+  assert.equal(linkedLedger.institution_id,"college-a");
+  assert.equal(linkedLedger.idempotency_key,"admission-assessment-"+assessmentId);
   const duplicateSettlement = await fetch(base+"/api/admin/monetization/admission-fee-assessments/"+assessmentId,{
     method:"PATCH",headers:ownerHeaders,body:JSON.stringify({status:"paid"})
   });
@@ -116,8 +123,11 @@ test("institution storage quotas are metered and admission approval creates inst
   assert.equal(voidAssessment.status,200,await voidAssessment.clone().text());
   assert.equal((await voidAssessment.json()).status,"void");
   assert.equal(database.prepare("SELECT COUNT(*) AS count FROM secureid_entitlements_audit WHERE action IN ('admission_fee_assessment_paid','admission_fee_assessment_void')").get().count,2);
-  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM secureid_financial_entries").get().count,0,
-    "settling an assessment records institution accounting status but does not create a gateway payment or duplicate ledger entry");
+  assert.equal(database.prepare("SELECT COUNT(*) AS count FROM secureid_financial_entries").get().count,1,
+    "only the manually received assessment creates one linked ledger entry; void creates none");
+  const revenueOverview = await (await fetch(base+"/api/admin/monetization/overview",{headers:{"x-user":"owner","x-role":"owner"}})).json();
+  assert.equal(revenueOverview.totals.paidPaise,250000);
+  assert.equal(revenueOverview.livePaymentsEnabled,false);
 
   const forbidden = await fetch(base+"/api/admin/monetization/admission-fee-assessments",{headers:{"x-user":"student"}});
   assert.equal(forbidden.status,403);
