@@ -205,23 +205,45 @@ export function registerSecureIdEntitlements({ app, database, requireAuth, requi
       const status = clean(req.body?.status, 20);
       if (!["paid", "void"].includes(status)) return fail(res, 400, "A pending admission fee assessment can only be marked paid or void.");
       const assessment = database.prepare(`
-        SELECT id,status,institution_id AS institutionId,amount_paise AS amountPaise,
-          admission_request_id AS admissionRequestId,terms_reference AS termsReference
+        SELECT id,status,institution_id AS institutionId,student_user_id AS studentUserId,
+          amount_paise AS amountPaise,admission_request_id AS admissionRequestId,terms_reference AS termsReference
         FROM secureid_admission_fee_assessments WHERE id=?
       `).get(assessmentId);
       if (!assessment) return fail(res, 404, "Admission fee assessment was not found.");
       if (assessment.status !== "pending") return fail(res, 409, "Only pending admission fee assessments can be settled or voided.");
+      const amountPaise = Number(assessment.amountPaise);
+      if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) return fail(res, 409, "This assessment has no valid agreed amount and cannot be settled.");
       const timestamp = now();
-      const changed = database.prepare(`
-        UPDATE secureid_admission_fee_assessments SET status=?,updated_at=?
-        WHERE id=? AND status='pending'
-      `).run(status, timestamp, assessmentId);
-      if (changed.changes !== 1) return fail(res, 409, "Admission fee assessment was updated by another request.");
-      database.prepare("INSERT INTO secureid_entitlements_audit(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
-        .run(id(), req.user.id, "admission_fee_assessment_" + status, "admission_fee_assessment", assessmentId,
-          JSON.stringify({ admissionRequestId: assessment.admissionRequestId, institutionId: assessment.institutionId, amountPaise: Number(assessment.amountPaise), termsReference: assessment.termsReference }), timestamp);
+      const ledgerEntryId = status === "paid" ? id() : null;
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        const changed = database.prepare(`
+          UPDATE secureid_admission_fee_assessments SET status=?,updated_at=?
+          WHERE id=? AND status='pending'
+        `).run(status, timestamp, assessmentId);
+        if (changed.changes !== 1) {
+          database.exec("ROLLBACK");
+          return fail(res, 409, "Admission fee assessment was updated by another request.");
+        }
+        if (status === "paid") {
+          database.prepare(`
+            INSERT INTO secureid_financial_entries
+              (id,category,status,amount_paise,currency,institution_id,student_user_id,reference,description,idempotency_key,created_by,created_at,paid_at)
+            VALUES(?,'admission_service_fee','paid',?,'INR',?,?,?,?,?,?,?,?)
+          `).run(ledgerEntryId, amountPaise, assessment.institutionId, assessment.studentUserId,
+            assessment.termsReference, "Manually received institution admission service fee for approved request " + assessment.admissionRequestId,
+            "admission-assessment-" + assessmentId, req.user.id, timestamp, timestamp);
+        }
+        database.prepare("INSERT INTO secureid_entitlements_audit(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
+          .run(id(), req.user.id, "admission_fee_assessment_" + status, "admission_fee_assessment", assessmentId,
+            JSON.stringify({ admissionRequestId: assessment.admissionRequestId, institutionId: assessment.institutionId, amountPaise, termsReference: assessment.termsReference, ledgerEntryId }), timestamp);
+        database.exec("COMMIT");
+      } catch (error) {
+        try { database.exec("ROLLBACK"); } catch {}
+        throw error;
+      }
       res.setHeader("Cache-Control", "private, no-store");
-      return res.json({ success: true, assessmentId, status, amountPaise: Number(assessment.amountPaise), currency: "INR", collectionEnabled: false, paymentGatewayUsed: false });
+      return res.json({ success: true, assessmentId, status, amountPaise, currency: "INR", ledgerEntryId, collectionEnabled: false, paymentGatewayUsed: false });
     } catch (error) { next(error); }
   });
 
