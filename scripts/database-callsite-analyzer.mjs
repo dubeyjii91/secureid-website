@@ -52,5 +52,5 @@ export function formatDatabaseInventoryReport(report) {
     }
   }
   lines.push("", "Scope: " + report.scope, report.safety);
-  return lines.join("\\n");
+  return lines.join("\n");
 }
