@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "SecureID Universal SmartFill",
+  "version": "1.0.0",
+  "description": "Fill supported third-party web forms with user-approved SecureID profile data.",
+  "minimum_chrome_version": "102",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "SecureID SmartFill",
+    "default_popup": "popup.html"
+  }
+}
