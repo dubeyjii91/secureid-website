@@ -17,6 +17,7 @@ This is a Manifest V3 Chrome extension for user-triggered assistance on third-pa
 4. Check the additional browser-sharing consent and choose **Send approved data to browser assistant**.
 5. Open the third-party form, open the extension popup, and choose **Scan and fill this website**.
 6. Review every suggested match, select the fields to apply, and inspect the completed form yourself.
+7. For a document upload, download the file from SecureID Vault, open the extension on the destination page, choose **Find document upload fields**, select the matching upload field, choose the downloaded PDF/PNG/JPEG, and click **Attach selected document**. The extension attaches only the file you explicitly selected.
 
 ## Security boundaries
 
@@ -27,9 +28,10 @@ This is a Manifest V3 Chrome extension for user-triggered assistance on third-pa
 - Password, OTP, CAPTCHA, payment, bank, PIN, file, checkbox, and radio controls are excluded from automatic field matching.
 - The extension never clicks Submit, bypasses CAPTCHA/OTP, or performs payments.
 - It does not send form contents or page data back to SecureID.
+- File attachment requires the user to select a local file (for example, a file just downloaded from SecureID Vault). The extension supports PDF/PNG/JPEG files up to 15 MB and uses the page's native file input; websites may still reject scripted assignment, in which case use the normal file picker.
 
 ## Current first-release boundary
 
 This release assists with matching and filling supported text, date, email, telephone, number, and select fields. It detects document file-upload controls but does not programmatically attach Vault files yet. Users download the required document from SecureID Vault and attach it manually. Custom controls, cross-origin embedded forms, and sites that block extension injection may require manual entry.
 
-Document-file transfer is a separate next implementation stage; the browser security model prevents a normal website from setting a user's file picker selection. Any future file-transfer implementation must use an explicit user-selected file and browser-supported extension APIs, not a QR/link pretending to upload a file.
+Directly setting a file picker from a website is blocked by browser security. The extension therefore requires an explicit user-selected local file and uses browser extension APIs to attach it to a compatible file input. It cannot fetch private Vault documents by share URL or silently select files. Some sites reject this operation and require the normal file picker.
