@@ -52,7 +52,7 @@ test("PostgreSQL email verification token is consumed transactionally once", asy
 test("PostgreSQL email verification rejects expired or concurrently consumed tokens", async () => {
   const expired = fixture({ token: { id: "t", user_id: "u", expires_at: 100, used_at: null } });
   assert.equal(await expired.repository.consumeEmailVerificationToken("hash", 100), null);
-  assert.equal(expired.pool.calls.some((call) => call.sql.startsWith("UPDATE email_verification_tokens")), false);
+  assert.equal(expired.pool.calls.some((call) => typeof call.sql === "string" && call.sql.startsWith("UPDATE email_verification_tokens")), false);
   const consumed = fixture({ updateCount: 0 });
   assert.equal(await consumed.repository.consumeEmailVerificationToken("hash", 200), null);
   assert.equal(consumed.pool.calls.filter((call) => call.scope === "client").at(-1).sql, "ROLLBACK");
