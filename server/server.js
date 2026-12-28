@@ -1483,9 +1483,7 @@ app.post("/api/auth/resend-verification", enforceSameOrigin, perIpAuthLimit, per
       return res.json({ success: true, message: "If an account exists, a verification email has been sent." });
     }
 
-    const state = database.prepare(
-      "SELECT verified_at FROM email_verification_state WHERE user_id = ?"
-    ).get(user.id);
+    const state = await userAccountRepository.getEmailVerificationState(user.id);
 
     if (state?.verified_at) {
       return res.json({ success: true, message: "Email is already verified." });
@@ -1511,9 +1509,7 @@ app.post("/api/auth/forgot-password", enforceSameOrigin, perIpAuthLimit, perAcco
       return res.json({ success: true, message: "If an account exists, a password reset email has been sent." });
     }
 
-    const user = database.prepare(
-      "SELECT id, email FROM users WHERE email = ? COLLATE NOCASE LIMIT 1"
-    ).get(email);
+    const user = await userAccountRepository.findByEmail(email);
 
     if (!user) {
       return res.json({ success: true, message: "If an account exists, a password reset email has been sent." });
