@@ -31,6 +31,16 @@ const labels = {
   "professional.job_title": "Job title",
   "professional.employer": "Employer",
   "professional.experience": "Experience",
+  "family.father_name": "Father’s name",
+  "family.mother_name": "Mother’s name",
+  "family.guardian_name": "Guardian’s name",
+  "family.guardian_relationship": "Guardian relationship",
+  "family.spouse_name": "Spouse name",
+  "family.emergency_contact_name": "Emergency contact name",
+  "family.emergency_contact_relationship": "Emergency contact relationship",
+  "family.emergency_contact_phone": "Emergency contact phone",
+  "personal.nationality": "Nationality",
+  "personal.place_of_birth": "Place of birth",
 };
 
 const sensitiveControl = /otp|one.?time|password|passcode|(^|[^a-z])pin([^a-z]|$)|captcha|cvv|security.?code|verification.?code/i;

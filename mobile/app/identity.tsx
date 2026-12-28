@@ -17,6 +17,16 @@ const fields: Array<{ key: keyof IdentityProfile; label: string; placeholder: st
   { key: "college", label: "College / Institution", placeholder: "Institution name" },
   { key: "studentId", label: "Student ID", placeholder: "Student ID reference" },
   { key: "governmentId", label: "Government ID (optional)", placeholder: "Avoid storing full sensitive numbers unless necessary", secure: true },
+  { key: "fatherName", label: "Father’s name", placeholder: "Enter father’s full name" },
+  { key: "motherName", label: "Mother’s name", placeholder: "Enter mother’s full name" },
+  { key: "guardianName", label: "Guardian’s name", placeholder: "Enter guardian’s full name" },
+  { key: "guardianRelationship", label: "Guardian relationship", placeholder: "e.g. Uncle, Aunt, Legal guardian" },
+  { key: "spouseName", label: "Spouse name (optional)", placeholder: "Enter spouse’s full name" },
+  { key: "emergencyContactName", label: "Emergency contact name", placeholder: "Enter emergency contact’s name" },
+  { key: "emergencyContactRelationship", label: "Emergency contact relationship", placeholder: "e.g. Parent, sibling, friend" },
+  { key: "emergencyContactPhone", label: "Emergency contact phone", placeholder: "Enter emergency phone number", keyboardType: "phone-pad" },
+  { key: "nationality", label: "Nationality", placeholder: "e.g. Indian" },
+  { key: "placeOfBirth", label: "Place of birth", placeholder: "City, state, country" },
 ];
 
 export default function IdentityProfileScreen() {

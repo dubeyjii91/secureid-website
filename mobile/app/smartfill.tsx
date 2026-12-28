@@ -13,6 +13,11 @@ const FIELDS = [
   ["address.full", "Full address"], ["education.institution", "Institution / college"],
   ["identity.student_id", "Student ID"], ["identity.identity_id", "SecureID identity ID"],
   ["identity.government_id", "Government ID"],
+  ["family.father_name", "Father’s name"], ["family.mother_name", "Mother’s name"],
+  ["family.guardian_name", "Guardian’s name"], ["family.guardian_relationship", "Guardian relationship"],
+  ["family.spouse_name", "Spouse name"], ["family.emergency_contact_name", "Emergency contact name"],
+  ["family.emergency_contact_relationship", "Emergency contact relationship"], ["family.emergency_contact_phone", "Emergency contact phone"],
+  ["personal.nationality", "Nationality"], ["personal.place_of_birth", "Place of birth"],
 ] as const;
 
 export default function SmartFillScreen() {
@@ -38,6 +43,16 @@ export default function SmartFillScreen() {
         "identity.student_id": profile.studentId || "",
         "identity.identity_id": profile.identityId || "",
         "identity.government_id": profile.governmentId || "",
+        "family.father_name": profile.fatherName || "",
+        "family.mother_name": profile.motherName || "",
+        "family.guardian_name": profile.guardianName || "",
+        "family.guardian_relationship": profile.guardianRelationship || "",
+        "family.spouse_name": profile.spouseName || "",
+        "family.emergency_contact_name": profile.emergencyContactName || "",
+        "family.emergency_contact_relationship": profile.emergencyContactRelationship || "",
+        "family.emergency_contact_phone": profile.emergencyContactPhone || "",
+        "personal.nationality": profile.nationality || "",
+        "personal.place_of_birth": profile.placeOfBirth || "",
       };
       setValues(map);
     }).catch((error:any) => setMessage(error?.message || "Identity profile could not be loaded."));

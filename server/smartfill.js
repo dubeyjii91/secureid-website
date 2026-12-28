@@ -45,6 +45,16 @@ const FIELDS = new Set([
   "professional.job_title",
   "professional.employer",
   "professional.experience",
+  "family.father_name",
+  "family.mother_name",
+  "family.guardian_name",
+  "family.guardian_relationship",
+  "family.spouse_name",
+  "family.emergency_contact_name",
+  "family.emergency_contact_relationship",
+  "family.emergency_contact_phone",
+  "personal.nationality",
+  "personal.place_of_birth",
 ]);
 
 const PROFILE = {
@@ -58,6 +68,16 @@ const PROFILE = {
   "identity.student_id": "studentId",
   "identity.identity_id": "identityId",
   "identity.government_id": "governmentId",
+  "family.father_name": "fatherName",
+  "family.mother_name": "motherName",
+  "family.guardian_name": "guardianName",
+  "family.guardian_relationship": "guardianRelationship",
+  "family.spouse_name": "spouseName",
+  "family.emergency_contact_name": "emergencyContactName",
+  "family.emergency_contact_relationship": "emergencyContactRelationship",
+  "family.emergency_contact_phone": "emergencyContactPhone",
+  "personal.nationality": "nationality",
+  "personal.place_of_birth": "placeOfBirth",
 };
 
 const clean = (value, max = 160) => String(value ?? "").trim().slice(0, max);
