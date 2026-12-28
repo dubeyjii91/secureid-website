@@ -45,9 +45,11 @@ test("PostgreSQL guardian creation commits guardian and audit in one transaction
   const repository=createPostgresStudentLifecycleRepository(pool);
   await repository.createGuardian({guardianId:"g1",auditId:"a1",institutionId:"college-1",studentUserId:"student-1",actorUserId:"admin-1",value:{fullName:"Parent",relationship:"parent",email:"parent@example.test",phone:null,isPrimary:1},timestamp:"2026-01-01T00:00:00.000Z"});
   const sql=pool.calls.filter(item=>item.scope==="client").map(item=>item.sql);
-  assert.deepEqual(sql,["BEGIN",sql[1],"COMMIT"]);
+  assert.equal(sql.length,4);
+  assert.equal(sql[0],"BEGIN");
+  assert.equal(sql[3],"COMMIT");
   assert.match(sql[1],/INSERT INTO institution_student_guardians/);
-  assert.match(sql[2-1],/INSERT INTO institution_student_guardians/);
+  assert.match(sql[2],/INSERT INTO institution_student_lifecycle_audit/);
   assert.equal(pool.calls.at(-1).scope,"release");
 });
 
