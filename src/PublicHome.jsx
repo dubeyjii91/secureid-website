@@ -162,12 +162,12 @@ export default function PublicHome({ onLogin, onRegister, onLegal }) {
   const openFeature = (feature, group) => {
     window.history.pushState({}, "", `/features/${featureSlug(feature[0])}`);
     setSelectedFeature({ feature, group });
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: 0, behavior: "auto" });
   };
   const closeFeature = () => {
     window.history.pushState({}, "", "/");
     setSelectedFeature(null);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: 0, behavior: "auto" });
   };
   const visibleInstitutions = useMemo(() => {
     const query = institutionQuery.trim().toLowerCase();
