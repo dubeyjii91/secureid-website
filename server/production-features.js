@@ -9,6 +9,7 @@ import { fileTypeFromBuffer } from "file-type";
 import { enforceShareRateLimit } from "./share-rate-limit.js";
 import { registerInstitutionModules } from "./institution-modules.js";
 import { createInstitutionAccessRepository } from "./repositories/institution-access-repository.js";
+import { createStudentLifecycleRepository } from "./repositories/student-lifecycle-repository.js";
 import { registerInstitutionHR } from "./institution-hr.js";
 import { registerInstitutionOperations } from "./institution-operations.js";
 import { registerParentPortal } from "./parent-portal.js";
@@ -119,6 +120,7 @@ export function registerProductionFeatures({
   ensureSecurityNotification
 }){
   const institutionAccessRepository = createInstitutionAccessRepository(database);
+  const studentLifecycleRepository = createStudentLifecycleRepository(database);
   // Institution APIs carry private student, academic, hostel and financial records.
   // Apply no-store before registering routes so success and error responses are non-cacheable.
   app.use("/api/institutions", (req,res,next) => {
@@ -3383,7 +3385,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
   registerInstitutionOperations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, encryptValue: value => jsonEncrypt(value,key), decryptValue: value => jsonDecrypt(value,key) });
   registerParentPortal({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionFeeRefunds({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
-  registerInstitutionStudentLifecycle({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync: (userId, institutionId) => institutionAccessRepository.getMembership(userId, institutionId), hasInstitutionFeature });
+  registerInstitutionStudentLifecycle({ app, database, studentLifecycleRepository, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync: (userId, institutionId) => institutionAccessRepository.getMembership(userId, institutionId), hasInstitutionFeature });
   registerInstitutionQueue({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionLibrary({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionExaminations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
