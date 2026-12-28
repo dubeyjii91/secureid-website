@@ -100,7 +100,7 @@ Do not replace `DatabaseSync` with a PostgreSQL client as a one-step edit. The c
 | Read-only SQLite schema/integrity preflight | Implemented in source |
 | Conservative SQLite-to-PostgreSQL type suggestion inventory | Implemented in source; suggestions require manual review |
 | SQLite schema inventory and dependency ordering | Implemented in source |
-| Async session, rate-limit and account-security repository boundaries | Implemented on consolidated draft PR #369; SQLite-backed adapters only |
+| Async session, rate-limit, account-security, user-account, and institution-access repository boundaries | Implemented on consolidated draft PR #369; SQLite-backed adapters only |
 | PostgreSQL repository adapter | Not implemented |
 | Versioned PostgreSQL schema migrations | Not implemented |
 | PostgreSQL contract/integration suite | Not implemented |
