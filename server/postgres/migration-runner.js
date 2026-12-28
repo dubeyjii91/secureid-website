@@ -13,7 +13,7 @@ function checksum(sql) {
 
 function migrationVersion(filename) {
   const match = /^(\d{4})_([a-z0-9][a-z0-9_-]*)\.sql$/.exec(filename);
-  if (!match) throw new Error(\`Invalid PostgreSQL migration filename: \${filename}\`);
+  if (!match) throw new Error(`Invalid PostgreSQL migration filename: ${filename}`);
   return match[1];
 }
 
@@ -33,10 +33,10 @@ export async function applyPostgresMigrations(pool, { directory = DEFAULT_MIGRAT
 
   for (const filename of filenames) {
     const version = migrationVersion(filename);
-    if (seenVersions.has(version)) throw new Error(\`Duplicate PostgreSQL migration version: \${version}\`);
+    if (seenVersions.has(version)) throw new Error(`Duplicate PostgreSQL migration version: ${version}`);
     seenVersions.add(version);
     const sql = await readFile(path.join(directory, filename), "utf8");
-    if (!sql.trim()) throw new Error(\`PostgreSQL migration is empty: \${filename}\`);
+    if (!sql.trim()) throw new Error(`PostgreSQL migration is empty: ${filename}`);
     migrations.push({ version, filename, sql, checksum: checksum(sql) });
   }
 
@@ -46,14 +46,14 @@ export async function applyPostgresMigrations(pool, { directory = DEFAULT_MIGRAT
   try {
     await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [MIGRATION_LOCK_KEY]);
     lockAcquired = true;
-    await client.query(\`
-      CREATE TABLE IF NOT EXISTS \${MIGRATION_TABLE} (
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ${MIGRATION_TABLE} (
         version TEXT PRIMARY KEY,
         filename TEXT NOT NULL,
         checksum TEXT NOT NULL,
         applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
-    \`);
+    `);
 
     for (const migration of migrations) {
       const existing = await client.query(
@@ -63,7 +63,7 @@ export async function applyPostgresMigrations(pool, { directory = DEFAULT_MIGRAT
       if (existing.rows.length) {
         const recorded = existing.rows[0];
         if (recorded.checksum !== migration.checksum || recorded.filename !== migration.filename) {
-          throw new Error(\`Applied PostgreSQL migration \${migration.version} was modified. Restore the original file or create a new migration.\`);
+          throw new Error(`Applied PostgreSQL migration ${migration.version} was modified. Restore the original file or create a new migration.`);
         }
         continue;
       }
@@ -79,7 +79,7 @@ export async function applyPostgresMigrations(pool, { directory = DEFAULT_MIGRAT
         applied.push(migration.version);
       } catch (error) {
         try { await client.query("ROLLBACK"); } catch {}
-        throw new Error(\`PostgreSQL migration \${migration.filename} failed: \${error.message}\`, { cause: error });
+        throw new Error(`PostgreSQL migration ${migration.filename} failed: ${error.message}`, { cause: error });
       }
     }
     return { applied, alreadyCurrent: migrations.length - applied.length, total: migrations.length };
