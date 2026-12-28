@@ -54,6 +54,12 @@ test("PostgreSQL preflight inventories schema and counts without exporting perso
     assert.equal(report.summary.viewCount, 1);
     assert.equal(report.summary.triggerCount, 1);
     assert.deepEqual(report.insertionOrder, ["users", "activity", "documents"]);
+    const userIdColumn = report.tables.find((table) => table.name === "users").columns.find((column) => column.name === "id");
+    const userCreatedAtColumn = report.tables.find((table) => table.name === "users").columns.find((column) => column.name === "created_at");
+    assert.equal(userIdColumn.postgresType, "TEXT");
+    assert.equal(userIdColumn.confidence, "affinity");
+    assert.equal(userCreatedAtColumn.postgresType, "BIGINT");
+    assert.equal(report.summary.columnsRequiringTypeReview, 0);
     assert.ok(report.tables.find((table) => table.name === "users").sqliteFeatures.includes("NOCASE collation"));
     assert.ok(report.tables.find((table) => table.name === "activity").sqliteFeatures.includes("AUTOINCREMENT"));
     const serialized = JSON.stringify(report);
