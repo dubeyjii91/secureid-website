@@ -54,3 +54,18 @@ test("summarizes categories across files, including zero-count categories", () =
   assert.equal(summary.totals["sync-exec"], 1);
   assert.equal(summary.totals["database-sync-import"], 0);
 });
+
+test("formats aggregate totals from the report without requiring a database", async () => {
+  const { formatDatabaseInventoryReport } = await import("../scripts/database-callsite-analyzer.mjs");
+  const output = formatDatabaseInventoryReport({
+    filesScanned: 3,
+    filesWithFindings: 1,
+    totals: { "sync-prepare": 2, "sync-exec": 0 },
+    files: [{ file: "server/example.js", findings: [{ category: "sync-prepare", count: 2, lines: [4, 9] }] }],
+    scope: "server/**/*.js",
+    safety: "Read-only source inspection.",
+  });
+  assert.match(output, /sync-prepare: 2/);
+  assert.match(output, /sync-exec: 0/);
+  assert.match(output, /server\\/example\\.js/);
+});
