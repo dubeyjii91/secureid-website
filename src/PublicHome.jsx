@@ -102,7 +102,7 @@ const featureIcons = {
   "Institution Plans & Sponsorships": "🤝"
 };
 
-function FeatureCard({ feature, onLogin }) {
+function FeatureCard({ feature, onLogin, onLearnMore }) {
   const [name, detail, platform, access] = feature;
   return (
     <article className="publicFeatureCard">
@@ -111,13 +111,45 @@ function FeatureCard({ feature, onLogin }) {
         <div className="publicFeatureTop"><h3>{name}</h3><span className="publicPreviewTag">Preview</span></div>
         <p>{detail}</p>
         <div className="publicFeatureMeta"><span>{platform}</span><span>{access}</span></div>
-        <button type="button" className="publicFeatureAction" onClick={onLogin}>Sign in to use <span aria-hidden="true">→</span></button>
+        <div className="publicFeatureActions"><button type="button" className="publicFeatureLearn" onClick={() => onLearnMore(feature)}>Learn more <span aria-hidden="true">→</span></button><button type="button" className="publicFeatureAction" onClick={onLogin}>Sign in to use <span aria-hidden="true">→</span></button></div>
       </div>
     </article>
   );
 }
 
+
+function FeatureDetailPage({ feature, onBack, onLogin }) {
+  const [name, description, platforms, access] = feature;
+  const isInstitution = /institution|student|staff|academic|hostel|admission|faculty|teacher|library|fees|exam|homework|grievance|queue|department|parent/i.test(name);
+  const isSecurity = /security|mfa|audit|sharing|lock|safety|credential/i.test(name);
+  const steps = isInstitution
+    ? ["Sign in with your SecureID account.", "Open the institution workspace linked to your approved membership.", "Use only the modules and records allowed by your assigned role."]
+    : isSecurity
+      ? ["Sign in to your SecureID account.", "Open the relevant security or sharing control.", "Review the information or action and confirm it yourself."]
+      : ["Create or sign in to your SecureID account.", "Open the relevant personal workspace.", "Review your information and choose the action you want to take."];
+  return (
+    <main className="publicFeatureDetail">
+      <button type="button" className="publicDetailBack" onClick={onBack}>← Back to all features</button>
+      <div className="publicDetailHero">
+        <span className="publicEyebrow">SECUREID FEATURE GUIDE</span>
+        <div className="publicDetailIcon" aria-hidden="true">{featureIcons[name] || "✦"}</div>
+        <h1>{name}</h1>
+        <p>{description}</p>
+        <div className="publicDetailMeta"><span>{platforms}</span><span>{access}</span></div>
+        <button type="button" className="publicPrimary" onClick={onLogin}>Sign in to continue →</button>
+      </div>
+      <div className="publicDetailGrid">
+        <section><span className="publicEyebrow">WHAT IT IS FOR</span><h2>A focused workspace for {name.toLowerCase()}.</h2><p>{description} SecureID keeps this capability within the relevant account or institution workspace rather than exposing private records on the public homepage.</p></section>
+        <section><span className="publicEyebrow">HOW TO ACCESS</span><h2>Three simple steps</h2><ol>{steps.map((step, index) => <li key={step}><b>0{index + 1}</b><span>{step}</span></li>)}</ol></section>
+        <section className="publicDetailWide"><span className="publicEyebrow">ACCESS & PRIVACY</span><h2>Access follows your permissions.</h2><p><strong>Availability:</strong> {platforms}.</p><p><strong>Who can use it:</strong> {access}.</p><p>Signing in does not automatically grant institution privileges. Institution records remain subject to active membership and assigned permissions. Personal information and documents are not made public by viewing this guide.</p></section>
+      </div>
+      <div className="publicDetailFooter"><div><h2>Ready to use SecureID?</h2><p>Sign in to see the features available to your account and permissions.</p></div><button type="button" className="publicPrimary" onClick={onLogin}>Sign in →</button></div>
+    </main>
+  );
+}
+
 export default function PublicHome({ onLogin, onRegister, onLegal }) {
+  const [selectedFeature, setSelectedFeature] = useState(null);
   const [institutions, setInstitutions] = useState([]);
   const [institutionQuery, setInstitutionQuery] = useState("");
   const [institutionType, setInstitutionType] = useState("all");
@@ -142,6 +174,7 @@ export default function PublicHome({ onLogin, onRegister, onLegal }) {
       return matchesType && (!query || haystack.includes(query));
     });
   }, [institutions, institutionQuery, institutionType]);
+  if (selectedFeature) return <div className="publicHome"><FeatureDetailPage feature={selectedFeature} onBack={() => setSelectedFeature(null)} onLogin={onLogin} /></div>;
   return (
     <div className="publicHome">
       <header className="publicHeader">
@@ -191,7 +224,7 @@ export default function PublicHome({ onLogin, onRegister, onLegal }) {
           <div className="publicSectionHeading"><span className="publicEyebrow">EXPLORE SECUREID</span><h2>See what the platform can do.</h2><p>Every feature is visible here so you can understand it before creating an account. These cards are previews — actions and private records stay behind sign-in and the correct permissions.</p></div>
           {groups.map((group) => <section className="publicFeatureGroup" key={group.id}>
             <div className="publicGroupHeading"><div><span className="publicEyebrow">{group.eyebrow}</span><h2>{group.title}</h2><p>{group.description}</p></div><span className="publicGroupCount">{group.features.length} FEATURES</span></div>
-            <div className="publicFeatureGrid">{group.features.map((feature) => <FeatureCard key={feature[0]} feature={feature} onLogin={onLogin} />)}</div>
+            <div className="publicFeatureGrid">{group.features.map((feature) => <FeatureCard key={feature[0]} feature={feature} onLogin={onLogin} onLearnMore={setSelectedFeature} />)}</div>
           </section>)}
         </section>
 
