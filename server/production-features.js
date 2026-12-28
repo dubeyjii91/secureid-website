@@ -8,6 +8,7 @@ import { rateLimit } from "express-rate-limit";
 import { fileTypeFromBuffer } from "file-type";
 import { enforceShareRateLimit } from "./share-rate-limit.js";
 import { registerInstitutionModules } from "./institution-modules.js";
+import { createInstitutionAccessRepository } from "./repositories/institution-access-repository.js";
 import { registerInstitutionHR } from "./institution-hr.js";
 import { registerInstitutionOperations } from "./institution-operations.js";
 import { registerParentPortal } from "./parent-portal.js";
@@ -107,6 +108,8 @@ function jsonEncrypt(value,key){
 function jsonDecrypt(payload,key){
   return JSON.parse(decryptBuffer(payload,key).toString("utf8"));
 }
+
+const institutionAccessRepository = createInstitutionAccessRepository(database);
 
 export function registerProductionFeatures({
   app,
@@ -3394,7 +3397,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
   registerInstitutionSchoolPosts({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionPartnership({ app, database, requireAuth, enforceSameOrigin });
   registerSchoolRegistration({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, encrypt: value => jsonEncrypt(value,key), decrypt: value => jsonDecrypt(value,key), logEvent });
-  registerStudentAdmissions({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, encrypt: value => jsonEncrypt(value,key), decrypt: value => jsonDecrypt(value,key) });
+  registerStudentAdmissions({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync: (userId, institutionId) => institutionAccessRepository.getMembership(userId, institutionId), encrypt: value => jsonEncrypt(value,key), decrypt: value => jsonDecrypt(value,key) });
   registerScholarshipTracker({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, encrypt: value => jsonEncrypt(value,key), decrypt: value => jsonDecrypt(value,key) });
   registerSecureIdMonetization({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin });
   registerSecureIdEntitlements({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin });
