@@ -369,6 +369,8 @@ const perIpWalletLimit = createRateLimit("wallet-ip", 60, window15m, getClientKe
 const perUserWalletLimit = createRateLimit("wallet-user", 40, window15m, (req) => req.user?.id || getClientKey(req));
 const perIpApiLimit = createRateLimit("api-ip", 180, 60 * 1000, getClientKey);
 const perIpUrlReputationLimit = createRateLimit("url-reputation-ip", 20, 15 * 60 * 1000, getClientKey);
+const perIpProtectedReadLimit = createRateLimit("protected-read-ip", 120, 60 * 1000, getClientKey);
+const perIpProtectedWriteLimit = createRateLimit("protected-write-ip", 30, 60 * 1000, getClientKey);
 app.use("/api", perIpApiLimit);
 
 
@@ -564,7 +566,7 @@ app.post("/api/security/sessions/revoke-others", enforceSameOrigin, perIpAuthLim
   }
 });
 
-app.get("/api/account/export", requireAuth, requireMfa, (req,res,next)=>{
+app.get("/api/account/export", perIpProtectedReadLimit, requireAuth, requireMfa, (req,res,next)=>{
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   res.setHeader("Pragma", "no-cache");
   try{
@@ -584,7 +586,7 @@ app.get("/api/account/export", requireAuth, requireMfa, (req,res,next)=>{
   }catch(error){next(error);}
 });
 
-app.delete("/api/account", enforceSameOrigin, requireAuth, requireMfa, async (req,res,next)=>{
+app.delete("/api/account", enforceSameOrigin, perIpProtectedWriteLimit, requireAuth, requireMfa, async (req,res,next)=>{
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   res.setHeader("Pragma", "no-cache");
   try{
@@ -681,7 +683,7 @@ app.delete("/api/account", enforceSameOrigin, requireAuth, requireMfa, async (re
     res.json({success:true,message:"Your SecureID account and stored account data were deleted."});
   }catch(error){next(error);}
 });
-app.get("/api/security/activity", requireAuth, requireMfa, (req, res, next) => {
+app.get("/api/security/activity", perIpProtectedReadLimit, requireAuth, requireMfa, (req, res, next) => {
   try {
     const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 50)));
     const events = database.prepare(`SELECT id, event_type AS eventType, created_at AS createdAt, user_agent AS userAgent, metadata_json AS metadata FROM security_events WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`).all(req.user.id, limit).map((event) => ({ ...event, metadata: event.metadata ? JSON.parse(event.metadata) : null }));
@@ -1047,7 +1049,7 @@ app.use("/api/admin", (req, res, next) => {
   next();
 });
 
-app.get("/api/admin/users", requireAuth, requireMfa, requireOwner, (req, res, next) => {
+app.get("/api/admin/users", perIpProtectedReadLimit, requireAuth, requireMfa, requireOwner, (req, res, next) => {
   try {
     const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 50)));
     const offset = Math.min(100000, Math.max(0, Number(req.query?.offset || 0)));
@@ -1085,7 +1087,7 @@ app.get("/api/admin/users", requireAuth, requireMfa, requireOwner, (req, res, ne
   } catch (error) { next(error); }
 });
 
-app.patch("/api/admin/users/:userId/status", enforceSameOrigin, requireAuth, requireMfa, requireOwner, (req, res, next) => {
+app.patch("/api/admin/users/:userId/status", enforceSameOrigin, perIpProtectedWriteLimit, requireAuth, requireMfa, requireOwner, (req, res, next) => {
   try {
     const targetId = String(req.params.userId || "").trim();
     const status = String(req.body?.status || "").trim().toLowerCase();
@@ -1114,7 +1116,7 @@ app.patch("/api/admin/users/:userId/status", enforceSameOrigin, requireAuth, req
   } catch (error) { next(error); }
 });
 
-app.get("/api/admin/activity", requireAuth, requireMfa, requireOwner, (req, res, next) => {
+app.get("/api/admin/activity", perIpProtectedReadLimit, requireAuth, requireMfa, requireOwner, (req, res, next) => {
   try {
     const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 50)));
     const registrations = database.prepare(`
@@ -1139,7 +1141,7 @@ app.get("/api/admin/activity", requireAuth, requireMfa, requireOwner, (req, res,
   } catch (error) { next(error); }
 });
 
-app.get("/api/admin/notifications", requireAuth, requireMfa, requireOwner, (req, res, next) => {
+app.get("/api/admin/notifications", perIpProtectedReadLimit, requireAuth, requireMfa, requireOwner, (req, res, next) => {
   try {
     const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 50)));
     const notifications = database.prepare("SELECT id, notification_type AS type, recipient_email AS recipientEmail, user_id AS userId, user_email AS userEmail, status, error_code AS errorCode, created_at AS createdAt, sent_at AS sentAt FROM owner_notifications ORDER BY created_at DESC LIMIT ?").all(limit);
@@ -1149,7 +1151,7 @@ app.get("/api/admin/notifications", requireAuth, requireMfa, requireOwner, (req,
   } catch (error) { next(error); }
 });
 
-app.post("/api/admin/notifications/:notificationId/retry", enforceSameOrigin, requireAuth, requireMfa, requireOwner, async (req, res, next) => {
+app.post("/api/admin/notifications/:notificationId/retry", enforceSameOrigin, perIpProtectedWriteLimit, requireAuth, requireMfa, requireOwner, async (req, res, next) => {
   try {
     const notificationId = String(req.params.notificationId || "").trim();
     const row = database.prepare("SELECT id, notification_type AS type, recipient_email AS recipientEmail, user_id AS userId, user_email AS userEmail, status, created_at AS createdAt FROM owner_notifications WHERE id=?").get(notificationId);
@@ -1192,7 +1194,7 @@ app.post("/api/admin/notifications/:notificationId/retry", enforceSameOrigin, re
   } catch (error) { next(error); }
 });
 
-app.get("/api/admin/health", requireAuth, requireMfa, requireOwner, (req, res) => {
+app.get("/api/admin/health", perIpProtectedReadLimit, requireAuth, requireMfa, requireOwner, (req, res) => {
   const backup = getBackupStatus();
   res.setHeader("Cache-Control", "private, no-store");
   res.json({
@@ -1622,7 +1624,7 @@ app.get("/api/health/ready",(req,res)=>{
   }catch(error){res.status(503).json({success:false,status:"unavailable",database:false,storage:false});}
 });
 
-app.get("/api/auth/session", requireAuth, (req, res) => res.json({ success: true, user: req.user, wallet: getWallet(req.user.id) }));
+app.get("/api/auth/session", perIpProtectedReadLimit, requireAuth, (req, res) => res.json({ success: true, user: req.user, wallet: getWallet(req.user.id) }));
 app.post("/api/auth/logout", enforceSameOrigin, requireAuth, perIpWalletLimit, perUserWalletLimit, async (req, res) => {
   database.prepare("DELETE FROM otp_challenges WHERE user_id = ?").run(req.user.id);
   await sessionRepository.deleteByTokenHash(req.session.token_hash);
