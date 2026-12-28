@@ -513,7 +513,7 @@ app.post("/api/security/mfa/recovery/regenerate", enforceSameOrigin, requireAuth
   } catch (error) { next(error); }
 });
 
-app.get("/api/security/sessions", requireAuth, requireMfa, async (req, res, next) => {
+app.get("/api/security/sessions", perIpAuthLimit, requireAuth, requireMfa, async (req, res, next) => {
   try {
     const now = Date.now();
     await sessionRepository.deleteExpired(now);
@@ -535,7 +535,7 @@ app.get("/api/security/sessions", requireAuth, requireMfa, async (req, res, next
   }
 });
 
-app.post("/api/security/sessions/revoke", enforceSameOrigin, requireAuth, requireMfa, async (req, res, next) => {
+app.post("/api/security/sessions/revoke", enforceSameOrigin, perIpAuthLimit, requireAuth, requireMfa, async (req, res, next) => {
   try {
     const sessionId = String(req.body?.sessionId || "").trim();
     if (!sessionId || sessionId.length !== 16) return res.status(400).json({ success: false, message: "Invalid session." });
@@ -554,7 +554,7 @@ app.post("/api/security/sessions/revoke", enforceSameOrigin, requireAuth, requir
   }
 });
 
-app.post("/api/security/sessions/revoke-others", enforceSameOrigin, requireAuth, requireMfa, async (req, res, next) => {
+app.post("/api/security/sessions/revoke-others", enforceSameOrigin, perIpAuthLimit, requireAuth, requireMfa, async (req, res, next) => {
   try {
     const revoked = await sessionRepository.revokeOthers(req.user.id, req.session.token_hash);
     logEvent(req.user.id, "ALL_OTHER_SESSIONS_REVOKED", req, { count: Number(revoked || 0) });
