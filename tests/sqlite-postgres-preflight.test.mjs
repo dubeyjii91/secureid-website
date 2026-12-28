@@ -35,7 +35,7 @@ function createFixture() {
       UPDATE users SET created_at=created_at WHERE id=NEW.user_id;
     END;
   `);
-  database.prepare("INSERT INTO users(id,email,created_at,legacy_value) VALUES(?,?,?,?)").run("u1","private@example.test",1,42);
+  database.prepare("INSERT INTO users(id,email,created_at,legacy_value) VALUES(?,?,?,?)").run("u1","private@example.test",1,42n);
   database.prepare("INSERT INTO users(id,email,created_at,legacy_value) VALUES(?,?,?,?)").run("u2","private-two@example.test",4,"forty-two");
   database.prepare("INSERT INTO documents(id,user_id,created_at) VALUES(?,?,?)").run("d1","u1",2);
   database.prepare("INSERT INTO activity(user_id,created_at) VALUES(?,?)").run("u1",3);
