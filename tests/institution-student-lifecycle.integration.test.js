@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
 import { registerInstitutionStudentLifecycle } from "../server/institution-student-lifecycle.js";
+import { createStudentLifecycleRepository } from "../server/repositories/student-lifecycle-repository.js";
 
 async function setup(t) {
   const db = new DatabaseSync(":memory:");
@@ -47,7 +48,7 @@ async function setup(t) {
       .get(institutionId)?.features_json?.includes('"'+name+'"') || false;
 
   registerInstitutionStudentLifecycle({
-    app,database:db,requireAuth:auth,requireMfaProduction:pass,enforceSameOrigin:pass,
+    app,database:db,studentLifecycleRepository:createStudentLifecycleRepository(db),requireAuth:auth,requireMfaProduction:pass,enforceSameOrigin:pass,
     getInstitutionMembership:membership,hasInstitutionFeature:feature
   });
 
