@@ -177,7 +177,7 @@
       if (fileInputs) {
         const fileNotice = document.createElement("div");
         fileNotice.className = "notice";
-        fileNotice.textContent = fileInputs + " document upload field(s) detected. For this first browser-assistant release, download the chosen file from SecureID Vault and attach it manually.";
+        fileNotice.textContent = fileInputs + " document upload field(s) detected. Use the extension popup to select a document downloaded from SecureID Vault and attach it to the matching field.";
         panel.append(fileNotice);
       }
     }
