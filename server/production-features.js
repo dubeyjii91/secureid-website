@@ -2853,6 +2853,13 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       const member=getHostelMembership(req,application.institution_id,["reviewer","institution_admin","warden"]);
       if(!member) return res.status(403).json({success:false,message:"An active reviewer or institution administrator is required to allot a bed."});
       if(application.status!=="approved") return res.status(409).json({success:false,message:"Approve the hostel application before allotting a room."});
+      // A hostel approval is not a substitute for institutional student admission.
+      // Require the active student profile that is created by an approved admission
+      // or a trusted institution roster import before allocating a physical bed.
+      const approvedStudent=database.prepare("SELECT status FROM institution_student_profiles WHERE institution_id=? AND user_id=?").get(application.institution_id,application.student_user_id);
+      if(!approvedStudent||approvedStudent.status!=="active") {
+        return res.status(409).json({success:false,code:"STUDENT_RECORD_NOT_APPROVED",message:"Bed allotment requires an active student record from an approved admission or authorized institution roster. Complete student admission first."});
+      }
       const room=database.prepare("SELECT id,institution_id,building_id,room_number,capacity,manual_occupied_beds AS manualOccupiedBeds,status FROM hostel_rooms WHERE id=? AND institution_id=?").get(roomId,application.institution_id);
       if(!room||room.status!=="active") return res.status(404).json({success:false,message:"Choose an active room in the same institution."});
       const existing=database.prepare("SELECT id FROM hostel_bed_allocations WHERE application_id=? AND status='allocated'").get(applicationId);
