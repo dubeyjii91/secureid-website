@@ -1457,7 +1457,7 @@ app.get("/api/auth/verify-email", async (req, res, next) => {
       return res.status(400).json({ success: false, message: "This verification link is invalid or expired." });
     }
 
-    logEvent(record.user_id, "EMAIL_VERIFIED", req);
+    logEvent(record.userId, "EMAIL_VERIFIED", req);
 
     res.json({
       success: true,
