@@ -32,6 +32,7 @@
   const BLOCKED = /otp|one.?time|password|passcode|captcha|cvv|cvc|security.?code|verification.?code|credit.?card|debit.?card|bank.?account|ifsc|upi|payment|pin(?! ?code)/i;
   const SENSITIVE = /aadhaar|aadhar|government.?id|passport|pan/i;
   let host;
+  let uploadInputs = [];
 
   const text = (element) => [
     element.getAttribute("data-smartfill-field"),
@@ -184,10 +185,62 @@
     document.documentElement.append(host);
   }
 
-  chrome.runtime.onMessage.addListener((message) => {
+  function listUploadInputs() {
+    uploadInputs = Array.from(document.querySelectorAll('input[type="file"]:not(:disabled)'));
+    return uploadInputs.map((element, index) => ({
+      index,
+      label: text(element) || element.getAttribute("title") || "Document upload " + (index + 1),
+      accept: element.accept || "PDF, PNG, JPEG",
+      multiple: element.multiple
+    }));
+  }
+
+  function attachUserSelectedFile(message) {
+    const target = uploadInputs[Number(message.index)];
+    if (!target || !target.isConnected || target.disabled) {
+      return { ok: false, message: "Upload field is no longer available. Scan the page again." };
+    }
+    if (typeof message.base64 !== "string" || message.base64.length > 21 * 1024 * 1024) {
+      return { ok: false, message: "Selected document is too large." };
+    }
+    const allowed = new Set(["application/pdf", "image/png", "image/jpeg"]);
+    if (!allowed.has(message.mimeType)) {
+      return { ok: false, message: "Only PDF, PNG and JPEG documents are supported." };
+    }
+    try {
+      const binary = atob(message.base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+      const file = new File([bytes], String(message.name || "secureid-document").slice(0, 180), { type: message.mimeType });
+      const transfer = new DataTransfer();
+      if (target.multiple) {
+        Array.from(target.files || []).forEach((existing) => transfer.items.add(existing));
+      }
+      transfer.items.add(file);
+      target.files = transfer.files;
+      target.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+      target.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+      return { ok: true };
+    } catch {
+      return { ok: false, message: "This website rejected programmatic file attachment. Use its normal file picker." };
+    }
+  }
+
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === "SECUREID_SMARTFILL_SCAN") {
       const suggestions = Array.isArray(message.suggestions) ? message.suggestions : [];
       mount(suggestions);
+      sendResponse({ ok: true });
+      return false;
     }
+    if (message?.type === "SECUREID_SMARTFILL_LIST_UPLOADS") {
+      sendResponse({ targets: listUploadInputs() });
+      return false;
+    }
+    if (message?.type === "SECUREID_SMARTFILL_ATTACH_FILE") {
+      sendResponse(attachUserSelectedFile(message));
+      return false;
+    }
+    return false;
   });
 })();
