@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SecureID SmartFill</title>
+  <style>
+    body{font:14px/1.45 Arial,sans-serif;width:310px;margin:0;padding:16px;color:#172033;background:#fff}
+    h1{font-size:18px;margin:0 0 6px}p{color:#5b6475;margin:0 0 14px}
+    button{width:100%;padding:11px 12px;border:0;border-radius:9px;background:#1769aa;color:#fff;font-weight:700;margin:6px 0;cursor:pointer}
+    button.secondary{background:#eef4fa;color:#17466b;border:1px solid #d4e2ef}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    #status{font-size:12px;color:#42526a;margin-top:10px;min-height:34px}
+    .meta{font-size:11px;color:#68758a;margin-top:8px}
+  </style>
+</head>
+<body>
+  <h1>SecureID SmartFill</h1>
+  <p id="intro">Use your approved SecureID details on this website. You review every field before it is filled.</p>
+  <button id="connect" class="secondary">Connect this SecureID tab</button>
+  <button id="fill" disabled>Scan and fill this website</button>
+  <div id="status" role="status">First connect SecureID and share approved values from its SmartFill panel.</div>
+  <div class="meta">Values stay in this browser session for up to 15 minutes. This extension never submits forms.</div>
+  <script src="popup.js"></script>
+</body>
+</html>
