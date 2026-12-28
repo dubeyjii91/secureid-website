@@ -6,6 +6,11 @@ const TRUSTED_SECUREID_ORIGINS = new Set([
 const connectButton = document.getElementById("connect");
 const fillButton = document.getElementById("fill");
 const status = document.getElementById("status");
+const scanFilesButton = document.getElementById("scanFiles");
+const fileTarget = document.getElementById("fileTarget");
+const documentFile = document.getElementById("documentFile");
+const attachFileButton = document.getElementById("attachFile");
+let uploadTargets = [];
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -61,6 +66,78 @@ fillButton.addEventListener("click", async () => {
     status.textContent = "Form scanner opened on the active website. Review and apply matching fields there.";
   } catch {
     status.textContent = "This page does not allow extension injection. Try a normal website tab, not a browser settings or extension page.";
+  }
+});
+
+
+scanFilesButton.addEventListener("click", async () => {
+  try {
+    const tab = await activeTab();
+    if (!tab?.id) return;
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+    const response = await chrome.tabs.sendMessage(tab.id, { type: "SECUREID_SMARTFILL_LIST_UPLOADS" });
+    uploadTargets = Array.isArray(response?.targets) ? response.targets : [];
+    fileTarget.replaceChildren();
+    uploadTargets.forEach((target, index) => {
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = target.label + (target.accept ? " (" + target.accept + ")" : "");
+      fileTarget.append(option);
+    });
+    fileTarget.disabled = uploadTargets.length === 0;
+    attachFileButton.disabled = uploadTargets.length === 0 || !documentFile.files?.length;
+    status.textContent = uploadTargets.length
+      ? uploadTargets.length + " upload field(s) found. Choose the matching field and a file downloaded from SecureID Vault."
+      : "No enabled document upload fields found on this page.";
+  } catch {
+    status.textContent = "Could not scan upload fields on this page. Some websites block extension access.";
+  }
+});
+
+documentFile.addEventListener("change", () => {
+  const file = documentFile.files?.[0];
+  attachFileButton.disabled = !file || !uploadTargets.length;
+  if (file && file.size > 15 * 1024 * 1024) {
+    status.textContent = "Choose a document smaller than 15 MB for this browser attachment flow.";
+    attachFileButton.disabled = true;
+  }
+});
+
+attachFileButton.addEventListener("click", async () => {
+  const file = documentFile.files?.[0];
+  const index = Number(fileTarget.value);
+  if (!file || !uploadTargets[index]) return;
+  if (file.size > 15 * 1024 * 1024) {
+    status.textContent = "This file exceeds the 15 MB attachment limit.";
+    return;
+  }
+  const allowed = new Set(["application/pdf", "image/png", "image/jpeg"]);
+  const extension = file.name.split(".").pop().toLowerCase();
+  if (!allowed.has(file.type) || !["pdf", "png", "jpg", "jpeg"].includes(extension)) {
+    status.textContent = "Only PDF, PNG and JPEG documents are supported.";
+    return;
+  }
+  try {
+    const tab = await activeTab();
+    if (!tab?.id) return;
+    const base64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read selected file"));
+      reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+      reader.readAsDataURL(file);
+    });
+    const response = await chrome.tabs.sendMessage(tab.id, {
+      type: "SECUREID_SMARTFILL_ATTACH_FILE",
+      index,
+      name: file.name,
+      mimeType: file.type,
+      base64
+    });
+    status.textContent = response?.ok
+      ? "Document attached to the selected website field. Review the file name and form before continuing."
+      : response?.message || "Could not attach this document. Select the upload field manually.";
+  } catch {
+    status.textContent = "Could not attach the selected document. The page may have changed or blocked the operation.";
   }
 });
 
