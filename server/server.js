@@ -18,12 +18,14 @@ import {
 } from "node:crypto";
 import { database } from "./database.js";
 import { createSessionRepository } from "./repositories/session-repository.js";
+import { createRateLimitRepository } from "./repositories/rate-limit-repository.js";
 import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupWithObjectStorage, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
 import { registerSecureIdMonetization } from "./secureid-monetization.js";
 import { deleteEncryptedDocument } from "./document-object-storage.js";
 
 const sessionRepository = createSessionRepository(database);
+const rateLimitRepository = createRateLimitRepository(database);
 
 const envFile = path.resolve(process.cwd(), ".env");
 if (existsSync(envFile)) {
@@ -332,22 +334,21 @@ function requireMfa(req, res, next) {
 
 function getClientKey(req) { return req.ip || req.socket.remoteAddress || "unknown"; }
 function createRateLimit(name, maxHits, windowMs, getIdentity) {
-  return (req, res, next) => {
-    const identity = getIdentity(req);
-    const key = `${name}:${createHash("sha256").update(identity).digest("hex").slice(0, 32)}`;
-    const now = Date.now();
-    const current = database.prepare("SELECT hits, reset_at FROM rate_limits WHERE bucket_key = ?").get(key);
-    if (!current || Number(current.reset_at) <= now) {
-      database.prepare("INSERT OR REPLACE INTO rate_limits (bucket_key, hits, reset_at) VALUES (?, ?, ?)").run(key, 1, now + windowMs);
+  return async (req, res, next) => {
+    try {
+      const identity = getIdentity(req);
+      const key = `${name}:${createHash("sha256").update(identity).digest("hex").slice(0, 32)}`;
+      const now = Date.now();
+      const current = await rateLimitRepository.consume({ key, now, windowMs, maxHits });
+      if (!current.allowed) {
+        const retryAfter = Math.max(1, Math.ceil((Number(current.resetAt) - now) / 1000));
+        res.setHeader("Retry-After", retryAfter);
+        return res.status(429).json({ success: false, message: "Too many requests. Please try again later.", retryAfter });
+      }
       return next();
+    } catch (error) {
+      return next(error);
     }
-    if (Number(current.hits) >= maxHits) {
-      const retryAfter = Math.max(1, Math.ceil((Number(current.reset_at) - now) / 1000));
-      res.setHeader("Retry-After", retryAfter);
-      return res.status(429).json({ success: false, message: "Too many requests. Please try again later.", retryAfter });
-    }
-    database.prepare("UPDATE rate_limits SET hits = hits + 1 WHERE bucket_key = ?").run(key);
-    next();
   };
 }
 
