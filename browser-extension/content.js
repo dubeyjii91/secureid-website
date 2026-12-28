@@ -209,7 +209,7 @@
     if (!allowed.has(message.mimeType)) {
       return { ok: false, message: "Only PDF, PNG and JPEG documents are supported." };
     }
-    const safeName = String(message.name || "secureid-document").replace(/[\\/\\0]/g, "_").slice(0, 180);
+        const safeName = String(message.name || "secureid-document").replace(/[^a-zA-Z0-9_. -]/g, "_").slice(0, 180);
     const acceptedTypes = String(target.accept || "").split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);
     const extension = safeName.split(".").pop().toLowerCase();
     const matchesAccept = !acceptedTypes.length || acceptedTypes.some((rule) =>
