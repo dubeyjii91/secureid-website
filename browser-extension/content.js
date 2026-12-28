@@ -65,13 +65,15 @@
     }
     let best = null;
     let bestScore = 0;
+    let ambiguous = false;
     for (const item of suggestions) {
       if (used.has(item.fieldKey)) continue;
       const terms = FIELD_TERMS[item.fieldKey] || [];
       const score = terms.reduce((total, term) => total + (hint.includes(term) ? (term.includes(" ") ? 4 : 2) : 0), 0);
-      if (score > bestScore) { best = item; bestScore = score; }
+      if (score > bestScore) { best = item; bestScore = score; ambiguous = false; }
+      else if (score > 0 && score === bestScore) ambiguous = true;
     }
-    return bestScore >= 2 ? best : null;
+    return bestScore >= 2 && !ambiguous ? best : null;
   }
 
   function mount(suggestions) {
@@ -207,11 +209,22 @@
     if (!allowed.has(message.mimeType)) {
       return { ok: false, message: "Only PDF, PNG and JPEG documents are supported." };
     }
+    const safeName = String(message.name || "secureid-document").replace(/[\\/\\0]/g, "_").slice(0, 180);
+    const acceptedTypes = String(target.accept || "").split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);
+    const extension = safeName.split(".").pop().toLowerCase();
+    const matchesAccept = !acceptedTypes.length || acceptedTypes.some((rule) =>
+      rule === message.mimeType ||
+      rule === "." + extension ||
+      (rule.endsWith("/*") && message.mimeType.startsWith(rule.slice(0, -1)))
+    );
+    if (!matchesAccept) {
+      return { ok: false, message: "The selected file type does not match this upload field's accepted format." };
+    }
     try {
       const binary = atob(message.base64);
       const bytes = new Uint8Array(binary.length);
       for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-      const file = new File([bytes], String(message.name || "secureid-document").slice(0, 180), { type: message.mimeType });
+      const file = new File([bytes], safeName, { type: message.mimeType });
       const transfer = new DataTransfer();
       if (target.multiple) {
         Array.from(target.files || []).forEach((existing) => transfer.items.add(existing));
