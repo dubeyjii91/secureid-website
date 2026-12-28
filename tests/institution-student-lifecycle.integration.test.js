@@ -118,6 +118,11 @@ test("guardian mutations are institution-admin-only and keep cross-student recor
   assert.equal(own.length,1);
   assert.equal(own[0].fullName,"Synthetic Guardian");
 
+  response=await request("admin","/api/institutions/college-a/students/student-a/guardians/"+guardian.id,{method:"PATCH",body:JSON.stringify({...payload,fullName:"Updated Synthetic Guardian",isPrimary:false})});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).guardian.fullName,"Updated Synthetic Guardian");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_student_lifecycle_audit WHERE action='guardian_updated'").get().n,1);
+
   response=await request("admin","/api/institutions/college-a/students/student-a/guardians/"+guardian.id,{method:"DELETE"});
   assert.equal(response.status,200);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_student_lifecycle_audit WHERE action='guardian_deleted'").get().n,1);
