@@ -5,7 +5,7 @@ const now = () => new Date().toISOString();
 const clean = (value, max = 160) => String(value ?? "").trim().slice(0, max);
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
 
-export function registerStudentAdmissions({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, encrypt, decrypt }) {
+export function registerStudentAdmissions({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync = async (userId, institutionId) => getInstitutionMembership(userId, institutionId), encrypt, decrypt }) {
   database.exec(`
     CREATE TABLE IF NOT EXISTS institution_admission_requests (
       id TEXT PRIMARY KEY,
@@ -80,7 +80,7 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
     } catch(error) { next(error); }
   });
 
-  app.post("/api/admissions/applications", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+  app.post("/api/admissions/applications", enforceSameOrigin, requireAuth, requireMfaProduction, async (req,res,next) => {
     try {
       const institutionId = clean(req.body?.institutionId,128);
       if (!institutionId) return fail(res,400,"Choose an institution.");
@@ -88,7 +88,7 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
       // Resolve the requested institution from the active, subscription-backed directory.
       const selected = database.prepare(activeInstitutionSql).all(timestamp,timestamp).find(item => item.id === institutionId);
       if (!selected) return fail(res,404,"This institution is not accepting admission requests right now.");
-      const existingMembership = getInstitutionMembership(req.user.id,institutionId);
+      const existingMembership = await getInstitutionMembershipAsync(req.user.id,institutionId);
       if (existingMembership) return fail(res,409,"This account already has an institution membership here. Contact the institution administrator if you need an admission change.");
       if (req.body?.consent !== true) return fail(res,400,"Confirm the student-admission-v1 consent before submitting.");
       const name = clean(req.body?.fullName,120);
@@ -133,10 +133,10 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
     } catch(error) { next(error); }
   });
 
-  app.get("/api/institutions/:institutionId/admission-requests", requireAuth, requireMfaProduction, (req,res,next) => {
+  app.get("/api/institutions/:institutionId/admission-requests", requireAuth, requireMfaProduction, async (req,res,next) => {
     try {
       const institutionId=clean(req.params.institutionId,128);
-      const member=getInstitutionMembership(req.user.id,institutionId);
+      const member=await getInstitutionMembershipAsync(req.user.id,institutionId);
       if(!member || member.status!=="active" || member.role!=="institution_admin") return fail(res,403,"Only an active Institution Admin can view admission requests.");
       const requestedPage=Number.parseInt(req.query.page,10);
       const requestedSize=Number.parseInt(req.query.pageSize,10);
@@ -172,10 +172,10 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
     } catch(error) { next(error); }
   });
 
-  app.patch("/api/institutions/:institutionId/admission-requests/:requestId", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+  app.patch("/api/institutions/:institutionId/admission-requests/:requestId", enforceSameOrigin, requireAuth, requireMfaProduction, async (req,res,next) => {
     try {
       const institutionId=clean(req.params.institutionId,128);
-      const member=getInstitutionMembership(req.user.id,institutionId);
+      const member=await getInstitutionMembershipAsync(req.user.id,institutionId);
       if(!member || member.status!=="active" || member.role!=="institution_admin") return fail(res,403,"Only an active Institution Admin can review admission requests.");
       const requestId=clean(req.params.requestId,128);
       const row=database.prepare("SELECT id,student_user_id,status,encrypted_application FROM institution_admission_requests WHERE id=? AND institution_id=?").get(requestId,institutionId);

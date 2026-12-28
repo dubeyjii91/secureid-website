@@ -1,6 +1,6 @@
 # SecureID PostgreSQL migration readiness
 
-**Status:** design/runbook only. SQLite remains the production database. This document does not authorize provisioning PostgreSQL, changing Railway resources, copying production data, or switching application traffic.
+**Status:** implementation in progress on the consolidated `postgresql-migration` branch / draft PR #369. SQLite remains the production database. This document does not authorize provisioning PostgreSQL, changing Railway resources, copying production data, or switching application traffic.
 
 ## Current architecture confirmed in source
 
@@ -19,6 +19,18 @@ Do not replace `DatabaseSync` with a PostgreSQL client as a one-step edit. The c
 - The read-only preflight includes the suggested type, confidence, review note, and aggregate observed storage-class counts for each column; the summary reports columns requiring manual review and columns containing mixed non-NULL storage classes.
 - These suggestions are inventory metadata only. They are not PostgreSQL DDL, do not validate the stored values, and must not be used as an automatic migration.
 - Tests cover common affinities, ambiguous declarations, mixed runtime storage classes, and the no-row-values privacy guarantee. Runtime test execution is still required in the repository CI/local environment.
+
+## Repository boundaries implemented on the consolidated branch
+
+- Session lifecycle/authentication lookups are routed through `server/repositories/session-repository.js`; the current adapter still executes synchronous SQLite calls behind an async contract.
+- Rate-limit accounting is routed through `server/repositories/rate-limit-repository.js`, with atomic SQLite UPSERT window accounting and a native PostgreSQL atomic UPSERT adapter; mocked contract tests cover limit enforcement and window rollover.
+- Account-security reads and privacy-setting writes are routed through `server/repositories/account-security-repository.js` for account summary, dashboard, notifications, auth monitoring, and privacy preferences. Focused contract tests cover account scoping, notification ownership, settings upsert, and monitoring queries.
+- Login/MFA failure recording, lockout lookup, and lockout clearing are routed through `server/repositories/auth-lockout-repository.js`. The SQLite adapter wraps failed-attempt insertion and lockout counter update in one `BEGIN IMMEDIATE` transaction. A native PostgreSQL adapter serializes each identity with a transaction-scoped advisory lock, locks existing state rows, and commits the failed-attempt record and counter update atomically; mocked tests cover threshold enforcement, window reset, clearing, and rollback.
+- Login account lookup, suspension checks, email-verification state reads, and configured owner-role updates are routed through `server/repositories/user-account-repository.js`. Email-verification token consumption is now transactional and one-time; tests cover case-insensitive lookup, account scoping, token expiry/replay rejection, and verified-state creation.
+- Student lifecycle domain operations are routed through `server/repositories/student-lifecycle-repository.js`: tenant-scoped active-student lookup, guardian CRUD, status-history reads, and atomic guardian-plus-audit writes. The SQLite adapter is behind an async contract; schema bootstrap remains SQLite-specific.
+- Native asynchronous PostgreSQL adapters are implemented for student lifecycle and session persistence against an injected `pg`-compatible pool. The session adapter covers create/authentication lookup, activity updates, per-user listing, and scoped/expiry revocation using parameterized queries; the student adapter preserves guardian/audit transactions. Neither adapter is wired into the live server and no PostgreSQL pool/driver is provisioned.
+- Versioned PostgreSQL migration `server/migrations/postgresql/0001_student_lifecycle.sql` defines the student guardian, status-history, and lifecycle-audit tables/indexes. It assumes the prerequisite `institutions`, `users`, and `institution_memberships` tables already exist. Migration `0002_sessions.sql` defines sessions and user/expiry indexes and assumes `users(id)` exists. Migration `0003_rate_limits_and_auth_lockouts.sql` defines rate-limit buckets, failed-auth-attempt history, and lockout state.
+- These are transitional repository boundaries, not proof of non-blocking database I/O. Other server routes and feature modules still use the shared SQLite API directly; the call-site inventory remains the source of truth for remaining work.
 
 ## Required implementation phases
 
@@ -91,9 +103,10 @@ Do not replace `DatabaseSync` with a PostgreSQL client as a one-step edit. The c
 | Read-only SQLite schema/integrity preflight | Implemented in source |
 | Conservative SQLite-to-PostgreSQL type suggestion inventory | Implemented in source; suggestions require manual review |
 | SQLite schema inventory and dependency ordering | Implemented in source |
-| PostgreSQL repository adapter | Not implemented |
-| Versioned PostgreSQL schema migrations | Not implemented |
-| PostgreSQL contract/integration suite | Not implemented |
+| Async session, rate-limit, account-security, user-account, institution-access, and student-lifecycle repository boundaries | Implemented on consolidated draft PR #369; SQLite-backed adapters only |
+| PostgreSQL repository adapter | Implemented for student lifecycle, sessions, rate limits, and auth lockouts; not wired to server runtime |
+| Versioned PostgreSQL schema migrations | Student-lifecycle, sessions, rate-limit, and auth-lockout migrations added; prerequisite/core schema migrations remain |
+| PostgreSQL contract/integration suite | Mocked async adapter contract tests added; live PostgreSQL integration remains pending |
 | Isolated production-data migration rehearsal | Not evidenced |
 | Tested rollback and cutover runbook | Not evidenced |
 | Production database switch | Not performed; SQLite remains live |

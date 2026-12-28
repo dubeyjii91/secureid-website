@@ -6,6 +6,7 @@ import path from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import nodemailer from "nodemailer";
 import bcrypt from "bcryptjs";
 import {
@@ -18,12 +19,20 @@ import {
 } from "node:crypto";
 import { database } from "./database.js";
 import { createSessionRepository } from "./repositories/session-repository.js";
+import { createRateLimitRepository } from "./repositories/rate-limit-repository.js";
+import { createAccountSecurityRepository } from "./repositories/account-security-repository.js";
+import { createAuthLockoutRepository } from "./repositories/auth-lockout-repository.js";
+import { createUserAccountRepository } from "./repositories/user-account-repository.js";
 import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupWithObjectStorage, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
 import { registerSecureIdMonetization } from "./secureid-monetization.js";
 import { deleteEncryptedDocument } from "./document-object-storage.js";
 
 const sessionRepository = createSessionRepository(database);
+const rateLimitRepository = createRateLimitRepository(database);
+const accountSecurityRepository = createAccountSecurityRepository(database);
+const authLockoutRepository = createAuthLockoutRepository(database);
+const userAccountRepository = createUserAccountRepository(database);
 
 const envFile = path.resolve(process.cwd(), ".env");
 if (existsSync(envFile)) {
@@ -278,7 +287,7 @@ async function requireAuth(req, res, next) {
     clearSessionCookie(res);
     return res.status(401).json({ success: false, message: "Session expired. Please sign in again." });
   }
-  const accountControl = database.prepare("SELECT status FROM admin_account_controls WHERE user_id = ?").get(row.id);
+  const accountControl = await userAccountRepository.getAccountControl(row.id);
   if (accountControl?.status === "suspended") {
     await sessionRepository.deleteByUserId(row.id);
     clearSessionCookie(res);
@@ -288,7 +297,7 @@ async function requireAuth(req, res, next) {
   await sessionRepository.touch(tokenHash, Date.now());
   const configuredOwnerEmail = String(process.env.OWNER_EMAIL || "").trim().toLowerCase();
   const effectiveRole = configuredOwnerEmail && row.email.toLowerCase() === configuredOwnerEmail ? "owner" : "user";
-  if (row.role !== effectiveRole) database.prepare("UPDATE users SET role = ? WHERE id = ?").run(effectiveRole, row.id);
+  if (row.role !== effectiveRole) await userAccountRepository.updateEffectiveRole(row.id, effectiveRole);
   req.user = { id: row.id, email: row.email, role: effectiveRole, mfaVerified: Number(row.mfa_verified_until || 0) > Date.now() || Number(row.trusted_until || 0) > Date.now(), trustedDevice: Number(row.trusted_until || 0) > Date.now() };
   // Institution roster imports can be staged before a person creates a SecureID account.
   // Claim matching pending records automatically on the first authenticated request.
@@ -332,22 +341,21 @@ function requireMfa(req, res, next) {
 
 function getClientKey(req) { return req.ip || req.socket.remoteAddress || "unknown"; }
 function createRateLimit(name, maxHits, windowMs, getIdentity) {
-  return (req, res, next) => {
-    const identity = getIdentity(req);
-    const key = `${name}:${createHash("sha256").update(identity).digest("hex").slice(0, 32)}`;
-    const now = Date.now();
-    const current = database.prepare("SELECT hits, reset_at FROM rate_limits WHERE bucket_key = ?").get(key);
-    if (!current || Number(current.reset_at) <= now) {
-      database.prepare("INSERT OR REPLACE INTO rate_limits (bucket_key, hits, reset_at) VALUES (?, ?, ?)").run(key, 1, now + windowMs);
+  return async (req, res, next) => {
+    try {
+      const identity = getIdentity(req);
+      const key = `${name}:${createHash("sha256").update(identity).digest("hex").slice(0, 32)}`;
+      const now = Date.now();
+      const current = await rateLimitRepository.consume({ key, now, windowMs, maxHits });
+      if (!current.allowed) {
+        const retryAfter = Math.max(1, Math.ceil((Number(current.resetAt) - now) / 1000));
+        res.setHeader("Retry-After", retryAfter);
+        return res.status(429).json({ success: false, message: "Too many requests. Please try again later.", retryAfter });
+      }
       return next();
+    } catch (error) {
+      return next(error);
     }
-    if (Number(current.hits) >= maxHits) {
-      const retryAfter = Math.max(1, Math.ceil((Number(current.reset_at) - now) / 1000));
-      res.setHeader("Retry-After", retryAfter);
-      return res.status(429).json({ success: false, message: "Too many requests. Please try again later.", retryAfter });
-    }
-    database.prepare("UPDATE rate_limits SET hits = hits + 1 WHERE bucket_key = ?").run(key);
-    next();
   };
 }
 
@@ -362,14 +370,23 @@ const perIpWalletLimit = createRateLimit("wallet-ip", 60, window15m, getClientKe
 const perUserWalletLimit = createRateLimit("wallet-user", 40, window15m, (req) => req.user?.id || getClientKey(req));
 const perIpApiLimit = createRateLimit("api-ip", 180, 60 * 1000, getClientKey);
 const perIpUrlReputationLimit = createRateLimit("url-reputation-ip", 20, 15 * 60 * 1000, getClientKey);
-app.use("/api", perIpApiLimit);
+const perIpProtectedReadLimit = createRateLimit("protected-read-ip", 120, 60 * 1000, getClientKey);
+const perIpProtectedWriteLimit = createRateLimit("protected-write-ip", 30, 60 * 1000, getClientKey);
+// A standards-based Express limiter provides an independently recognized guard for API routes.
+// The database-backed perIpApiLimit remains the stricter, cross-process enforcement layer.
+const expressApiRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+});
+app.use("/api", expressApiRateLimit, perIpApiLimit);
 
 
 
-app.get("/api/security/account", requireAuth, requireMfa, (req, res, next) => {
+app.get("/api/security/account", perIpAuthLimit, requireAuth, requireMfa, async (req, res, next) => {
   try {
-    const user = database.prepare("SELECT email, created_at AS createdAt, password_changed_at AS passwordChangedAt FROM users WHERE id = ?").get(req.user.id);
-    const recovery = database.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN used_at IS NULL THEN 1 ELSE 0 END) AS remaining, MAX(created_at) AS generatedAt FROM mfa_recovery_codes WHERE user_id = ?").get(req.user.id);
+    const { user, recovery } = await accountSecurityRepository.getAccountSummary(req.user.id);
     res.json({
       success: true,
       account: {
@@ -402,69 +419,62 @@ function ensureSecurityNotification(userId,type,title,message){
   }
 }
 
-app.get("/api/security/dashboard", requireAuth, requireMfa, (req,res,next)=>{
+app.get("/api/security/dashboard", perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
-    const user=database.prepare("SELECT created_at AS createdAt,password_changed_at AS passwordChangedAt FROM users WHERE id=?").get(req.user.id);
-    const sessionCount=Number(database.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id=? AND expires_at>?").get(req.user.id,Date.now()).n||0);
-    const recovery=database.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN used_at IS NULL THEN 1 ELSE 0 END) AS remaining FROM mfa_recovery_codes WHERE user_id=?").get(req.user.id);
-    const shareRows=database.prepare("SELECT expires_at FROM secure_shares WHERE user_id=? AND revoked_at IS NULL").all(req.user.id);
-    const shares={n:shareRows.filter(s=>Date.parse(s.expires_at)>Date.now()).length};
-    const docs=database.prepare("SELECT COUNT(*) AS n FROM secure_documents WHERE user_id=? AND deleted_at IS NULL").get(req.user.id);
-    const privacy=database.prepare("SELECT security_alerts,login_notifications,share_notifications,analytics FROM privacy_settings WHERE user_id=?").get(req.user.id);
+    const now=Date.now();
+    const { user, sessionCount, recovery, activeShares, docs, privacy, wallet } = await accountSecurityRepository.getDashboardData(req.user.id, now);
     let score=100;
     const passwordAge=Number(user?.passwordChangedAt||user?.createdAt||Date.now());
     if(Date.now()-passwordAge>180*24*60*60*1000) score-=20;
     if(sessionCount>3) score-=10;
     if(Number(recovery.remaining||0)<3) score-=10;
-    const wallet=database.prepare("SELECT locked FROM wallet_settings WHERE user_id=?").get(req.user.id);
-    if(wallet?.locked) score-=15;
+     if(wallet?.locked) score-=15;
     score=Math.max(0,Math.min(100,score));
     ensureSecurityNotification(req.user.id,"SECURITY_REVIEW","Security dashboard ready","Review your sessions, recovery codes and active shares regularly.");
-    res.json({success:true,score,scoreLabel:score>=80?"Strong":score>=60?"Good":"Needs attention",stats:{activeSessions:sessionCount,activeShares:Number(shares?.n||0),documents:Number(docs?.n||0),recoveryCodesRemaining:Number(recovery.remaining||0)},privacy:privacy||{security_alerts:1,login_notifications:1,share_notifications:1,analytics:0}});
+    res.json({success:true,score,scoreLabel:score>=80?"Strong":score>=60?"Good":"Needs attention",stats:{activeSessions:sessionCount,activeShares:Number(activeShares||0),documents:Number(docs?.n||0),recoveryCodesRemaining:Number(recovery.remaining||0)},privacy:privacy||{security_alerts:1,login_notifications:1,share_notifications:1,analytics:0}});
   }catch(error){next(error);}
 });
 
-app.get("/api/security/notifications", requireAuth, requireMfa, (req,res,next)=>{
+app.get("/api/security/notifications", perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
-    const rows=database.prepare("SELECT id,type,title,message,created_at AS createdAt,read_at AS readAt FROM security_notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 50").all(req.user.id);
+    const rows=await accountSecurityRepository.listNotifications(req.user.id);
     res.json({success:true,notifications:rows});
   }catch(error){next(error);}
 });
 
-app.post("/api/security/notifications/read", enforceSameOrigin, requireAuth, requireMfa, (req,res,next)=>{
+app.post("/api/security/notifications/read", enforceSameOrigin, perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
     const id=String(req.body?.id||"").trim();
-    database.prepare("UPDATE security_notifications SET read_at=? WHERE id=? AND user_id=?").run(Date.now(),id,req.user.id);
+    await accountSecurityRepository.markNotificationRead(req.user.id,id,Date.now());
     res.json({success:true});
   }catch(error){next(error);}
 });
 
-app.get("/api/security/auth-monitoring", requireAuth, requireMfa, (req,res,next)=>{
+app.get("/api/security/auth-monitoring", perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
     const emailHash=authEmailHash(req.user.email);
     const since=Date.now()-24*60*60*1000;
-    const failures=database.prepare("SELECT reason,COUNT(*) AS count FROM failed_auth_attempts WHERE email_hash=? AND created_at>? GROUP BY reason").all(emailHash,since);
+    const { failures, events } = await accountSecurityRepository.getAuthMonitoring(req.user.id,emailHash,since);
     const failedLogins=Number(failures.find(x=>x.reason==="invalid_credentials")?.count||0);
     const failedMfa=Number(failures.find(x=>x.reason==="mfa_invalid")?.count||0);
-    const events=database.prepare("SELECT event_type AS eventType,created_at AS createdAt,user_agent AS userAgent FROM security_events WHERE user_id=? AND event_type IN ('LOGIN_SUCCESS','LOGIN_FAILED','MFA_FAILED') ORDER BY created_at DESC LIMIT 20").all(req.user.id);
-    const lock=getAuthLock(req.user.email);
+    const lock=await getAuthLock(req.user.email);
     res.json({success:true,windowHours:24,failedLogins,failedMfa,recent:events,lockout:lock&&Number(lock.locked_until||0)>Date.now()?{active:true,until:lock.locked_until}: {active:false}});
   }catch(error){next(error);}
 });
 
-app.get("/api/privacy", requireAuth, requireMfa, (req,res,next)=>{
+app.get("/api/privacy", perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
-    const row=database.prepare("SELECT security_alerts,login_notifications,share_notifications,analytics,updated_at AS updatedAt FROM privacy_settings WHERE user_id=?").get(req.user.id);
+    const row=await accountSecurityRepository.getPrivacySettings(req.user.id);
     res.json({success:true,settings:row||{security_alerts:1,login_notifications:1,share_notifications:1,analytics:0,updatedAt:0}});
   }catch(error){next(error);}
 });
 
-app.put("/api/privacy", enforceSameOrigin, requireAuth, requireMfa, (req,res,next)=>{
+app.put("/api/privacy", enforceSameOrigin, perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
     const allowed=["security_alerts","login_notifications","share_notifications","analytics"];
     const values=allowed.map(k=>req.body?.[k]?1:0);
     const now=Date.now();
-    database.prepare("INSERT INTO privacy_settings (user_id,security_alerts,login_notifications,share_notifications,analytics,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET security_alerts=excluded.security_alerts,login_notifications=excluded.login_notifications,share_notifications=excluded.share_notifications,analytics=excluded.analytics,updated_at=excluded.updated_at").run(req.user.id,...values,now);
+    await accountSecurityRepository.savePrivacySettings(req.user.id,values,now);
     logEvent(req.user.id,"PRIVACY_SETTINGS_UPDATED",req);
     res.json({success:true,settings:{security_alerts:values[0],login_notifications:values[1],share_notifications:values[2],analytics:values[3],updatedAt:now}});
   }catch(error){next(error);}
@@ -514,7 +524,7 @@ app.post("/api/security/mfa/recovery/regenerate", enforceSameOrigin, requireAuth
   } catch (error) { next(error); }
 });
 
-app.get("/api/security/sessions", requireAuth, requireMfa, async (req, res, next) => {
+app.get("/api/security/sessions", perIpAuthLimit, requireAuth, requireMfa, async (req, res, next) => {
   try {
     const now = Date.now();
     await sessionRepository.deleteExpired(now);
@@ -536,7 +546,7 @@ app.get("/api/security/sessions", requireAuth, requireMfa, async (req, res, next
   }
 });
 
-app.post("/api/security/sessions/revoke", enforceSameOrigin, requireAuth, requireMfa, async (req, res, next) => {
+app.post("/api/security/sessions/revoke", enforceSameOrigin, perIpAuthLimit, requireAuth, requireMfa, async (req, res, next) => {
   try {
     const sessionId = String(req.body?.sessionId || "").trim();
     if (!sessionId || sessionId.length !== 16) return res.status(400).json({ success: false, message: "Invalid session." });
@@ -555,7 +565,7 @@ app.post("/api/security/sessions/revoke", enforceSameOrigin, requireAuth, requir
   }
 });
 
-app.post("/api/security/sessions/revoke-others", enforceSameOrigin, requireAuth, requireMfa, async (req, res, next) => {
+app.post("/api/security/sessions/revoke-others", enforceSameOrigin, perIpAuthLimit, requireAuth, requireMfa, async (req, res, next) => {
   try {
     const revoked = await sessionRepository.revokeOthers(req.user.id, req.session.token_hash);
     logEvent(req.user.id, "ALL_OTHER_SESSIONS_REVOKED", req, { count: Number(revoked || 0) });
@@ -565,7 +575,7 @@ app.post("/api/security/sessions/revoke-others", enforceSameOrigin, requireAuth,
   }
 });
 
-app.get("/api/account/export", requireAuth, requireMfa, (req,res,next)=>{
+app.get("/api/account/export", perIpProtectedReadLimit, requireAuth, requireMfa, (req,res,next)=>{
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   res.setHeader("Pragma", "no-cache");
   try{
@@ -585,7 +595,7 @@ app.get("/api/account/export", requireAuth, requireMfa, (req,res,next)=>{
   }catch(error){next(error);}
 });
 
-app.delete("/api/account", enforceSameOrigin, requireAuth, requireMfa, async (req,res,next)=>{
+app.delete("/api/account", enforceSameOrigin, perIpProtectedWriteLimit, requireAuth, requireMfa, async (req,res,next)=>{
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   res.setHeader("Pragma", "no-cache");
   try{
@@ -682,7 +692,7 @@ app.delete("/api/account", enforceSameOrigin, requireAuth, requireMfa, async (re
     res.json({success:true,message:"Your SecureID account and stored account data were deleted."});
   }catch(error){next(error);}
 });
-app.get("/api/security/activity", requireAuth, requireMfa, (req, res, next) => {
+app.get("/api/security/activity", perIpProtectedReadLimit, requireAuth, requireMfa, (req, res, next) => {
   try {
     const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 50)));
     const events = database.prepare(`SELECT id, event_type AS eventType, created_at AS createdAt, user_agent AS userAgent, metadata_json AS metadata FROM security_events WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`).all(req.user.id, limit).map((event) => ({ ...event, metadata: event.metadata ? JSON.parse(event.metadata) : null }));
@@ -1048,7 +1058,7 @@ app.use("/api/admin", (req, res, next) => {
   next();
 });
 
-app.get("/api/admin/users", requireAuth, requireMfa, requireOwner, (req, res, next) => {
+app.get("/api/admin/users", perIpProtectedReadLimit, requireAuth, requireMfa, requireOwner, (req, res, next) => {
   try {
     const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 50)));
     const offset = Math.min(100000, Math.max(0, Number(req.query?.offset || 0)));
@@ -1086,7 +1096,7 @@ app.get("/api/admin/users", requireAuth, requireMfa, requireOwner, (req, res, ne
   } catch (error) { next(error); }
 });
 
-app.patch("/api/admin/users/:userId/status", enforceSameOrigin, requireAuth, requireMfa, requireOwner, (req, res, next) => {
+app.patch("/api/admin/users/:userId/status", enforceSameOrigin, perIpProtectedWriteLimit, requireAuth, requireMfa, requireOwner, (req, res, next) => {
   try {
     const targetId = String(req.params.userId || "").trim();
     const status = String(req.body?.status || "").trim().toLowerCase();
@@ -1115,7 +1125,7 @@ app.patch("/api/admin/users/:userId/status", enforceSameOrigin, requireAuth, req
   } catch (error) { next(error); }
 });
 
-app.get("/api/admin/activity", requireAuth, requireMfa, requireOwner, (req, res, next) => {
+app.get("/api/admin/activity", perIpProtectedReadLimit, requireAuth, requireMfa, requireOwner, (req, res, next) => {
   try {
     const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 50)));
     const registrations = database.prepare(`
@@ -1140,7 +1150,7 @@ app.get("/api/admin/activity", requireAuth, requireMfa, requireOwner, (req, res,
   } catch (error) { next(error); }
 });
 
-app.get("/api/admin/notifications", requireAuth, requireMfa, requireOwner, (req, res, next) => {
+app.get("/api/admin/notifications", perIpProtectedReadLimit, requireAuth, requireMfa, requireOwner, (req, res, next) => {
   try {
     const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 50)));
     const notifications = database.prepare("SELECT id, notification_type AS type, recipient_email AS recipientEmail, user_id AS userId, user_email AS userEmail, status, error_code AS errorCode, created_at AS createdAt, sent_at AS sentAt FROM owner_notifications ORDER BY created_at DESC LIMIT ?").all(limit);
@@ -1150,7 +1160,7 @@ app.get("/api/admin/notifications", requireAuth, requireMfa, requireOwner, (req,
   } catch (error) { next(error); }
 });
 
-app.post("/api/admin/notifications/:notificationId/retry", enforceSameOrigin, requireAuth, requireMfa, requireOwner, async (req, res, next) => {
+app.post("/api/admin/notifications/:notificationId/retry", enforceSameOrigin, perIpProtectedWriteLimit, requireAuth, requireMfa, requireOwner, async (req, res, next) => {
   try {
     const notificationId = String(req.params.notificationId || "").trim();
     const row = database.prepare("SELECT id, notification_type AS type, recipient_email AS recipientEmail, user_id AS userId, user_email AS userEmail, status, created_at AS createdAt FROM owner_notifications WHERE id=?").get(notificationId);
@@ -1193,7 +1203,7 @@ app.post("/api/admin/notifications/:notificationId/retry", enforceSameOrigin, re
   } catch (error) { next(error); }
 });
 
-app.get("/api/admin/health", requireAuth, requireMfa, requireOwner, (req, res) => {
+app.get("/api/admin/health", perIpProtectedReadLimit, requireAuth, requireMfa, requireOwner, (req, res) => {
   const backup = getBackupStatus();
   res.setHeader("Cache-Control", "private, no-store");
   res.json({
@@ -1378,41 +1388,30 @@ const AUTH_LOCK_THRESHOLD = 6;
 const AUTH_LOCK_DURATION_MS = 15 * 60 * 1000;
 function authEmailHash(email){ return createHash("sha256").update(String(email).trim().toLowerCase()).digest("hex"); }
 function authIpHash(req){ return createHmac("sha256",sessionPepper).update(String(req.ip||req.socket?.remoteAddress||"unknown")).digest("hex"); }
-function getAuthLock(email){
-  return database.prepare("SELECT failed_count,first_failed_at,last_failed_at,locked_until FROM auth_lockouts WHERE email_hash=?").get(authEmailHash(email));
+async function getAuthLock(email){
+  return authLockoutRepository.get(authEmailHash(email));
 }
-function registerAuthFailure(email, req, reason){
-  const now=Date.now();
-  const emailHash=authEmailHash(email);
-  const ipHash=authIpHash(req);
-  database.prepare("INSERT INTO failed_auth_attempts (id,email_hash,ip_hash,created_at,reason) VALUES (?,?,?,?,?)").run(randomUUID(),emailHash,ipHash,now,reason);
-  const existing=getAuthLock(email);
-  let count=Number(existing?.failed_count||0);
-  const first=Number(existing?.first_failed_at||0);
-  if(!first || now-first>AUTH_LOCK_WINDOW_MS) count=0;
-  count+=1;
-  const lockedUntil=count>=AUTH_LOCK_THRESHOLD ? now+AUTH_LOCK_DURATION_MS : Number(existing?.locked_until||0);
-  database.prepare("INSERT INTO auth_lockouts(email_hash,failed_count,first_failed_at,last_failed_at,locked_until) VALUES(?,?,?,?,?) ON CONFLICT(email_hash) DO UPDATE SET failed_count=excluded.failed_count,first_failed_at=excluded.first_failed_at,last_failed_at=excluded.last_failed_at,locked_until=excluded.locked_until").run(emailHash,count,first&&now-first<=AUTH_LOCK_WINDOW_MS?first:now,now,lockedUntil);
-  return {count,lockedUntil};
+async function registerAuthFailure(email, req, reason){
+  return authLockoutRepository.recordFailure({ id: randomUUID(), emailHash: authEmailHash(email), ipHash: authIpHash(req), now: Date.now(), reason, windowMs: AUTH_LOCK_WINDOW_MS, threshold: AUTH_LOCK_THRESHOLD, lockDurationMs: AUTH_LOCK_DURATION_MS });
 }
-function clearAuthFailureState(email){
-  database.prepare("DELETE FROM auth_lockouts WHERE email_hash=?").run(authEmailHash(email));
+async function clearAuthFailureState(email){
+  return authLockoutRepository.clear(authEmailHash(email));
 }
 app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLimit, async (req, res, next) => {
   try {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = req.body?.password;
     if (!validateEmail(email) || typeof password !== "string") return res.status(401).json({ success: false, message: "Email or password is incorrect." });
-    const lock=getAuthLock(email);
+    const lock=await getAuthLock(email);
     if(lock && Number(lock.locked_until||0)>Date.now()){
       const retryAfter=Math.max(1,Math.ceil((Number(lock.locked_until)-Date.now())/1000));
       res.setHeader("Retry-After",retryAfter);
       return res.status(429).json({success:false,message:"Too many failed sign-in attempts. Please try again later.",retryAfter});
     }
-    const row = database.prepare("SELECT id, email, password_hash FROM users WHERE email = ? COLLATE NOCASE").get(email);
+    const row = await userAccountRepository.findForLogin(email);
     const valid = await bcrypt.compare(password, row?.password_hash || dummyPasswordHash);
     if (!row || !valid) {
-      const failure=registerAuthFailure(email,req,"invalid_credentials");
+      const failure=await registerAuthFailure(email,req,"invalid_credentials");
       if(row){
         logEvent(row.id,"LOGIN_FAILED",req,{failedCount:failure.count});
         if(failure.count>=3) ensureSecurityNotification(row.id,"LOGIN_FAILED","Sign-in attempt blocked","Several unsuccessful sign-in attempts were detected on your SecureID account.");
@@ -1421,17 +1420,15 @@ app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLim
       if(retryAfter){res.setHeader("Retry-After",retryAfter);return res.status(429).json({success:false,message:"Too many failed sign-in attempts. Please try again later.",retryAfter});}
       return res.status(401).json({ success: false, message: "Email or password is incorrect." });
     }
-    const accountControl = database.prepare("SELECT status FROM admin_account_controls WHERE user_id = ?").get(row.id);
+    const accountControl = await userAccountRepository.getAccountControl(row.id);
     if (accountControl?.status === "suspended") {
       logEvent(row.id, "LOGIN_BLOCKED_ACCOUNT_SUSPENDED", req);
       return res.status(403).json({ success: false, code: "ACCOUNT_SUSPENDED", message: "This SecureID account is suspended. Contact support for assistance." });
     }
 
-    clearAuthFailureState(email);
+    await clearAuthFailureState(email);
 
-    const emailState = database.prepare(
-      "SELECT verified_at FROM email_verification_state WHERE user_id = ?"
-    ).get(row.id);
+    const emailState = await userAccountRepository.getEmailVerificationState(row.id);
 
     // Existing accounts created before email verification was introduced remain usable.
     // New accounts must verify their email before login.
@@ -1445,9 +1442,7 @@ app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLim
 
     if (!emailState) {
       const now = Date.now();
-      database.prepare(
-        "INSERT INTO email_verification_state (user_id, verified_at, created_at, updated_at) VALUES (?, ?, ?, ?)"
-      ).run(row.id, now, now, now);
+      await userAccountRepository.createVerifiedStateIfMissing(row.id, now);
     }
 
     const nativeSessionToken = await createSession(row.id, req, res);
@@ -1467,25 +1462,13 @@ app.get("/api/auth/verify-email", async (req, res, next) => {
     }
 
     const tokenHash = hashSecurityToken(token);
-    const record = database.prepare(
-      "SELECT id, user_id, expires_at, used_at FROM email_verification_tokens WHERE token_hash = ? LIMIT 1"
-    ).get(tokenHash);
-
-    if (!record || record.used_at || Number(record.expires_at) <= Date.now()) {
+    const now = Date.now();
+    const record = await userAccountRepository.consumeEmailVerificationToken(tokenHash, now);
+    if (!record) {
       return res.status(400).json({ success: false, message: "This verification link is invalid or expired." });
     }
 
-    const now = Date.now();
-
-    database.prepare(
-      "UPDATE email_verification_tokens SET used_at = ? WHERE id = ?"
-    ).run(now, record.id);
-
-    database.prepare(
-      "UPDATE email_verification_state SET verified_at = ?, updated_at = ? WHERE user_id = ?"
-    ).run(now, now, record.user_id);
-
-    logEvent(record.user_id, "EMAIL_VERIFIED", req);
+    logEvent(record.userId, "EMAIL_VERIFIED", req);
 
     res.json({
       success: true,
@@ -1505,17 +1488,13 @@ app.post("/api/auth/resend-verification", enforceSameOrigin, perIpAuthLimit, per
       return res.json({ success: true, message: "If an account exists, a verification email has been sent." });
     }
 
-    const user = database.prepare(
-      "SELECT id, email FROM users WHERE email = ? COLLATE NOCASE LIMIT 1"
-    ).get(email);
+    const user = await userAccountRepository.findByEmail(email);
 
     if (!user) {
       return res.json({ success: true, message: "If an account exists, a verification email has been sent." });
     }
 
-    const state = database.prepare(
-      "SELECT verified_at FROM email_verification_state WHERE user_id = ?"
-    ).get(user.id);
+    const state = await userAccountRepository.getEmailVerificationState(user.id);
 
     if (state?.verified_at) {
       return res.json({ success: true, message: "Email is already verified." });
@@ -1541,9 +1520,7 @@ app.post("/api/auth/forgot-password", enforceSameOrigin, perIpAuthLimit, perAcco
       return res.json({ success: true, message: "If an account exists, a password reset email has been sent." });
     }
 
-    const user = database.prepare(
-      "SELECT id, email FROM users WHERE email = ? COLLATE NOCASE LIMIT 1"
-    ).get(email);
+    const user = await userAccountRepository.findByEmail(email);
 
     if (!user) {
       return res.json({ success: true, message: "If an account exists, a password reset email has been sent." });
@@ -1656,7 +1633,7 @@ app.get("/api/health/ready",(req,res)=>{
   }catch(error){res.status(503).json({success:false,status:"unavailable",database:false,storage:false});}
 });
 
-app.get("/api/auth/session", requireAuth, (req, res) => res.json({ success: true, user: req.user, wallet: getWallet(req.user.id) }));
+app.get("/api/auth/session", perIpProtectedReadLimit, requireAuth, (req, res) => res.json({ success: true, user: req.user, wallet: getWallet(req.user.id) }));
 app.post("/api/auth/logout", enforceSameOrigin, requireAuth, perIpWalletLimit, perUserWalletLimit, async (req, res) => {
   database.prepare("DELETE FROM otp_challenges WHERE user_id = ?").run(req.user.id);
   await sessionRepository.deleteByTokenHash(req.session.token_hash);
@@ -1691,7 +1668,7 @@ app.post("/api/mfa/challenge", enforceSameOrigin, requireAuth, perIpOtpLimit, pe
   } catch (error) { next(error); }
 });
 
-app.post("/api/mfa/verify", enforceSameOrigin, requireAuth, perIpOtpVerifyLimit, perUserOtpVerifyLimit, (req, res, next) => {
+app.post("/api/mfa/verify", enforceSameOrigin, perIpOtpVerifyLimit, requireAuth, perUserOtpVerifyLimit, async (req, res, next) => {
   try {
     const code = String(req.body?.code || "").trim();
     const challengeId = String(req.body?.challengeId || "");
@@ -1729,7 +1706,7 @@ app.post("/api/mfa/verify", enforceSameOrigin, requireAuth, perIpOtpVerifyLimit,
     const valid = supplied.length === stored.length && timingSafeEqual(supplied, stored);
     if (!valid) {
       database.prepare("UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ? AND attempts < ?").run(challenge.id, maxOtpAttempts);
-      const failure=registerAuthFailure(req.user.email,req,"mfa_invalid");
+      const failure=await registerAuthFailure(req.user.email,req,"mfa_invalid");
       logEvent(req.user.id,"MFA_FAILED",req,{failedCount:failure.count});
       if(failure.count>=3) ensureSecurityNotification(req.user.id,"MFA_FAILED","MFA verification warning","Several unsuccessful MFA verification attempts were detected on your SecureID account.");
       return res.status(400).json({ success: false, message: "Incorrect verification code." });

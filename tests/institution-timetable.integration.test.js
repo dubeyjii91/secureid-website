@@ -5,6 +5,7 @@ import {DatabaseSync} from "node:sqlite";
 import {registerInstitutionModules} from "../server/institution-modules.js";
 import {registerInstitutionFeeRefunds} from "../server/institution-fee-refunds.js";
 import {registerInstitutionStudentLifecycle} from "../server/institution-student-lifecycle.js";
+import {createStudentLifecycleRepository} from "../server/repositories/student-lifecycle-repository.js";
 
 async function setup(t){
  const db=new DatabaseSync(":memory:");
@@ -25,7 +26,7 @@ async function setup(t){
  const feature=(i,f)=>db.prepare("SELECT features_json FROM institution_subscriptions WHERE institution_id=? AND status IN ('pilot','active')").get(i)?.features_json?.includes('"'+f+'"')||false;
  registerInstitutionModules({app,database:db,requireAuth:auth,requireMfaProduction:pass,enforceSameOrigin:pass,getInstitutionMembership:membership,hasInstitutionFeature:feature});
  registerInstitutionFeeRefunds({app,database:db,requireAuth:auth,requireMfaProduction:pass,enforceSameOrigin:pass,getInstitutionMembership:membership,hasInstitutionFeature:feature});
- registerInstitutionStudentLifecycle({app,database:db,requireAuth:auth,requireMfaProduction:pass,enforceSameOrigin:pass,getInstitutionMembership:membership,hasInstitutionFeature:feature});
+ registerInstitutionStudentLifecycle({app,database:db,studentLifecycleRepository:createStudentLifecycleRepository(db),requireAuth:auth,requireMfaProduction:pass,enforceSameOrigin:pass,getInstitutionMembership:membership,hasInstitutionFeature:feature});
  const server=app.listen(0,"127.0.0.1");await new Promise(r=>server.once("listening",r));
  const request=(u,p,o={})=>fetch("http://127.0.0.1:"+server.address().port+p,{...o,headers:{"content-type":"application/json","x-user":u,...(o.headers||{})}});
  t.after(async()=>{await new Promise(r=>server.close(r));db.close();});

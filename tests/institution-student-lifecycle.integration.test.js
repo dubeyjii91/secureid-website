@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
 import { registerInstitutionStudentLifecycle } from "../server/institution-student-lifecycle.js";
+import { createStudentLifecycleRepository } from "../server/repositories/student-lifecycle-repository.js";
 
 async function setup(t) {
   const db = new DatabaseSync(":memory:");
@@ -47,7 +48,7 @@ async function setup(t) {
       .get(institutionId)?.features_json?.includes('"'+name+'"') || false;
 
   registerInstitutionStudentLifecycle({
-    app,database:db,requireAuth:auth,requireMfaProduction:pass,enforceSameOrigin:pass,
+    app,database:db,studentLifecycleRepository:createStudentLifecycleRepository(db),requireAuth:auth,requireMfaProduction:pass,enforceSameOrigin:pass,
     getInstitutionMembership:membership,hasInstitutionFeature:feature
   });
 
@@ -116,6 +117,11 @@ test("guardian mutations are institution-admin-only and keep cross-student recor
   const own=(await response.json()).guardians;
   assert.equal(own.length,1);
   assert.equal(own[0].fullName,"Synthetic Guardian");
+
+  response=await request("admin","/api/institutions/college-a/students/student-a/guardians/"+guardian.id,{method:"PATCH",body:JSON.stringify({...payload,fullName:"Updated Synthetic Guardian",isPrimary:false})});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).guardian.fullName,"Updated Synthetic Guardian");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_student_lifecycle_audit WHERE action='guardian_updated'").get().n,1);
 
   response=await request("admin","/api/institutions/college-a/students/student-a/guardians/"+guardian.id,{method:"DELETE"});
   assert.equal(response.status,200);
