@@ -10,7 +10,7 @@
     button{width:100%;padding:11px 12px;border:0;border-radius:9px;background:#1769aa;color:#fff;font-weight:700;margin:6px 0;cursor:pointer}
     button.secondary{background:#eef4fa;color:#17466b;border:1px solid #d4e2ef}
     button:disabled{opacity:.45;cursor:not-allowed}
-    #status{font-size:12px;color:#42526a;margin-top:10px;min-height:34px}
+    #status{font-size:12px;color:#42526a;margin-top:10px;min-height:34px}\n    .section{border-top:1px solid #e5eaf0;margin-top:14px;padding-top:12px}label{display:block;font-size:12px;font-weight:700;margin:8px 0 5px}select,input[type=file]{width:100%;box-sizing:border-box;font:12px Arial;padding:8px;border:1px solid #d6e0ea;border-radius:8px}input[type=file]{margin:4px 0}
     .meta{font-size:11px;color:#68758a;margin-top:8px}
   </style>
 </head>
@@ -19,6 +19,16 @@
   <p id="intro">Use your approved SecureID details on this website. You review every field before it is filled.</p>
   <button id="connect" class="secondary">Connect this SecureID tab</button>
   <button id="fill" disabled>Scan and fill this website</button>
+  <div class="section">
+    <strong>Attach a Vault document</strong>
+    <p>Download the document from SecureID Vault, then choose it here. The extension attaches the user-selected file to a matching upload field.</p>
+    <button id="scanFiles" class="secondary">Find document upload fields</button>
+    <label for="fileTarget">Website upload field</label>
+    <select id="fileTarget" disabled><option value="">Scan this page first</option></select>
+    <label for="documentFile">Downloaded Vault document</label>
+    <input id="documentFile" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+    <button id="attachFile" disabled>Attach selected document</button>
+  </div>
   <div id="status" role="status">First connect SecureID and share approved values from its SmartFill panel.</div>
   <div class="meta">Values stay in this browser session for up to 15 minutes. This extension never submits forms.</div>
   <script src="popup.js"></script>
