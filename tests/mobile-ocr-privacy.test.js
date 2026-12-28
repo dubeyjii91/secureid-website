@@ -75,3 +75,10 @@ test("normal document downloads use a dedicated prefix and stale plaintext files
   assert.match(download, /cacheDirectory\}secureid-download-/);
   assert.match(layout, /cleanupLocalDownloadCache\(\)/);
 });
+
+test("selected OCR language models are prepared even when OCR is already available", () => {
+  const imageOcr = functionBlock(vault, "async function runLocalOcr(", "async function runLocalPdfTextExtract(");
+  assert.match(imageOcr, /await prepareVision\(\{ features: \["text-recognition"\], languages \}\);[\s\S]*?recognizeText\(\{ uri: temporaryUri \}, \{ languages \}\)/);
+  const pdfOcr = functionBlock(vault, "async function runLocalPdfTextExtract(", "function chooseOcrLanguage(");
+  assert.match(pdfOcr, /await prepareVision\(\{ features: \["text-recognition"\], languages \}\);[\s\S]*?recognizePage: async \(uri\)/);
+});
