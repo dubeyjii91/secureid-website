@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import "./public-home.css";
 import PublicScholarships from "./PublicScholarships.jsx";
+import PublicFeatureDetail from "./PublicFeatureDetail.jsx";
 
 const groups = [
   {
@@ -102,7 +103,18 @@ const featureIcons = {
   "Institution Plans & Sponsorships": "🤝"
 };
 
-function FeatureCard({ feature, onLogin }) {
+function featureSlug(name) { return name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+
+function findFeatureBySlug(slug) {
+  if (!slug) return null;
+  for (const group of groups) {
+    const feature = group.features.find(item => featureSlug(item[0]) === slug);
+    if (feature) return { feature, group };
+  }
+  return null;
+}
+
+function FeatureCard({ feature, onLogin, onDetails }) {
   const [name, detail, platform, access] = feature;
   return (
     <article className="publicFeatureCard">
@@ -111,13 +123,14 @@ function FeatureCard({ feature, onLogin }) {
         <div className="publicFeatureTop"><h3>{name}</h3><span className="publicPreviewTag">Preview</span></div>
         <p>{detail}</p>
         <div className="publicFeatureMeta"><span>{platform}</span><span>{access}</span></div>
-        <button type="button" className="publicFeatureAction" onClick={onLogin}>Sign in to use <span aria-hidden="true">→</span></button>
+        <div className="publicFeatureActions"><button type="button" className="publicFeatureAction" onClick={onDetails}>Explore details <span aria-hidden="true">→</span></button><button type="button" className="publicFeatureSignIn" onClick={onLogin}>Sign in to use</button></div>
       </div>
     </article>
   );
 }
 
 export default function PublicHome({ onLogin, onRegister, onLegal }) {
+  const [selectedFeature, setSelectedFeature] = useState(() => findFeatureBySlug(window.location.pathname.split("/").filter(Boolean).pop()));
   const [institutions, setInstitutions] = useState([]);
   const [institutionQuery, setInstitutionQuery] = useState("");
   const [institutionType, setInstitutionType] = useState("all");
@@ -133,6 +146,21 @@ export default function PublicHome({ onLogin, onRegister, onLegal }) {
       .finally(() => { if (active) setDirectoryLoading(false); });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    const syncFeatureRoute = () => setSelectedFeature(findFeatureBySlug(window.location.pathname.split("/").filter(Boolean).pop()));
+    window.addEventListener("popstate", syncFeatureRoute);
+    return () => window.removeEventListener("popstate", syncFeatureRoute);
+  }, []);
+  const openFeature = (feature, group) => {
+    window.history.pushState({}, "", `/features/${featureSlug(feature[0])}`);
+    setSelectedFeature({ feature, group });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  const closeFeature = () => {
+    window.history.pushState({}, "", "/");
+    setSelectedFeature(null);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
   const visibleInstitutions = useMemo(() => {
     const query = institutionQuery.trim().toLowerCase();
     return institutions.filter(item => {
@@ -191,7 +219,7 @@ export default function PublicHome({ onLogin, onRegister, onLegal }) {
           <div className="publicSectionHeading"><span className="publicEyebrow">EXPLORE SECUREID</span><h2>See what the platform can do.</h2><p>Every feature is visible here so you can understand it before creating an account. These cards are previews — actions and private records stay behind sign-in and the correct permissions.</p></div>
           {groups.map((group) => <section className="publicFeatureGroup" key={group.id}>
             <div className="publicGroupHeading"><div><span className="publicEyebrow">{group.eyebrow}</span><h2>{group.title}</h2><p>{group.description}</p></div><span className="publicGroupCount">{group.features.length} FEATURES</span></div>
-            <div className="publicFeatureGrid">{group.features.map((feature) => <FeatureCard key={feature[0]} feature={feature} onLogin={onLogin} />)}</div>
+            <div className="publicFeatureGrid">{group.features.map((feature) => <FeatureCard key={feature[0]} feature={feature} onLogin={onLogin} onDetails={() => openFeature(feature, group)} />)}</div>
           </section>)}
         </section>
 
