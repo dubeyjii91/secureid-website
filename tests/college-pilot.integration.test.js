@@ -73,6 +73,8 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   database.prepare("INSERT INTO institution_memberships (id, institution_id, user_id, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     "membership-c", "college-a", "user-c", "student", "active", new Date().toISOString(), new Date().toISOString()
   );
+  database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?)")
+    .run("college-a","user-c","STU-100","Engineering","B.Tech","2026-2027",new Date().toISOString(),new Date().toISOString());
   database.prepare("INSERT INTO institution_memberships (id, institution_id, user_id, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     "membership-readonly", "college-a", "user-b", "read_only", "active", new Date().toISOString(), new Date().toISOString()
   );
@@ -465,6 +467,14 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
     body: JSON.stringify({ status: "approved", reviewNote: "Hostel admission approved." })
   });
   assert.equal(approveHostel.status, 200);
+  database.prepare("DELETE FROM institution_student_profiles WHERE institution_id=? AND user_id=?").run("college-a","user-c");
+  const allocationWithoutStudentRecord = await fetch(base + `/api/institutions/hostel-applications/${hostelApplication.id}/allocation`, {
+    method: "POST", headers: headers("user-a"), body: JSON.stringify({ roomId: room.id })
+  });
+  assert.equal(allocationWithoutStudentRecord.status, 409);
+  assert.equal((await allocationWithoutStudentRecord.json()).code, "STUDENT_RECORD_NOT_APPROVED");
+  database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?)")
+    .run("college-a","user-c","STU-100","Engineering","B.Tech","2026-2027",new Date().toISOString(),new Date().toISOString());
   const allocationResponse = await fetch(base + `/api/institutions/hostel-applications/${hostelApplication.id}/allocation`, {
     method: "POST", headers: headers("user-a"),
     body: JSON.stringify({ roomId: room.id })
