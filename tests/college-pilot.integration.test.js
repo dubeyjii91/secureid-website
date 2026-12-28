@@ -73,6 +73,8 @@ test("college pilot requests require MFA, are encrypted at rest, validated, and 
   database.prepare("INSERT INTO institution_memberships (id, institution_id, user_id, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     "membership-c", "college-a", "user-c", "student", "active", new Date().toISOString(), new Date().toISOString()
   );
+  database.prepare("INSERT INTO institution_student_profiles(institution_id,user_id,student_number,department,program,academic_year,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'active',?,?)")
+    .run("college-a","user-c","STU-100","Engineering","B.Tech","2026-2027",new Date().toISOString(),new Date().toISOString());
   database.prepare("INSERT INTO institution_memberships (id, institution_id, user_id, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     "membership-readonly", "college-a", "user-b", "read_only", "active", new Date().toISOString(), new Date().toISOString()
   );
