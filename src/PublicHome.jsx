@@ -148,7 +148,8 @@ function FeatureDetailPage({ feature, onBack, onLogin }) {
   );
 }
 
-export default function PublicHome({ onLogin, onRegister, onLegal }) {\n  const [selectedFeature, setSelectedFeature] = useState(null);
+export default function PublicHome({ onLogin, onRegister, onLegal }) {
+  const [selectedFeature, setSelectedFeature] = useState(null);
   const [institutions, setInstitutions] = useState([]);
   const [institutionQuery, setInstitutionQuery] = useState("");
   const [institutionType, setInstitutionType] = useState("all");
@@ -173,6 +174,7 @@ export default function PublicHome({ onLogin, onRegister, onLegal }) {\n  const 
       return matchesType && (!query || haystack.includes(query));
     });
   }, [institutions, institutionQuery, institutionType]);
+  if (selectedFeature) return <div className="publicHome"><FeatureDetailPage feature={selectedFeature} onBack={() => setSelectedFeature(null)} onLogin={onLogin} /></div>;
   return (
     <div className="publicHome">
       <header className="publicHeader">
