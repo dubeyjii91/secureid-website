@@ -112,7 +112,7 @@ test("registration issues a hashed single-use email verification token and enfor
     headers: requestHeaders,
     body: JSON.stringify({ email, password })
   });
-  assert.equal(registration.status, 201, await registration.clone().text());
+  assert.equal(registration.status, 201, (await registration.clone().text()) + "\nServer output:\n" + output);
   const registrationBody = await registration.json();
   assert.equal(registrationBody.success, true);
   assert.equal(registrationBody.emailVerificationRequired, true);
