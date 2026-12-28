@@ -266,6 +266,16 @@ export type IdentityProfile = {
   college?: string;
   studentId?: string;
   governmentId?: string;
+  fatherName?: string;
+  motherName?: string;
+  guardianName?: string;
+  guardianRelationship?: string;
+  spouseName?: string;
+  emergencyContactName?: string;
+  emergencyContactRelationship?: string;
+  emergencyContactPhone?: string;
+  nationality?: string;
+  placeOfBirth?: string;
   verificationStatus?: string;
 };
 
