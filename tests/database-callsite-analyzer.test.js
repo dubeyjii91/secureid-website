@@ -67,5 +67,5 @@ test("formats aggregate totals from the report without requiring a database", as
   });
   assert.match(output, /sync-prepare: 2/);
   assert.match(output, /sync-exec: 0/);
-  assert.match(output, /server\\/example\\.js/);
+  assert.equal(output.includes("server/example.js"), true);
 });
