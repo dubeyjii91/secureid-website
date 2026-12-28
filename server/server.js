@@ -6,6 +6,7 @@ import path from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import nodemailer from "nodemailer";
 import bcrypt from "bcryptjs";
 import {
@@ -371,7 +372,15 @@ const perIpApiLimit = createRateLimit("api-ip", 180, 60 * 1000, getClientKey);
 const perIpUrlReputationLimit = createRateLimit("url-reputation-ip", 20, 15 * 60 * 1000, getClientKey);
 const perIpProtectedReadLimit = createRateLimit("protected-read-ip", 120, 60 * 1000, getClientKey);
 const perIpProtectedWriteLimit = createRateLimit("protected-write-ip", 30, 60 * 1000, getClientKey);
-app.use("/api", perIpApiLimit);
+// A standards-based Express limiter provides an independently recognized guard for API routes.
+// The database-backed perIpApiLimit remains the stricter, cross-process enforcement layer.
+const expressApiRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+});
+app.use("/api", expressApiRateLimit, perIpApiLimit);
 
 
 
