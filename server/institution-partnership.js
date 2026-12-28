@@ -102,6 +102,22 @@ export function registerInstitutionPartnership({ app, database, requireAuth, enf
     };
   }
 
+  // Public discovery exposes only institution-approved profile fields. It never
+  // returns membership, student, staff, admission, payment or internal audit data.
+  app.get("/api/public/institutions", (req,res,next) => {
+    try {
+      const rows = database.prepare("SELECT i.id,i.name,p.institution_type AS institutionType,p.affiliation,p.address,p.official_website AS officialWebsite,p.identity_status AS identityStatus,p.representative_status AS representativeStatus,p.agreement_status AS agreementStatus,p.connection_status AS connectionStatus,p.payment_status AS paymentStatus,s.plan_key AS planKey,s.status AS subscriptionStatus,s.starts_at AS startsAt,s.ends_at AS endsAt FROM institutions i JOIN institution_partnership_profiles p ON p.institution_id=i.id JOIN institution_subscriptions s ON s.institution_id=i.id WHERE p.identity_status='verified' AND p.representative_status='verified' AND p.agreement_status='signed' AND p.connection_status='connected' ORDER BY lower(i.name),i.id").all();
+      const timestamp = Date.now();
+      const institutions = rows.filter(item => {
+        if (!["pilot","active"].includes(item.subscriptionStatus)) return false;
+        if (item.startsAt && (!Number.isFinite(Date.parse(item.startsAt)) || timestamp < Date.parse(item.startsAt))) return false;
+        if (item.endsAt && (!Number.isFinite(Date.parse(item.endsAt)) || timestamp >= Date.parse(item.endsAt))) return false;
+        return item.subscriptionStatus === "pilot" || item.paymentStatus === "verified";
+      }).map(({id:institutionId,name,institutionType,affiliation,address,officialWebsite}) => ({id:institutionId,name,institutionType:institutionType||"Institution",affiliation:affiliation||"",address:address||"",officialWebsite:officialWebsite||""}));
+      res.setHeader("Cache-Control","public, max-age=120, stale-while-revalidate=300");
+      return res.json({success:true,institutions});
+    } catch(error) { next(error); }
+  });
   app.get("/api/admin/institutions/:institutionId/partnership", requireAuth, owner, (req,res,next) => {
     try {
       const institutionId = clean(req.params.institutionId,128);

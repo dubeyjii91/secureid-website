@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import "./public-home.css";
 
 const groups = [
@@ -117,12 +117,35 @@ function FeatureCard({ feature, onLogin }) {
 }
 
 export default function PublicHome({ onLogin, onRegister, onLegal }) {
+  const [institutions, setInstitutions] = useState([]);
+  const [institutionQuery, setInstitutionQuery] = useState("");
+  const [institutionType, setInstitutionType] = useState("all");
+  const [directoryLoading, setDirectoryLoading] = useState(true);
+  const [directoryError, setDirectoryError] = useState("");
+  useEffect(() => {
+    let active = true;
+    fetch("/api/public/institutions", { headers: { Accept: "application/json" } })
+      .then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.message || "Institution directory is temporarily unavailable."); return data; })
+      .then(data => { if (active) setInstitutions(Array.isArray(data.institutions) ? data.institutions : []); })
+      .catch(error => { if (active) setDirectoryError(error.message || "Institution directory is temporarily unavailable."); })
+      .finally(() => { if (active) setDirectoryLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const visibleInstitutions = useMemo(() => {
+    const query = institutionQuery.trim().toLowerCase();
+    return institutions.filter(item => {
+      const type = String(item.institutionType || "").toLowerCase();
+      const matchesType = institutionType === "all" || type.includes(institutionType);
+      const haystack = [item.name, item.address, item.affiliation, item.institutionType].join(" ").toLowerCase();
+      return matchesType && (!query || haystack.includes(query));
+    });
+  }, [institutions, institutionQuery, institutionType]);
   return (
     <div className="publicHome">
       <header className="publicHeader">
         <a className="publicBrand" href="/" aria-label="SecureID home"><span className="publicBrandMark">S</span><span><strong>SecureID</strong><small>Identity & document platform</small></span></a>
         <nav className="publicNav" aria-label="Main navigation">
-          <a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#institutions">Institutions</a>
+          <a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#find-institution">Find your institution</a>
           <button type="button" className="publicNavLogin" onClick={onLogin}>Sign in</button>
           <button type="button" className="publicNavRegister" onClick={onRegister}>Create account</button>
         </nav>
@@ -134,7 +157,7 @@ export default function PublicHome({ onLogin, onRegister, onLegal }) {
             <span className="publicEyebrow">INDIA'S IDENTITY & DOCUMENT PLATFORM</span>
             <h1>One secure place for your <em>digital identity.</em></h1>
             <p>Manage identity details, organise documents, share information with control and connect with participating schools and colleges — all through one platform.</p>
-            <div className="publicHeroActions"><button type="button" className="publicPrimary" onClick={onRegister}>Get started <span>→</span></button><a className="publicSecondary" href="#features">Explore features</a></div>
+            <div className="publicHeroActions"><button type="button" className="publicPrimary" onClick={onRegister}>Get started <span>→</span></button><a className="publicSecondary" href="#find-institution">Find your institution</a><a className="publicSecondary" href="#features">Explore features</a></div>
             <div className="publicTrustLine"><span>✓ Privacy-first sharing</span><span>✓ Role-based access</span><span>✓ Website + app experiences</span></div>
           </div>
           <div className="publicHeroVisual" aria-label="SecureID platform overview">
@@ -145,6 +168,15 @@ export default function PublicHome({ onLogin, onRegister, onLegal }) {
           </div>
         </section>
 
+        <section className="publicDirectory" id="find-institution" aria-labelledby="public-directory-title">
+          <div className="publicDirectoryHeading"><span className="publicEyebrow">DISCOVER SECUREID INSTITUTIONS</span><h2 id="public-directory-title">Find your institution.</h2><p>Explore schools and colleges that have completed SecureID's institution approval process. Public listings never expose student or staff records.</p></div>
+          <div className="publicDirectoryTools">
+            <label className="publicDirectorySearch"><span className="sr-only">Search institutions</span><input value={institutionQuery} onChange={event => setInstitutionQuery(event.target.value)} placeholder="Search by institution, city or affiliation" /></label>
+            <label className="publicDirectoryFilter"><span className="sr-only">Filter institution type</span><select value={institutionType} onChange={event => setInstitutionType(event.target.value)}><option value="all">All institutions</option><option value="school">Schools</option><option value="college">Colleges</option><option value="university">Universities</option></select></label>
+          </div>
+          {directoryLoading ? <p className="publicDirectoryMessage" role="status">Loading approved institutions…</p> : directoryError ? <p className="publicDirectoryMessage" role="alert">{directoryError}</p> : visibleInstitutions.length ? <div className="publicDirectoryGrid">{visibleInstitutions.map(item => <article className="publicInstitutionCard" key={item.id}><div className="publicInstitutionMark" aria-hidden="true">{String(item.name || "I").trim().charAt(0).toUpperCase()}</div><div className="publicInstitutionInfo"><span className="publicInstitutionType">{item.institutionType || "Institution"}</span><h3>{item.name}</h3><p>{[item.address, item.affiliation].filter(Boolean).join(" · ") || "Institution details available on request."}</p><span className="publicApprovedLabel"><span aria-hidden="true">✓</span> SecureID approved listing</span>{item.officialWebsite && <a href={item.officialWebsite} target="_blank" rel="noreferrer">Official website ↗</a>}</div></article>)}</div> : <div className="publicDirectoryEmpty"><strong>{institutions.length ? "No matching institutions found." : "No institutions are publicly listed yet."}</strong><p>{institutions.length ? "Try another name, location or institution type." : "Approved institution listings will appear here when institutions complete the approval process."}</p></div>}
+          <p className="publicDirectoryFootnote">Only approved public institution details appear here. SecureID does not publish private student, parent, teacher, admission or document data.</p>
+        </section>
         <section className="publicAudience" id="institutions">
           <div><span className="publicEyebrow">BUILT FOR CONNECTED EXPERIENCES</span><h2>One platform, different workspaces.</h2></div>
           <div className="publicAudienceGrid">
