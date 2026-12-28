@@ -37,7 +37,7 @@ test("browser session data is time-limited and scoped to approved SecureID origi
   assert.match(background, /eligible === true/);
 });
 
-test("document upload controls are detected but not falsely reported as auto-filled", () => {
+test("document uploads require an explicit file and respect native upload constraints", () => {
   const content = read("browser-extension/content.js");
   const docs = read("browser-extension/README.md");
   assert.match(content, /input\[type="file"\]/);
