@@ -20,6 +20,7 @@ import { database } from "./database.js";
 import { createSessionRepository } from "./repositories/session-repository.js";
 import { createRateLimitRepository } from "./repositories/rate-limit-repository.js";
 import { createAccountSecurityRepository } from "./repositories/account-security-repository.js";
+import { createAuthLockoutRepository } from "./repositories/auth-lockout-repository.js";
 import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupWithObjectStorage, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
 import { registerSecureIdMonetization } from "./secureid-monetization.js";
@@ -28,6 +29,7 @@ import { deleteEncryptedDocument } from "./document-object-storage.js";
 const sessionRepository = createSessionRepository(database);
 const rateLimitRepository = createRateLimitRepository(database);
 const accountSecurityRepository = createAccountSecurityRepository(database);
+const authLockoutRepository = createAuthLockoutRepository(database);
 
 const envFile = path.resolve(process.cwd(), ".env");
 if (existsSync(envFile)) {
@@ -442,7 +444,7 @@ app.get("/api/security/auth-monitoring", requireAuth, requireMfa, async (req,res
     const { failures, events } = await accountSecurityRepository.getAuthMonitoring(req.user.id,emailHash,since);
     const failedLogins=Number(failures.find(x=>x.reason==="invalid_credentials")?.count||0);
     const failedMfa=Number(failures.find(x=>x.reason==="mfa_invalid")?.count||0);
-    const lock=getAuthLock(req.user.email);
+    const lock=await getAuthLock(req.user.email);
     res.json({success:true,windowHours:24,failedLogins,failedMfa,recent:events,lockout:lock&&Number(lock.locked_until||0)>Date.now()?{active:true,until:lock.locked_until}: {active:false}});
   }catch(error){next(error);}
 });
@@ -1373,32 +1375,21 @@ const AUTH_LOCK_THRESHOLD = 6;
 const AUTH_LOCK_DURATION_MS = 15 * 60 * 1000;
 function authEmailHash(email){ return createHash("sha256").update(String(email).trim().toLowerCase()).digest("hex"); }
 function authIpHash(req){ return createHmac("sha256",sessionPepper).update(String(req.ip||req.socket?.remoteAddress||"unknown")).digest("hex"); }
-function getAuthLock(email){
-  return database.prepare("SELECT failed_count,first_failed_at,last_failed_at,locked_until FROM auth_lockouts WHERE email_hash=?").get(authEmailHash(email));
+async function getAuthLock(email){
+  return authLockoutRepository.get(authEmailHash(email));
 }
-function registerAuthFailure(email, req, reason){
-  const now=Date.now();
-  const emailHash=authEmailHash(email);
-  const ipHash=authIpHash(req);
-  database.prepare("INSERT INTO failed_auth_attempts (id,email_hash,ip_hash,created_at,reason) VALUES (?,?,?,?,?)").run(randomUUID(),emailHash,ipHash,now,reason);
-  const existing=getAuthLock(email);
-  let count=Number(existing?.failed_count||0);
-  const first=Number(existing?.first_failed_at||0);
-  if(!first || now-first>AUTH_LOCK_WINDOW_MS) count=0;
-  count+=1;
-  const lockedUntil=count>=AUTH_LOCK_THRESHOLD ? now+AUTH_LOCK_DURATION_MS : Number(existing?.locked_until||0);
-  database.prepare("INSERT INTO auth_lockouts(email_hash,failed_count,first_failed_at,last_failed_at,locked_until) VALUES(?,?,?,?,?) ON CONFLICT(email_hash) DO UPDATE SET failed_count=excluded.failed_count,first_failed_at=excluded.first_failed_at,last_failed_at=excluded.last_failed_at,locked_until=excluded.locked_until").run(emailHash,count,first&&now-first<=AUTH_LOCK_WINDOW_MS?first:now,now,lockedUntil);
-  return {count,lockedUntil};
+async function registerAuthFailure(email, req, reason){
+  return authLockoutRepository.recordFailure({ id: randomUUID(), emailHash: authEmailHash(email), ipHash: authIpHash(req), now: Date.now(), reason, windowMs: AUTH_LOCK_WINDOW_MS, threshold: AUTH_LOCK_THRESHOLD, lockDurationMs: AUTH_LOCK_DURATION_MS });
 }
-function clearAuthFailureState(email){
-  database.prepare("DELETE FROM auth_lockouts WHERE email_hash=?").run(authEmailHash(email));
+async function clearAuthFailureState(email){
+  return authLockoutRepository.clear(authEmailHash(email));
 }
 app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLimit, async (req, res, next) => {
   try {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = req.body?.password;
     if (!validateEmail(email) || typeof password !== "string") return res.status(401).json({ success: false, message: "Email or password is incorrect." });
-    const lock=getAuthLock(email);
+    const lock=await getAuthLock(email);
     if(lock && Number(lock.locked_until||0)>Date.now()){
       const retryAfter=Math.max(1,Math.ceil((Number(lock.locked_until)-Date.now())/1000));
       res.setHeader("Retry-After",retryAfter);
@@ -1407,7 +1398,7 @@ app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLim
     const row = database.prepare("SELECT id, email, password_hash FROM users WHERE email = ? COLLATE NOCASE").get(email);
     const valid = await bcrypt.compare(password, row?.password_hash || dummyPasswordHash);
     if (!row || !valid) {
-      const failure=registerAuthFailure(email,req,"invalid_credentials");
+      const failure=await registerAuthFailure(email,req,"invalid_credentials");
       if(row){
         logEvent(row.id,"LOGIN_FAILED",req,{failedCount:failure.count});
         if(failure.count>=3) ensureSecurityNotification(row.id,"LOGIN_FAILED","Sign-in attempt blocked","Several unsuccessful sign-in attempts were detected on your SecureID account.");
@@ -1422,7 +1413,7 @@ app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLim
       return res.status(403).json({ success: false, code: "ACCOUNT_SUSPENDED", message: "This SecureID account is suspended. Contact support for assistance." });
     }
 
-    clearAuthFailureState(email);
+    await clearAuthFailureState(email);
 
     const emailState = database.prepare(
       "SELECT verified_at FROM email_verification_state WHERE user_id = ?"
@@ -1724,7 +1715,7 @@ app.post("/api/mfa/verify", enforceSameOrigin, requireAuth, perIpOtpVerifyLimit,
     const valid = supplied.length === stored.length && timingSafeEqual(supplied, stored);
     if (!valid) {
       database.prepare("UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ? AND attempts < ?").run(challenge.id, maxOtpAttempts);
-      const failure=registerAuthFailure(req.user.email,req,"mfa_invalid");
+      const failure=await registerAuthFailure(req.user.email,req,"mfa_invalid");
       logEvent(req.user.id,"MFA_FAILED",req,{failedCount:failure.count});
       if(failure.count>=3) ensureSecurityNotification(req.user.id,"MFA_FAILED","MFA verification warning","Several unsuccessful MFA verification attempts were detected on your SecureID account.");
       return res.status(400).json({ success: false, message: "Incorrect verification code." });
