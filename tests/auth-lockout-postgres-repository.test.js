@@ -8,7 +8,7 @@ function fixture({existing=null,failWrite=false}={}) {
     async query(sql,values=[]){
       calls.push({scope:"client",sql,values});
       if(sql.startsWith("SELECT failed_count")) return {rows:existing?[existing]:[]};
-      if(sql.startsWith("INSERT INTO auth_lockouts")&&failWrite) throw new Error("lockout write failed");
+      if(sql.trimStart().startsWith("INSERT INTO auth_lockouts")&&failWrite) throw new Error("lockout write failed");
       return {rowCount:1,rows:[]};
     },
     release(){calls.push({scope:"release"});}
