@@ -18,7 +18,7 @@ test("owner role is derived only from trusted OWNER_EMAIL configuration", () => 
 
 test("operational health details require authentication, MFA, and owner role", () => {
   assert.match(server, /function requireOwner\(req, res, next\)/);
-  assert.match(server, /app\.get\("\/api\/admin\/health", requireAuth, requireMfa, requireOwner,/);
+  assert.match(server, /app\.get\("\/api\/admin\/health", (?:perIpProtectedReadLimit, )?requireAuth, requireMfa, requireOwner,/);
   assert.match(server, /app\.get\("\/api\/health", \(req, res\) =>/);
 });
 
