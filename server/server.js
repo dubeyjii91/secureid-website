@@ -18,11 +18,12 @@ import {
 } from "node:crypto";
 import { database } from "./database.js";
 import { createSessionRepository } from "./repositories/session-repository.js";
-const sessionRepository = createSessionRepository(database);
 import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupWithObjectStorage, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
 import { registerSecureIdMonetization } from "./secureid-monetization.js";
 import { deleteEncryptedDocument } from "./document-object-storage.js";
+
+const sessionRepository = createSessionRepository(database);
 
 const envFile = path.resolve(process.cwd(), ".env");
 if (existsSync(envFile)) {
@@ -558,7 +559,7 @@ app.post("/api/security/sessions/revoke-others", enforceSameOrigin, requireAuth,
   try {
     const revoked = await sessionRepository.revokeOthers(req.user.id, req.session.token_hash);
     logEvent(req.user.id, "ALL_OTHER_SESSIONS_REVOKED", req, { count: Number(revoked || 0) });
-    res.json({ success: true, revoked: Number(result.changes || 0) });
+    res.json({ success: true, revoked: Number(revoked || 0) });
   } catch (error) {
     next(error);
   }
