@@ -54,7 +54,6 @@ test("consumes email verification tokens once and updates the matching account",
 
 test("creates a verified state only when it does not already exist", async () => {
   const { database, repository } = fixture();
-  database.exec("CREATE TABLE email_verification_state (user_id TEXT PRIMARY KEY, verified_at INTEGER, created_at INTEGER, updated_at INTEGER)");
   await repository.createVerifiedStateIfMissing("u1", 100);
   await repository.createVerifiedStateIfMissing("u1", 200);
   assert.equal(database.prepare("SELECT verified_at FROM email_verification_state WHERE user_id='u1'").get().verified_at, 100);
