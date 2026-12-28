@@ -26,6 +26,7 @@ Do not replace `DatabaseSync` with a PostgreSQL client as a one-step edit. The c
 - Rate-limit accounting is routed through `server/repositories/rate-limit-repository.js`, with atomic SQLite UPSERT window accounting and contract tests; the adapter is not yet PostgreSQL-native.
 - Account-security reads and privacy-setting writes are routed through `server/repositories/account-security-repository.js` for account summary, dashboard, notifications, auth monitoring, and privacy preferences. Focused contract tests cover account scoping, notification ownership, settings upsert, and monitoring queries.
 - Login/MFA failure recording, lockout lookup, and lockout clearing are routed through `server/repositories/auth-lockout-repository.js`. The SQLite adapter wraps failed-attempt insertion and lockout counter update in one `BEGIN IMMEDIATE` transaction; tests cover threshold enforcement, window reset, clearing, and rollback.
+- Login account lookup, suspension checks, email-verification state reads, and configured owner-role updates are routed through `server/repositories/user-account-repository.js`; tests cover case-insensitive lookup and account scoping.
 - These are transitional repository boundaries, not proof of non-blocking database I/O. Other server routes and feature modules still use the shared SQLite API directly; the call-site inventory remains the source of truth for remaining work.
 
 ## Required implementation phases
