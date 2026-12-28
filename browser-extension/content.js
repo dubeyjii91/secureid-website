@@ -140,6 +140,8 @@
         list.append(row);
       });
       panel.append(list);
+      const result = document.createElement("div");
+      result.className = "notice";
       const apply = document.createElement("button");
       apply.textContent = "Apply selected fields";
       apply.addEventListener("click", () => {
@@ -180,8 +182,6 @@
         fileNotice.textContent = fileInputs + " document upload field(s) detected. For this first browser-assistant release, download the chosen file from SecureID Vault and attach it manually.";
         panel.append(fileNotice);
       }
-      const result = document.createElement("div");
-      result.className = "notice";
       panel.append(result);
     }
     shadow.append(style, panel);
