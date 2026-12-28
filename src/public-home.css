@@ -91,3 +91,20 @@
 .publicInstitutionDetails>a{display:block;margin:8px 0;color:#2868b4;font-size:10px;font-weight:850;text-decoration:none}
 .publicProfileAdmission{margin-top:10px;padding:10px 12px;border:0;border-radius:8px;background:#2858c8;color:#fff;font-size:10px;font-weight:850;cursor:pointer}
 @media(max-width:600px){.publicInstitutionDetails dl>div{grid-template-columns:1fr;gap:2px}}
+
+.publicScholarshipSection{padding:72px clamp(22px,8vw,130px);background:#f7f9fd;border-top:1px solid #e7edf6}
+.publicScholarshipIntro{max-width:760px;margin:0 auto 28px;text-align:center}
+.publicScholarshipIntro h2{font-size:clamp(27px,3vw,38px);letter-spacing:-1.1px;margin:12px 0;color:#1b2a43}
+.publicScholarshipIntro p{font-size:13px;line-height:1.8;color:#687790}
+.publicScholarshipGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.publicScholarshipCard{padding:23px;border:1px solid #e3eaf3;border-radius:15px;background:#fff;min-height:190px}
+.publicScholarshipAuthority{font-size:9px;letter-spacing:.7px;text-transform:uppercase;color:#2878ad;font-weight:850}
+.publicScholarshipCard h3{font-size:15px;color:#23354e;margin:12px 0 8px}
+.publicScholarshipCard p{font-size:11px;line-height:1.75;color:#6b7890;min-height:58px}
+.publicScholarshipCard a{display:inline-block;margin-top:8px;color:#2869b6;font-size:11px;font-weight:850;text-decoration:none}
+.publicScholarshipCard a:hover{text-decoration:underline}
+.publicScholarshipNotice{margin-top:18px;padding:22px 24px;border:1px solid #dce8f5;border-radius:15px;background:#eef6ff}
+.publicScholarshipNotice strong{font-size:13px;color:#243951}
+.publicScholarshipNotice p{font-size:11px;line-height:1.75;color:#61738c;max-width:900px}
+.publicDiscoveryPrimary{border:0;border-radius:9px;padding:11px 15px;background:#2858c8;color:#fff;font-size:11px;font-weight:850;cursor:pointer}
+@media(max-width:720px){.publicScholarshipSection{padding:52px 20px}.publicScholarshipGrid{grid-template-columns:1fr}.publicScholarshipCard{min-height:0}.publicScholarshipCard p{min-height:0}}
