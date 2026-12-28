@@ -40,7 +40,7 @@ if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2)
 else {
   console.log("SecureID database call-site inventory");
   console.log("Scanned " + report.filesScanned + " server files; " + report.filesWithFindings + " contain candidate indicators.\n");
-  for (const [name, count] of Object.entries(totals)) console.log("- " + name + ": " + count);
+  for (const [name, count] of Object.entries(summary.totals)) console.log("- " + name + ": " + count);
   console.log("\nPer-file details (line numbers):");
   for (const item of results) {
     console.log("\n" + item.file);
