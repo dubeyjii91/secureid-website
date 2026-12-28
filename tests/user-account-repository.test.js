@@ -8,7 +8,7 @@ function fixture() {
   database.exec(`
     CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT COLLATE NOCASE, password_hash TEXT, role TEXT);
     CREATE TABLE admin_account_controls (user_id TEXT PRIMARY KEY, status TEXT);
-    CREATE TABLE email_verification_state (user_id TEXT PRIMARY KEY, verified_at INTEGER);
+    CREATE TABLE email_verification_state (user_id TEXT PRIMARY KEY, verified_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
   `);
   return { database, repository: createUserAccountRepository(database) };
 }
