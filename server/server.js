@@ -1431,9 +1431,7 @@ app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLim
 
     if (!emailState) {
       const now = Date.now();
-      database.prepare(
-        "INSERT INTO email_verification_state (user_id, verified_at, created_at, updated_at) VALUES (?, ?, ?, ?)"
-      ).run(row.id, now, now, now);
+      await userAccountRepository.createVerifiedStateIfMissing(row.id, now);
     }
 
     const nativeSessionToken = await createSession(row.id, req, res);
@@ -1453,23 +1451,11 @@ app.get("/api/auth/verify-email", async (req, res, next) => {
     }
 
     const tokenHash = hashSecurityToken(token);
-    const record = database.prepare(
-      "SELECT id, user_id, expires_at, used_at FROM email_verification_tokens WHERE token_hash = ? LIMIT 1"
-    ).get(tokenHash);
-
-    if (!record || record.used_at || Number(record.expires_at) <= Date.now()) {
+    const now = Date.now();
+    const record = await userAccountRepository.consumeEmailVerificationToken(tokenHash, now);
+    if (!record) {
       return res.status(400).json({ success: false, message: "This verification link is invalid or expired." });
     }
-
-    const now = Date.now();
-
-    database.prepare(
-      "UPDATE email_verification_tokens SET used_at = ? WHERE id = ?"
-    ).run(now, record.id);
-
-    database.prepare(
-      "UPDATE email_verification_state SET verified_at = ?, updated_at = ? WHERE user_id = ?"
-    ).run(now, now, record.user_id);
 
     logEvent(record.user_id, "EMAIL_VERIFIED", req);
 
@@ -1491,9 +1477,7 @@ app.post("/api/auth/resend-verification", enforceSameOrigin, perIpAuthLimit, per
       return res.json({ success: true, message: "If an account exists, a verification email has been sent." });
     }
 
-    const user = database.prepare(
-      "SELECT id, email FROM users WHERE email = ? COLLATE NOCASE LIMIT 1"
-    ).get(email);
+    const user = await userAccountRepository.findByEmail(email);
 
     if (!user) {
       return res.json({ success: true, message: "If an account exists, a verification email has been sent." });
