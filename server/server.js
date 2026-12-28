@@ -17,10 +17,13 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { database } from "./database.js";
+import { createSessionRepository } from "./repositories/session-repository.js";
 import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupWithObjectStorage, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
 import { registerSecureIdMonetization } from "./secureid-monetization.js";
 import { deleteEncryptedDocument } from "./document-object-storage.js";
+
+const sessionRepository = createSessionRepository(database);
 
 const envFile = path.resolve(process.cwd(), ".env");
 if (existsSync(envFile)) {
@@ -249,19 +252,19 @@ function clearSessionCookie(res) {
   if (isProduction) parts.push("Secure");
   res.append("Set-Cookie", parts.join("; "));
 }
-function createSession(userId, req, res) {
+async function createSession(userId, req, res) {
   const token = randomBytes(32).toString("base64url");
   const now = Date.now();
   const tokenHash = hashSessionToken(token);
   const userAgent = String(req?.get?.("user-agent") || "").slice(0, 512) || null;
   const ip = String(req?.ip || req?.socket?.remoteAddress || "").trim();
   const ipHash = ip ? createHmac("sha256", sessionPepper).update(ip).digest("hex") : null;
-  database.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at, mfa_verified_until, trusted_until, user_agent, ip_hash, last_seen_at) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?)").run(tokenHash, userId, now + sessionTtlMs, now, userAgent, ipHash, now);
+  await sessionRepository.create({ tokenHash, userId, expiresAt: now + sessionTtlMs, createdAt: now, userAgent, ipHash, lastSeenAt: now });
   setSessionCookie(res, token);
   return token;
 }
 
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const authorization = String(req.get("authorization") || "");
   const nativeToken = req.get("X-SecureID-Client") === "native" && /^Bearer [A-Za-z0-9_-]{40,}$/.test(authorization)
     ? authorization.slice(7)
@@ -269,20 +272,20 @@ function requireAuth(req, res, next) {
   const token = nativeToken || getCookie(req, sessionCookieName);
   if (!token || token.length < 20 || token.length > 200) return res.status(401).json({ success: false, message: "Sign in to continue." });
   const tokenHash = hashSessionToken(token);
-  const row = database.prepare(`SELECT s.token_hash, s.expires_at, s.mfa_verified_until, s.trusted_until, s.last_seen_at, u.id, u.email, u.role FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? LIMIT 1`).get(tokenHash);
+  const row = await sessionRepository.findForAuthentication(tokenHash);
   if (!row || Number(row.expires_at) <= Date.now() || (Number(row.last_seen_at || 0) > 0 && Date.now() - Number(row.last_seen_at) > sessionIdleTtlMs)) {
-    database.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+    await sessionRepository.deleteByTokenHash(tokenHash);
     clearSessionCookie(res);
     return res.status(401).json({ success: false, message: "Session expired. Please sign in again." });
   }
   const accountControl = database.prepare("SELECT status FROM admin_account_controls WHERE user_id = ?").get(row.id);
   if (accountControl?.status === "suspended") {
-    database.prepare("DELETE FROM sessions WHERE user_id = ?").run(row.id);
+    await sessionRepository.deleteByUserId(row.id);
     clearSessionCookie(res);
     return res.status(403).json({ success: false, code: "ACCOUNT_SUSPENDED", message: "This SecureID account is suspended. Contact support for assistance." });
   }
   req.session = row;
-  database.prepare("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?").run(Date.now(), tokenHash);
+  await sessionRepository.touch(tokenHash, Date.now());
   const configuredOwnerEmail = String(process.env.OWNER_EMAIL || "").trim().toLowerCase();
   const effectiveRole = configuredOwnerEmail && row.email.toLowerCase() === configuredOwnerEmail ? "owner" : "user";
   if (row.role !== effectiveRole) database.prepare("UPDATE users SET role = ? WHERE id = ?").run(effectiveRole, row.id);
@@ -511,11 +514,11 @@ app.post("/api/security/mfa/recovery/regenerate", enforceSameOrigin, requireAuth
   } catch (error) { next(error); }
 });
 
-app.get("/api/security/sessions", requireAuth, requireMfa, (req, res, next) => {
+app.get("/api/security/sessions", requireAuth, requireMfa, async (req, res, next) => {
   try {
     const now = Date.now();
-    database.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now);
-    const sessions = database.prepare("SELECT token_hash AS tokenHash, created_at AS createdAt, last_seen_at AS lastSeenAt, expires_at AS expiresAt, trusted_until AS trustedUntil, user_agent AS userAgent FROM sessions WHERE user_id = ? ORDER BY last_seen_at DESC, created_at DESC").all(req.user.id);
+    await sessionRepository.deleteExpired(now);
+    const sessions = await sessionRepository.listForUser(req.user.id);
     const currentHash = req.session.token_hash;
     res.json({
       success: true,
@@ -533,18 +536,18 @@ app.get("/api/security/sessions", requireAuth, requireMfa, (req, res, next) => {
   }
 });
 
-app.post("/api/security/sessions/revoke", enforceSameOrigin, requireAuth, requireMfa, (req, res, next) => {
+app.post("/api/security/sessions/revoke", enforceSameOrigin, requireAuth, requireMfa, async (req, res, next) => {
   try {
     const sessionId = String(req.body?.sessionId || "").trim();
     if (!sessionId || sessionId.length !== 16) return res.status(400).json({ success: false, message: "Invalid session." });
-    const sessions = database.prepare("SELECT token_hash FROM sessions WHERE user_id = ?").all(req.user.id);
+    const sessions = await sessionRepository.listTokenHashesForUser(req.user.id);
     const matches = sessions.filter((session) => session.token_hash.startsWith(sessionId));
     if (matches.length === 0) return res.status(404).json({ success: false, message: "Session not found." });
     // The UI sends a short prefix, so fail closed if a prefix ever matches more than one session.
     if (matches.length > 1) return res.status(409).json({ success: false, message: "Session identifier is ambiguous. Refresh the session list and try again." });
     const target = matches[0];
     if (target.token_hash === req.session.token_hash) return res.status(400).json({ success: false, message: "Use Sign out to end your current session." });
-    database.prepare("DELETE FROM sessions WHERE token_hash = ? AND user_id = ?").run(target.token_hash, req.user.id);
+    await sessionRepository.revokeByTokenHashAndUser(target.token_hash, req.user.id);
     logEvent(req.user.id, "SESSION_REVOKED", req, { sessionId });
     res.json({ success: true });
   } catch (error) {
@@ -552,11 +555,11 @@ app.post("/api/security/sessions/revoke", enforceSameOrigin, requireAuth, requir
   }
 });
 
-app.post("/api/security/sessions/revoke-others", enforceSameOrigin, requireAuth, requireMfa, (req, res, next) => {
+app.post("/api/security/sessions/revoke-others", enforceSameOrigin, requireAuth, requireMfa, async (req, res, next) => {
   try {
-    const result = database.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").run(req.user.id, req.session.token_hash);
-    logEvent(req.user.id, "ALL_OTHER_SESSIONS_REVOKED", req, { count: Number(result.changes || 0) });
-    res.json({ success: true, revoked: Number(result.changes || 0) });
+    const revoked = await sessionRepository.revokeOthers(req.user.id, req.session.token_hash);
+    logEvent(req.user.id, "ALL_OTHER_SESSIONS_REVOKED", req, { count: Number(revoked || 0) });
+    res.json({ success: true, revoked: Number(revoked || 0) });
   } catch (error) {
     next(error);
   }
@@ -1447,7 +1450,7 @@ app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLim
       ).run(row.id, now, now, now);
     }
 
-    const nativeSessionToken = createSession(row.id, req, res);
+    const nativeSessionToken = await createSession(row.id, req, res);
     logEvent(row.id, "LOGIN_SUCCESS", req);
     ensureSecurityNotification(row.id,"LOGIN_SUCCESS","New sign-in","A new SecureID sign-in was completed. Review Active sessions if this was not you.");
     res.json({ success: true, mfaRequired: true, user: { email: row.email, mfaVerified: false }, ...(req.get("X-SecureID-Client") === "native" ? { nativeSessionToken } : {}) });
@@ -1654,9 +1657,9 @@ app.get("/api/health/ready",(req,res)=>{
 });
 
 app.get("/api/auth/session", requireAuth, (req, res) => res.json({ success: true, user: req.user, wallet: getWallet(req.user.id) }));
-app.post("/api/auth/logout", enforceSameOrigin, requireAuth, perIpWalletLimit, perUserWalletLimit, (req, res) => {
+app.post("/api/auth/logout", enforceSameOrigin, requireAuth, perIpWalletLimit, perUserWalletLimit, async (req, res) => {
   database.prepare("DELETE FROM otp_challenges WHERE user_id = ?").run(req.user.id);
-  database.prepare("DELETE FROM sessions WHERE token_hash = ?").run(req.session.token_hash);
+  await sessionRepository.deleteByTokenHash(req.session.token_hash);
   logEvent(req.user.id, "LOGOUT", req);
   clearSessionCookie(res);
   res.json({ success: true });
@@ -1795,7 +1798,7 @@ app.use((error, req, res, next) => {
 setInterval(() => {
   const now = Date.now();
   database.prepare("DELETE FROM rate_limits WHERE reset_at <= ?").run(now);
-  database.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now);
+  void sessionRepository.deleteExpired(now).catch((error) => console.error("Session cleanup failed:", error));
   database.prepare("DELETE FROM otp_challenges WHERE expires_at <= ?").run(now);
 }, 60 * 60 * 1000).unref();
 
