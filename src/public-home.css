@@ -49,3 +49,31 @@
 @media(prefers-reduced-motion:reduce){
  .publicHome *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+/* Public institution discovery */
+.publicDirectory{padding:76px clamp(22px,8vw,130px);background:linear-gradient(145deg,#f1f7ff,#fff 72%);border-top:1px solid #e7edf6;border-bottom:1px solid #e7edf6}
+.publicDirectoryHeading{max-width:760px;margin:0 auto 28px;text-align:center}
+.publicDirectoryHeading h2{font-size:clamp(29px,3.3vw,42px);letter-spacing:-1.2px;margin:12px 0;color:#1b2a43}
+.publicDirectoryHeading p{font-size:13px;line-height:1.75;color:#687790}
+.publicDirectoryTools{display:flex;gap:12px;max-width:820px;margin:0 auto 24px}
+.publicDirectorySearch{flex:1}
+.publicDirectorySearch input,.publicDirectoryFilter select{width:100%;height:48px;border:1px solid #dce5f0;border-radius:11px;background:#fff;padding:0 14px;color:#263850;font:inherit;font-size:12px;outline:none}
+.publicDirectorySearch input:focus,.publicDirectoryFilter select:focus{border-color:#3985c4;box-shadow:0 0 0 3px #3985c41c}
+.publicDirectoryFilter{width:190px}
+.publicDirectoryGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.publicInstitutionCard{display:flex;gap:14px;min-width:0;padding:20px;background:#fff;border:1px solid #e1e9f3;border-radius:15px;box-shadow:0 9px 25px #1b41610b}
+.publicInstitutionMark{width:46px;height:46px;flex:0 0 46px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#e4f1ff,#dff8fb);color:#2369a9;font-size:20px;font-weight:850}
+.publicInstitutionInfo{min-width:0}
+.publicInstitutionType{font-size:9px;text-transform:uppercase;letter-spacing:1px;color:#3680b4;font-weight:850}
+.publicInstitutionInfo h3{font-size:15px;line-height:1.4;margin:6px 0;color:#1e2d45;overflow-wrap:anywhere}
+.publicInstitutionInfo p{font-size:11px;line-height:1.6;color:#728096;margin:0 0 12px}
+.publicApprovedLabel{display:inline-flex;align-items:center;gap:5px;color:#16835b;font-size:10px;font-weight:800}
+.publicInstitutionInfo>a{display:block;width:max-content;max-width:100%;margin-top:10px;color:#2868b4;font-size:11px;font-weight:800;text-decoration:none;overflow-wrap:anywhere}
+.publicDirectoryMessage,.publicDirectoryEmpty{text-align:center;color:#687790;padding:24px;font-size:13px}
+.publicDirectoryEmpty{background:#fff;border:1px dashed #d4dfec;border-radius:14px}
+.publicDirectoryEmpty strong{color:#283950}
+.publicDirectoryEmpty p{margin:7px 0 0;font-size:12px}
+.publicDirectoryFootnote{text-align:center;margin:20px auto 0;max-width:780px;color:#8290a4;font-size:10px;line-height:1.6}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:900px){.publicDirectoryGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.publicDirectory{padding-top:54px;padding-bottom:54px}.publicDirectoryTools{flex-direction:column}.publicDirectoryFilter{width:100%}.publicDirectoryGrid{grid-template-columns:1fr}.publicInstitutionCard{padding:16px}}
