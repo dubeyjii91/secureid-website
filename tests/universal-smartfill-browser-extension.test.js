@@ -42,7 +42,8 @@ test("document uploads require an explicit file and respect native upload constr
   const docs = read("browser-extension/README.md");
   assert.match(content, /input\[type="file"\]/);
   assert.match(docs, /Attach selected document/);
-  assert.match(content, /SECUREID_SMARTFILL_ATTACH_FILE/);\n  assert.match(content, /panel\\.append\\(result\\)/);
+  assert.match(content, /SECUREID_SMARTFILL_ATTACH_FILE/);
+  assert.match(content, /panel\.append\(result\)/);
   assert.match(content, /new DataTransfer\(\)/);
   assert.match(content, /application\/pdf/);
 });
