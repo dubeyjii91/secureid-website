@@ -109,8 +109,6 @@ function jsonDecrypt(payload,key){
   return JSON.parse(decryptBuffer(payload,key).toString("utf8"));
 }
 
-const institutionAccessRepository = createInstitutionAccessRepository(database);
-
 export function registerProductionFeatures({
   app,
   database,
@@ -120,6 +118,7 @@ export function registerProductionFeatures({
   logEvent,
   ensureSecurityNotification
 }){
+  const institutionAccessRepository = createInstitutionAccessRepository(database);
   // Institution APIs carry private student, academic, hostel and financial records.
   // Apply no-store before registering routes so success and error responses are non-cacheable.
   app.use("/api/institutions", (req,res,next) => {
