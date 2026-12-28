@@ -22,12 +22,12 @@ export function createStudentLifecycleRepository(database) {
     async listGuardians(institutionId, studentUserId) {
       return database.prepare("SELECT id,full_name AS fullName,relationship,email,phone,is_primary AS isPrimary,created_at AS createdAt,updated_at AS updatedAt FROM institution_student_guardians WHERE institution_id=? AND student_user_id=? ORDER BY is_primary DESC,full_name COLLATE NOCASE").all(institutionId,studentUserId);
     },
-    async createGuardian({guardianId,institutionId,studentUserId,actorUserId,value,timestamp}) {
+    async createGuardian({guardianId,auditId,institutionId,studentUserId,actorUserId,value,timestamp}) {
       return transaction(() => {
         database.prepare("INSERT INTO institution_student_guardians(id,institution_id,student_user_id,full_name,relationship,email,phone,is_primary,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
           .run(guardianId,institutionId,studentUserId,value.fullName,value.relationship,value.email,value.phone,value.isPrimary,actorUserId,timestamp,timestamp);
         database.prepare("INSERT INTO institution_student_lifecycle_audit(id,institution_id,student_user_id,actor_user_id,action,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)")
-          .run(guardianId + ":audit",institutionId,studentUserId,actorUserId,"guardian_created",guardianId,JSON.stringify({relationship:value.relationship,isPrimary:!!value.isPrimary}),timestamp);
+          .run(auditId,institutionId,studentUserId,actorUserId,"guardian_created",guardianId,JSON.stringify({relationship:value.relationship,isPrimary:!!value.isPrimary}),timestamp);
         return {changes:1};
       });
     },
