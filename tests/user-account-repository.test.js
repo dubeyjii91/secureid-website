@@ -26,7 +26,7 @@ test("finds login accounts case-insensitively and scopes account controls", asyn
 test("returns verification state and updates only the selected account role", async () => {
   const { database, repository } = fixture();
   database.prepare("INSERT INTO users VALUES ('u1','one@example.test','hash','user'),('u2','two@example.test','hash','user')").run();
-  database.prepare("INSERT INTO email_verification_state VALUES ('u1',123)").run();
+  database.prepare("INSERT INTO email_verification_state (user_id,verified_at,created_at,updated_at) VALUES ('u1',123)").run();
   assert.equal((await repository.getEmailVerificationState("u1")).verified_at, 123);
   assert.equal(await repository.updateEffectiveRole("u1", "owner"), 1);
   assert.equal(database.prepare("SELECT role FROM users WHERE id='u1'").get().role, "owner");
