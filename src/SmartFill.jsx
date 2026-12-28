@@ -79,6 +79,18 @@ export default function SmartFill({ page }) {
   const [ocrCandidates, setOcrCandidates] = useState({});
   const [ocrSelected, setOcrSelected] = useState([]);
   const [ocrReviewConfirmed, setOcrReviewConfirmed] = useState(false);
+  const [browserShareConsent, setBrowserShareConsent] = useState(false);
+
+  useEffect(() => {
+    const receiveBrowserShareResult = (event) => {
+      if (event.source !== window || event.origin !== window.location.origin || event.data?.type !== "SECUREID_SMARTFILL_EXPORT_RESULT") return;
+      setStatus(event.data.ok
+        ? String(event.data.count || 0) + " approved field(s) sent to the browser assistant. Open the external form and use the extension."
+        : event.data.message || "Browser assistant could not receive the approved data.");
+    };
+    window.addEventListener("message", receiveBrowserShareResult);
+    return () => window.removeEventListener("message", receiveBrowserShareResult);
+  }, []);
 
   const defaultFormId = pageFormIds[page] || ("custom-" + String(page || "workspace"));
   const formId = formContext.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, "-").slice(0, 100) || defaultFormId;
@@ -326,6 +338,7 @@ export default function SmartFill({ page }) {
     setBusy(true);
     setReviewAcknowledged(false);
     setSuggestions([]);
+    setBrowserShareConsent(false);
     const root = getPageRoot(page);
     root?.querySelectorAll("form[data-smartfill-form-id]").forEach((form) => {
       delete form.dataset.smartfillFormId;
@@ -427,6 +440,27 @@ export default function SmartFill({ page }) {
     } catch (error) {
       setStatus(error.message);
     }
+  }
+
+  function sendToBrowserAssistant() {
+    if (!browserShareConsent) {
+      setStatus("Confirm the separate browser-sharing permission first.");
+      return;
+    }
+    if (!reviewAcknowledged) {
+      setStatus("Review the suggestions in SecureID before sending them to the browser assistant.");
+      return;
+    }
+    const approved = suggestions.filter((item) => item.eligible && item.value && !["ambiguous", "invalid"].includes(item.status));
+    if (!approved.length) {
+      setStatus("There are no eligible reviewed values to share.");
+      return;
+    }
+    window.postMessage({
+      type: "SECUREID_SMARTFILL_EXPORT",
+      suggestions: approved.map(({ fieldKey, value, source, status }) => ({ fieldKey, value, source, status, eligible: true }))
+    }, window.location.origin);
+    setStatus("Sending only the eligible fields you approved to the connected browser assistant…");
   }
 
   async function revokeConsent() {
@@ -649,6 +683,11 @@ export default function SmartFill({ page }) {
               <button type="button" className="smartfillReview" onClick={reviewed}>
                 {reviewAcknowledged ? "Review acknowledged — refresh acknowledgement" : "I've reviewed these suggestions"}
               </button>
+              <label className="smartfillConsent">
+                <input type="checkbox" checked={browserShareConsent} onChange={(event) => setBrowserShareConsent(event.target.checked)} />
+                I separately consent to send these eligible values to my installed SecureID browser extension for use on another website.
+              </label>
+              <button type="button" className="smartfillReview" disabled={!browserShareConsent || !reviewAcknowledged} onClick={sendToBrowserAssistant}>Send approved data to browser assistant</button>
               <button type="button" className="smartfillRevoke" onClick={revokeConsent}>Revoke this form's consent</button>
             </div>
           )}
