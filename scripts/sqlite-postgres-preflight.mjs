@@ -2,6 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
+import { suggestPostgresType } from "./postgres-schema-mapping.mjs";
 
 function quoteIdentifier(value) {
   return '"' + String(value).replaceAll('"', '""') + '"';
@@ -95,6 +96,7 @@ export function buildSqlitePostgresPreflight(databasePath) {
         notNull: Boolean(column.notnull),
         primaryKeyOrder: Number(column.pk || 0),
         defaultExpression: column.dflt_value === null ? null : String(column.dflt_value),
+        ...suggestPostgresType(column.type),
       }));
       const foreignKeys = database.prepare(`PRAGMA foreign_key_list(${quoted})`).all().map((key) => ({
         table: String(key.table),
@@ -141,6 +143,10 @@ export function buildSqlitePostgresPreflight(databasePath) {
     const indexCount = tables.reduce((sum, table) => sum + table.indexes.length, 0);
 
     const warnings = [];
+    const manualTypeReviewCount = tables.reduce((count, table) => count + table.columns.filter((column) => column.confidence === "review-required").length, 0);
+    if (manualTypeReviewCount) {
+      warnings.push(`${manualTypeReviewCount} column(s) have PostgreSQL type suggestions that require manual review; suggestions are not executable migration DDL.`);
+    }
     if (integrityMessages.some((message) => message !== "ok")) {
       warnings.push("SQLite integrity_check reported one or more problems. Resolve these before copying data.");
     }
@@ -186,6 +192,7 @@ export function buildSqlitePostgresPreflight(databasePath) {
         viewCount: masterRows.filter((row) => row.type === "view").length,
         triggerCount: masterRows.filter((row) => row.type === "trigger").length,
         cyclicForeignKeyTables: dependency.cyclicTables,
+        columnsRequiringTypeReview: manualTypeReviewCount,
       },
       insertionOrder: dependency.ordered,
       tables,
@@ -223,6 +230,7 @@ function printText(report) {
   console.log(`Integrity check: ${report.integrity.ok ? "PASS" : "FAIL"}`);
   console.log(`Foreign-key violations: ${report.integrity.foreignKeyViolationCount}`);
   console.log(`Dependency order: ${report.insertionOrder.length}/${report.summary.tableCount} tables`);
+  console.log(`Columns requiring PostgreSQL type review: ${report.summary.columnsRequiringTypeReview}`);
   if (report.summary.cyclicForeignKeyTables.length) {
     console.log(`Cyclic tables: ${report.summary.cyclicForeignKeyTables.join(", ")}`);
   }
