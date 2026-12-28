@@ -88,7 +88,8 @@ Do not replace `DatabaseSync` with a PostgreSQL client as a one-step edit. The c
 
 | Work item | State |
 |---|---|
-| Read-only SQLite schema/integrity preflight | Implemented in source |\n| Conservative SQLite-to-PostgreSQL type suggestion inventory | Implemented in source; suggestions require manual review |
+| Read-only SQLite schema/integrity preflight | Implemented in source |
+| Conservative SQLite-to-PostgreSQL type suggestion inventory | Implemented in source; suggestions require manual review |
 | SQLite schema inventory and dependency ordering | Implemented in source |
 | PostgreSQL repository adapter | Not implemented |
 | Versioned PostgreSQL schema migrations | Not implemented |
