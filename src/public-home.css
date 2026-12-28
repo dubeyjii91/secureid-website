@@ -159,3 +159,39 @@
 .publicDetailFooter h2{margin:0 0 6px;font-size:20px;color:#20324b}
 .publicDetailFooter p{margin:0;color:#687790;font-size:12px}
 @media(max-width:700px){.publicDetailGrid{grid-template-columns:1fr}.publicDetailWide{grid-column:auto}.publicDetailHero{padding:35px 22px}.publicDetailFooter{align-items:flex-start;flex-direction:column}}
+
+
+/* Dedicated, shareable public feature detail pages */
+.publicFeatureActions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+.publicFeatureActions .publicFeatureAction{margin-top:0}
+.publicFeatureSignIn,.publicSecondaryButton{border:1px solid #dce6f1;border-radius:8px;padding:8px 11px;background:#fff;color:#315f91;font-size:10px;font-weight:800;cursor:pointer}
+.publicFeatureDetailMain{max-width:1180px;margin:0 auto;padding:34px clamp(22px,6vw,72px) 76px}
+.publicFeatureBack{border:0;background:transparent;color:#42658d;font-size:12px;font-weight:800;padding:10px 0;cursor:pointer}
+.publicFeatureDetailHero{display:grid;grid-template-columns:1.2fr .8fr;gap:42px;align-items:center;padding:58px 0 48px}
+.publicFeatureDetailCopy h1{font-size:clamp(38px,5vw,58px);line-height:1.08;letter-spacing:-2px;margin:14px 0;color:#192b45}
+.publicFeatureDetailCopy>p{max-width:700px;font-size:15px;line-height:1.85;color:#687790}
+.publicFeatureDetailActions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:25px}
+.publicSecondaryButton{padding:13px 16px;font-size:11px}
+.publicFeatureDetailVisual{min-height:260px;border:1px solid #dce9f5;border-radius:24px;padding:30px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:radial-gradient(circle at 85% 10%,#d8f4fa,transparent 48%),linear-gradient(145deg,#edf4ff,#fff);box-shadow:0 20px 55px #234c7610}
+.publicFeatureDetailVisual>span{width:74px;height:74px;display:grid;place-items:center;border-radius:22px;background:#fff;font-size:35px;box-shadow:0 12px 30px #1d47751a}
+.publicFeatureDetailVisual small{margin-top:24px;font-size:9px;font-weight:900;letter-spacing:1.5px;color:#3680b4}
+.publicFeatureDetailVisual strong{font-size:17px;line-height:1.5;margin-top:8px;color:#243951}
+.publicFeatureDetailFacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.publicFeatureDetailFacts article{padding:20px;border:1px solid #e2eaf3;border-radius:13px;background:#fff}
+.publicFeatureDetailFacts span{display:block;font-size:9px;letter-spacing:1px;font-weight:900;color:#8290a4}
+.publicFeatureDetailFacts strong{display:block;margin-top:10px;font-size:13px;line-height:1.6;color:#263951}
+.publicFeatureDetailBody{display:grid;grid-template-columns:.85fr 1.15fr;gap:55px;padding:70px 0}
+.publicFeatureDetailBody h2{font-size:30px;line-height:1.2;letter-spacing:-.8px;margin:13px 0;color:#1b2a43}
+.publicFeatureDetailBody>div:first-child>p{font-size:13px;line-height:1.8;color:#687790}
+.publicFeatureDetailSteps{display:grid;gap:12px}
+.publicFeatureDetailSteps article{display:flex;gap:17px;padding:19px;border:1px solid #e5ebf3;border-radius:13px;background:#fff}
+.publicFeatureDetailSteps article>b{color:#2878b5;font-size:12px}
+.publicFeatureDetailSteps strong{font-size:13px;color:#263951}
+.publicFeatureDetailSteps p{margin:6px 0 0;font-size:11px;line-height:1.7;color:#718097}
+.publicFeatureDetailNote{padding:20px 22px;border:1px solid #dce8f5;border-radius:14px;background:#eef6ff}
+.publicFeatureDetailNote strong{font-size:12px;color:#243951}
+.publicFeatureDetailNote p{font-size:11px;line-height:1.75;color:#61738c;margin:7px 0 0}
+.publicFeatureDetailCta{margin-top:42px;padding:30px;border:1px solid #dceafb;border-radius:17px;background:linear-gradient(115deg,#eaf3ff,#f0fbff);display:flex;justify-content:space-between;align-items:center;gap:20px}
+.publicFeatureDetailCta h2{font-size:24px;margin:8px 0;color:#1b2a43}
+.publicFeatureDetailCta p{font-size:12px;color:#687790;margin:0}
+@media(max-width:760px){.publicFeatureDetailMain{padding-top:22px}.publicFeatureDetailHero,.publicFeatureDetailBody{grid-template-columns:1fr;gap:24px}.publicFeatureDetailHero{padding:38px 0}.publicFeatureDetailVisual{min-height:210px}.publicFeatureDetailFacts{grid-template-columns:1fr}.publicFeatureDetailBody{padding:48px 0}.publicFeatureDetailCta{align-items:flex-start;flex-direction:column}.publicFeatureDetailCopy h1{font-size:42px}}
