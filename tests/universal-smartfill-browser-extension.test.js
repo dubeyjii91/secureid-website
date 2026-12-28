@@ -41,6 +41,8 @@ test("document upload controls are detected but not falsely reported as auto-fil
   const content = read("browser-extension/content.js");
   const docs = read("browser-extension/README.md");
   assert.match(content, /input\[type="file"\]/);
-  assert.match(docs, /does not programmatically attach Vault files yet/);
-  assert.match(docs, /attach it manually/);
+  assert.match(docs, /selects it in the extension/);
+  assert.match(content, /SECUREID_SMARTFILL_ATTACH_FILE/);
+  assert.match(content, /new DataTransfer\(\)/);
+  assert.match(content, /application\/pdf/);
 });
