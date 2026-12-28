@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { createUserAccountRepository } from "../server/repositories/user-account-repository.js";
+
+function fixture() {
+  const database = new DatabaseSync(":memory:");
+  database.exec(`
+    CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT COLLATE NOCASE, password_hash TEXT, role TEXT);
+    CREATE TABLE admin_account_controls (user_id TEXT PRIMARY KEY, status TEXT);
+    CREATE TABLE email_verification_state (user_id TEXT PRIMARY KEY, verified_at INTEGER);
+  `);
+  return { database, repository: createUserAccountRepository(database) };
+}
+
+test("finds login accounts case-insensitively and scopes account controls", async () => {
+  const { database, repository } = fixture();
+  database.prepare("INSERT INTO users VALUES ('u1','User@Example.test','hash','user')").run();
+  database.prepare("INSERT INTO admin_account_controls VALUES ('u1','suspended'),('u2','active')").run();
+  assert.equal((await repository.findForLogin("user@example.test")).id, "u1");
+  assert.equal((await repository.getAccountControl("u1")).status, "suspended");
+  assert.equal(await repository.getAccountControl("missing"), undefined);
+  database.close();
+});
+
+test("returns verification state and updates only the selected account role", async () => {
+  const { database, repository } = fixture();
+  database.prepare("INSERT INTO users VALUES ('u1','one@example.test','hash','user'),('u2','two@example.test','hash','user')").run();
+  database.prepare("INSERT INTO email_verification_state VALUES ('u1',123)").run();
+  assert.equal((await repository.getEmailVerificationState("u1")).verified_at, 123);
+  assert.equal(await repository.updateEffectiveRole("u1", "owner"), 1);
+  assert.equal(database.prepare("SELECT role FROM users WHERE id='u1'").get().role, "owner");
+  assert.equal(database.prepare("SELECT role FROM users WHERE id='u2'").get().role, "user");
+  database.close();
+});
+
+test("requires a synchronous SQLite-compatible database", () => {
+  assert.throws(() => createUserAccountRepository(null), /synchronous SQLite-compatible database/);
+});
