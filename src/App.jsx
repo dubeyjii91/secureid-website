@@ -17,6 +17,7 @@ const SecureShareQR = lazy(() => import("./SecureShareQR.jsx"));
 const ScholarshipFinder = lazy(() => import("./ScholarshipFinder.jsx"));
 import api from "./api.js";
 import SmartFill from "./SmartFill.jsx";
+import PublicHome from "./PublicHome.jsx";
 import SecureIcon from "./SecureIcon.jsx";
 import "./secureid-font-clean.css";
 import "./App.css";
@@ -765,8 +766,16 @@ function App() {
     </section></div>;
   }
 
+  if (!isAuthenticated && !verificationPending && !recoveryMode && page !== "legal") {
+    return <PublicHome
+      onLogin={() => { setAuthMode("login"); setAuthMessage(""); setPage("login"); }}
+      onRegister={() => { setAuthMode("register"); setAuthMessage(""); setPage("login"); }}
+      onLegal={() => setPage("legal")}
+    />;
+  }
+
   if (!isAuthenticated && page === "legal") {
-    return <div className="authShell"><div className="authBrand"><span className="shield">S</span><span>SecureID</span></div><section className="authCard legalPublic legalCombined"><div className="eyebrow">PRIVACY CENTER · TERMS & RESPONSIBLE USE</div><h1>Privacy notice & Service-use summary</h1><section><h2>Privacy notice</h2><p>SecureID processes account email, authentication/MFA and session metadata, identity profile fields, uploaded documents, share records, and security activity as needed to operate the wallet and protect accounts.</p><p>When you create a share, the claims you select are available to someone with the link until the share expires or is revoked. Check the selected claims and share links only with the intended recipient.</p><p>Before using real documents, the service operator should publish complete retention periods, provider details, a verified privacy contact, backup/restore practices, and incident-response information.</p></section><section><h2>Service-use summary</h2><p>Use a unique password, keep MFA and recovery codes private, and sign out on devices you do not control.</p><p>Upload only documents you have the right to store and share. Review every selected identity claim before generating a link.</p><p>Website checks and verification indicators do not guarantee that a website, recipient, document, or external decision is safe or officially accepted.</p><p>The service operator must review and publish complete legal terms, operator identity, contact details, dispute process, and governing law before launch.</p></section><button className="textButton" type="button" onClick={() => setPage("dashboard")}>Back to sign in</button></section></div>;
+    return <div className="authShell"><div className="authBrand"><span className="shield">S</span><span>SecureID</span></div><section className="authCard legalPublic legalCombined"><div className="eyebrow">PRIVACY CENTER · TERMS & RESPONSIBLE USE</div><h1>Privacy notice & Service-use summary</h1><section><h2>Privacy notice</h2><p>SecureID processes account email, authentication/MFA and session metadata, identity profile fields, uploaded documents, share records, and security activity as needed to operate the wallet and protect accounts.</p><p>When you create a share, the claims you select are available to someone with the link until the share expires or is revoked. Check the selected claims and share links only with the intended recipient.</p><p>Before using real documents, the service operator should publish complete retention periods, provider details, a verified privacy contact, backup/restore practices, and incident-response information.</p></section><section><h2>Service-use summary</h2><p>Use a unique password, keep MFA and recovery codes private, and sign out on devices you do not control.</p><p>Upload only documents you have the right to store and share. Review every selected identity claim before generating a link.</p><p>Website checks and verification indicators do not guarantee that a website, recipient, document, or external decision is safe or officially accepted.</p><p>The service operator must review and publish complete legal terms, operator identity, contact details, dispute process, and governing law before launch.</p></section><button className="textButton" type="button" onClick={() => setPage("login")}>Back to sign in</button></section></div>;
   }
   if (!isAuthenticated) {
     if (verificationPending) {
