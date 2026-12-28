@@ -21,6 +21,7 @@ import { createSessionRepository } from "./repositories/session-repository.js";
 import { createRateLimitRepository } from "./repositories/rate-limit-repository.js";
 import { createAccountSecurityRepository } from "./repositories/account-security-repository.js";
 import { createAuthLockoutRepository } from "./repositories/auth-lockout-repository.js";
+import { createUserAccountRepository } from "./repositories/user-account-repository.js";
 import { startAutomaticBackup, getBackupStatus, runEncryptedBackup, runEncryptedBackupWithObjectStorage, runEncryptedBackupRestoreDrill, getLatestEncryptedBackup } from "./backup-manager.js";
 import { registerBackupTrigger } from "./backup-trigger.js";
 import { registerSecureIdMonetization } from "./secureid-monetization.js";
@@ -30,6 +31,7 @@ const sessionRepository = createSessionRepository(database);
 const rateLimitRepository = createRateLimitRepository(database);
 const accountSecurityRepository = createAccountSecurityRepository(database);
 const authLockoutRepository = createAuthLockoutRepository(database);
+const userAccountRepository = createUserAccountRepository(database);
 
 const envFile = path.resolve(process.cwd(), ".env");
 if (existsSync(envFile)) {
@@ -284,7 +286,7 @@ async function requireAuth(req, res, next) {
     clearSessionCookie(res);
     return res.status(401).json({ success: false, message: "Session expired. Please sign in again." });
   }
-  const accountControl = database.prepare("SELECT status FROM admin_account_controls WHERE user_id = ?").get(row.id);
+  const accountControl = await userAccountRepository.getAccountControl(row.id);
   if (accountControl?.status === "suspended") {
     await sessionRepository.deleteByUserId(row.id);
     clearSessionCookie(res);
@@ -294,7 +296,7 @@ async function requireAuth(req, res, next) {
   await sessionRepository.touch(tokenHash, Date.now());
   const configuredOwnerEmail = String(process.env.OWNER_EMAIL || "").trim().toLowerCase();
   const effectiveRole = configuredOwnerEmail && row.email.toLowerCase() === configuredOwnerEmail ? "owner" : "user";
-  if (row.role !== effectiveRole) database.prepare("UPDATE users SET role = ? WHERE id = ?").run(effectiveRole, row.id);
+  if (row.role !== effectiveRole) await userAccountRepository.updateEffectiveRole(row.id, effectiveRole);
   req.user = { id: row.id, email: row.email, role: effectiveRole, mfaVerified: Number(row.mfa_verified_until || 0) > Date.now() || Number(row.trusted_until || 0) > Date.now(), trustedDevice: Number(row.trusted_until || 0) > Date.now() };
   // Institution roster imports can be staged before a person creates a SecureID account.
   // Claim matching pending records automatically on the first authenticated request.
@@ -1395,7 +1397,7 @@ app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLim
       res.setHeader("Retry-After",retryAfter);
       return res.status(429).json({success:false,message:"Too many failed sign-in attempts. Please try again later.",retryAfter});
     }
-    const row = database.prepare("SELECT id, email, password_hash FROM users WHERE email = ? COLLATE NOCASE").get(email);
+    const row = await userAccountRepository.findForLogin(email);
     const valid = await bcrypt.compare(password, row?.password_hash || dummyPasswordHash);
     if (!row || !valid) {
       const failure=await registerAuthFailure(email,req,"invalid_credentials");
@@ -1407,7 +1409,7 @@ app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLim
       if(retryAfter){res.setHeader("Retry-After",retryAfter);return res.status(429).json({success:false,message:"Too many failed sign-in attempts. Please try again later.",retryAfter});}
       return res.status(401).json({ success: false, message: "Email or password is incorrect." });
     }
-    const accountControl = database.prepare("SELECT status FROM admin_account_controls WHERE user_id = ?").get(row.id);
+    const accountControl = await userAccountRepository.getAccountControl(row.id);
     if (accountControl?.status === "suspended") {
       logEvent(row.id, "LOGIN_BLOCKED_ACCOUNT_SUSPENDED", req);
       return res.status(403).json({ success: false, code: "ACCOUNT_SUSPENDED", message: "This SecureID account is suspended. Contact support for assistance." });
@@ -1415,9 +1417,7 @@ app.post("/api/auth/login", enforceSameOrigin, perIpAuthLimit, perAccountAuthLim
 
     await clearAuthFailureState(email);
 
-    const emailState = database.prepare(
-      "SELECT verified_at FROM email_verification_state WHERE user_id = ?"
-    ).get(row.id);
+    const emailState = await userAccountRepository.getEmailVerificationState(row.id);
 
     // Existing accounts created before email verification was introduced remain usable.
     // New accounts must verify their email before login.
