@@ -37,3 +37,26 @@ test("returns verification state and updates only the selected account role", as
 test("requires a synchronous SQLite-compatible database", () => {
   assert.throws(() => createUserAccountRepository(null), /synchronous SQLite-compatible database/);
 });
+
+test("consumes email verification tokens once and updates the matching account", async () => {
+  const { database, repository } = fixture();
+  database.exec("CREATE TABLE email_verification_tokens (id TEXT PRIMARY KEY, user_id TEXT, token_hash TEXT UNIQUE, expires_at INTEGER, used_at INTEGER)");
+  database.prepare("INSERT INTO users VALUES ('u1','one@example.test','hash','user'),('u2','two@example.test','hash','user')").run();
+  database.prepare("INSERT INTO email_verification_state VALUES ('u1',NULL)").run();
+  database.prepare("INSERT INTO email_verification_tokens VALUES ('t1','u1','token-hash',500,NULL),('t2','u2','expired-hash',50,NULL)").run();
+  assert.deepEqual(await repository.consumeEmailVerificationToken("token-hash", 100), { userId: "u1" });
+  assert.equal(await repository.consumeEmailVerificationToken("token-hash", 101), null);
+  assert.equal(await repository.consumeEmailVerificationToken("expired-hash", 100), null);
+  assert.equal(database.prepare("SELECT verified_at FROM email_verification_state WHERE user_id='u1'").get().verified_at, 100);
+  assert.equal(database.prepare("SELECT verified_at FROM email_verification_state WHERE user_id='u2'").get(), undefined);
+  database.close();
+});
+
+test("creates a verified state only when it does not already exist", async () => {
+  const { database, repository } = fixture();
+  database.exec("CREATE TABLE email_verification_state (user_id TEXT PRIMARY KEY, verified_at INTEGER, created_at INTEGER, updated_at INTEGER)");
+  await repository.createVerifiedStateIfMissing("u1", 100);
+  await repository.createVerifiedStateIfMissing("u1", 200);
+  assert.equal(database.prepare("SELECT verified_at FROM email_verification_state WHERE user_id='u1'").get().verified_at, 100);
+  database.close();
+});
