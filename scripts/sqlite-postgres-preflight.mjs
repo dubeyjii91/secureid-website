@@ -2,6 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
+import { suggestPostgresType } from "./postgres-schema-mapping.mjs";
 
 function quoteIdentifier(value) {
   return '"' + String(value).replaceAll('"', '""') + '"';
@@ -89,13 +90,32 @@ export function buildSqlitePostgresPreflight(databasePath) {
     const tables = tableRows.map((row) => {
       const name = String(row.name);
       const quoted = quoteIdentifier(name);
-      const columns = database.prepare(`PRAGMA table_info(${quoted})`).all().map((column) => ({
-        name: String(column.name),
-        type: String(column.type || ""),
-        notNull: Boolean(column.notnull),
-        primaryKeyOrder: Number(column.pk || 0),
-        defaultExpression: column.dflt_value === null ? null : String(column.dflt_value),
-      }));
+      const columns = database.prepare(`PRAGMA table_info(${quoted})`).all().map((column) => {
+        const name = String(column.name);
+        const declaredType = String(column.type || "");
+        const observedStorageClasses = Object.fromEntries(
+          database.prepare(`SELECT typeof(${quoteIdentifier(name)}) AS storageClass, COUNT(*) AS count FROM ${quoted} GROUP BY typeof(${quoteIdentifier(name)}) ORDER BY storageClass`)
+            .all()
+            .map((row) => [String(row.storageClass), Number(row.count)]),
+        );
+        const nonNullStorageClasses = Object.keys(observedStorageClasses).filter((storageClass) => storageClass !== "null");
+        const suggestion = suggestPostgresType(declaredType);
+        const hasMixedStorageClasses = nonNullStorageClasses.length > 1;
+        const requiresReview = suggestion.confidence === "review-required" || hasMixedStorageClasses;
+        return {
+          name,
+          type: declaredType,
+          notNull: Boolean(column.notnull),
+          primaryKeyOrder: Number(column.pk || 0),
+          defaultExpression: column.dflt_value === null ? null : String(column.dflt_value),
+          observedStorageClasses,
+          postgresType: suggestion.postgresType,
+          confidence: requiresReview ? "review-required" : suggestion.confidence,
+          note: hasMixedStorageClasses
+            ? "Observed SQLite values use multiple storage classes; inspect domain semantics before selecting a PostgreSQL type."
+            : suggestion.note,
+        };
+      });
       const foreignKeys = database.prepare(`PRAGMA foreign_key_list(${quoted})`).all().map((key) => ({
         table: String(key.table),
         from: String(key.from),
@@ -141,6 +161,14 @@ export function buildSqlitePostgresPreflight(databasePath) {
     const indexCount = tables.reduce((sum, table) => sum + table.indexes.length, 0);
 
     const warnings = [];
+    const manualTypeReviewCount = tables.reduce((count, table) => count + table.columns.filter((column) => column.confidence === "review-required").length, 0);
+    const mixedStorageClassColumnCount = tables.reduce((count, table) => count + table.columns.filter((column) => Object.keys(column.observedStorageClasses).filter((storageClass) => storageClass !== "null").length > 1).length, 0);
+    if (mixedStorageClassColumnCount) {
+      warnings.push(`${mixedStorageClassColumnCount} column(s) contain multiple non-NULL SQLite storage classes and need domain-level conversion review.`);
+    }
+    if (manualTypeReviewCount) {
+      warnings.push(`${manualTypeReviewCount} column(s) have PostgreSQL type suggestions that require manual review; suggestions are not executable migration DDL.`);
+    }
     if (integrityMessages.some((message) => message !== "ok")) {
       warnings.push("SQLite integrity_check reported one or more problems. Resolve these before copying data.");
     }
@@ -186,6 +214,8 @@ export function buildSqlitePostgresPreflight(databasePath) {
         viewCount: masterRows.filter((row) => row.type === "view").length,
         triggerCount: masterRows.filter((row) => row.type === "trigger").length,
         cyclicForeignKeyTables: dependency.cyclicTables,
+        columnsRequiringTypeReview: manualTypeReviewCount,
+        columnsWithMixedStorageClasses: mixedStorageClassColumnCount,
       },
       insertionOrder: dependency.ordered,
       tables,
@@ -223,6 +253,8 @@ function printText(report) {
   console.log(`Integrity check: ${report.integrity.ok ? "PASS" : "FAIL"}`);
   console.log(`Foreign-key violations: ${report.integrity.foreignKeyViolationCount}`);
   console.log(`Dependency order: ${report.insertionOrder.length}/${report.summary.tableCount} tables`);
+  console.log(`Columns requiring PostgreSQL type review: ${report.summary.columnsRequiringTypeReview}`);
+  console.log(`Columns with mixed SQLite storage classes: ${report.summary.columnsWithMixedStorageClasses}`);
   if (report.summary.cyclicForeignKeyTables.length) {
     console.log(`Cyclic tables: ${report.summary.cyclicForeignKeyTables.join(", ")}`);
   }
