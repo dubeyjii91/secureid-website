@@ -9,3 +9,43 @@
 .publicHome .publicBrand{color:#15243c!important}
 .publicHome .publicBrand small{color:#7b8799!important}
 .publicHome .publicFooter button{color:#52627b!important}
+
+/* Visual polish: restrained iconography, clearer hierarchy and accessible motion. */
+.publicHome{background:#f5f8fc}
+.publicHeader{box-shadow:0 5px 24px #203c6508}
+.publicBrandMark{border:1px solid #ffffff9c}
+.publicHero{position:relative;overflow:hidden;background:radial-gradient(ellipse at 82% 42%,#d9f2ff 0,transparent 43%),radial-gradient(ellipse at 5% 5%,#edf3ff 0,transparent 42%),linear-gradient(130deg,#fff 8%,#f3f8ff 100%)}
+.publicHeroCopy{position:relative;z-index:1}
+.publicEyebrow{display:inline-flex;align-items:center;gap:8px}
+.publicHero h1 em{background:linear-gradient(95deg,#2864bd,#16a7c2);-webkit-background-clip:text;background-clip:text;color:transparent}
+.publicTrustLine span{display:inline-flex;align-items:center;gap:7px}
+.publicTrustLine span:first-letter{color:#159b83}
+.publicVisualOrb{background:linear-gradient(145deg,#2456b4,#168eae 72%,#26bfd0);box-shadow:0 30px 80px #2d70bb30,inset 0 1px 0 #ffffff90}
+.publicVisualCard{box-shadow:0 18px 42px #203c6518}
+.publicAudienceGrid article{position:relative;overflow:hidden;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.publicAudienceGrid article:hover{transform:translateY(-3px);box-shadow:0 16px 34px #203c6510;border-color:#cbdcf0}
+.publicAudienceIcon{display:grid!important;place-items:center;width:42px;height:42px;margin-bottom:13px;border-radius:13px;background:linear-gradient(145deg,#e9f3ff,#e8faff);font-size:20px}
+.publicAudienceGrid article>span:not(.publicAudienceIcon){display:block}
+.publicFeatureCard{position:relative;overflow:hidden;min-height:218px;box-shadow:0 8px 26px #203c6508}
+.publicFeatureIcon{font-size:19px;background:linear-gradient(145deg,#e9f2ff,#e7faff);border:1px solid #deebfa}
+.publicFeatureTop{align-items:flex-start}
+.publicPreviewTag{flex-shrink:0}
+.publicFeatureMeta span{border:1px solid #e8edf4}
+.publicFeatureAction{display:inline-flex;align-items:center;gap:6px;padding:7px 0}
+.publicFeatureAction span{transition:transform .18s ease}
+.publicFeatureAction:hover span{transform:translateX(3px)}
+.publicHow li{background:linear-gradient(110deg,#fff,#fbfdff);transition:border-color .18s ease,transform .18s ease}
+.publicHow li:hover{border-color:#cbdcf0;transform:translateX(2px)}
+.publicCta{border:1px solid #dceafb;background:radial-gradient(ellipse at 95% 5%,#d9f5fb 0,transparent 48%),linear-gradient(115deg,#eaf3ff,#f0fbff);box-shadow:0 18px 45px #294c7510}
+.publicCta .publicPrimary{min-height:44px}
+@media(max-width:720px){
+ .publicHero{overflow:hidden}
+ .publicHeroActions{gap:16px;flex-wrap:wrap}
+ .publicTrustLine{gap:10px 16px}
+ .publicAudienceIcon{margin-bottom:9px}
+ .publicFeatureCard{padding:17px}
+ .publicFooter{gap:14px}
+}
+@media(prefers-reduced-motion:reduce){
+ .publicHome *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}

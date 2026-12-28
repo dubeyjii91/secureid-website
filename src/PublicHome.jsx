@@ -63,11 +63,49 @@ const groups = [
   },
 ];
 
+const featureIcons = {
+  "Identity Profile": "🪪",
+  "Encrypted Document Vault": "📁",
+  "Universal SmartFill": "✨",
+  "Selective ID Sharing": "🔐",
+  "Scholarship Finder": "🎓",
+  "Safety Check": "🛡️",
+  "Emergency Wallet Lock": "🚨",
+  "Parent Portal": "👨‍👩‍👧",
+  "Admissions & Enrolment": "📝",
+  "Student & Staff Directory": "👥",
+  "Academics & Attendance": "📚",
+  "Exams, Results & Certificates": "🏅",
+  "Fees & Finance": "💳",
+  "Homework, Notices & Calendar": "📅",
+  "Library & Student Services": "📖",
+  "Hostel & Warden Operations": "🏠",
+  "Reports & Department Tasks": "📊",
+  "Scholarship Management": "🎯",
+  "Faculty Workload & Staff Workspace": "🧑‍🏫",
+  "Homework & Assignments": "✏️",
+  "Notices, Circulars & School Posts": "📢",
+  "Academic Calendar & Events": "🗓️",
+  "Examination Management": "🧾",
+  "Certificates & Credential Sharing": "📜",
+  "Grievances & Helpdesk": "🤝",
+  "Service Queue & Appointments": "🎫",
+  "Library Catalogue & Reservations": "📚",
+  "Department Tasks & ERP Connections": "⚙️",
+  "QR Staff Attendance": "📷",
+  "Student Hostel Applications": "🛏️",
+  "Institution Lifecycle Controls": "🏛️",
+  "Account Security & MFA": "🔑",
+  "Activity & Audit History": "🧭",
+  "Owner Console": "🛠️",
+  "Institution Plans & Sponsorships": "🤝"
+};
+
 function FeatureCard({ feature, onLogin }) {
   const [name, detail, platform, access] = feature;
   return (
     <article className="publicFeatureCard">
-      <div className="publicFeatureIcon" aria-hidden="true">{name.slice(0, 1)}</div>
+      <div className="publicFeatureIcon" aria-hidden="true">{featureIcons[name] || "✦"}</div>
       <div className="publicFeatureBody">
         <div className="publicFeatureTop"><h3>{name}</h3><span className="publicPreviewTag">Preview</span></div>
         <p>{detail}</p>
@@ -97,7 +135,7 @@ export default function PublicHome({ onLogin, onRegister, onLegal }) {
             <h1>One secure place for your <em>digital identity.</em></h1>
             <p>Manage identity details, organise documents, share information with control and connect with participating schools and colleges — all through one platform.</p>
             <div className="publicHeroActions"><button type="button" className="publicPrimary" onClick={onRegister}>Get started <span>→</span></button><a className="publicSecondary" href="#features">Explore features</a></div>
-            <div className="publicTrustLine"><span>● Privacy-first sharing</span><span>● Role-based access</span><span>● Website + app experiences</span></div>
+            <div className="publicTrustLine"><span>✓ Privacy-first sharing</span><span>✓ Role-based access</span><span>✓ Website + app experiences</span></div>
           </div>
           <div className="publicHeroVisual" aria-label="SecureID platform overview">
             <div className="publicVisualOrb">S</div>
@@ -110,9 +148,9 @@ export default function PublicHome({ onLogin, onRegister, onLegal }) {
         <section className="publicAudience" id="institutions">
           <div><span className="publicEyebrow">BUILT FOR CONNECTED EXPERIENCES</span><h2>One platform, different workspaces.</h2></div>
           <div className="publicAudienceGrid">
-            <article><span>01</span><h3>Individuals & students</h3><p>Manage your identity, documents, scholarship information and secure sharing.</p><button onClick={onRegister}>Explore personal access →</button></article>
-            <article><span>02</span><h3>Schools & colleges</h3><p>Bring admissions, student services, academics and institution operations together.</p><button onClick={onLogin}>Institution sign in →</button></article>
-            <article><span>03</span><h3>Parents & guardians</h3><p>Access permitted information for linked students through a read-only portal.</p><button onClick={onLogin}>Parent portal access →</button></article>
+            <article><span className="publicAudienceIcon" aria-hidden="true">🪪</span><span>01</span><h3>Individuals & students</h3><p>Manage your identity, documents, scholarship information and secure sharing.</p><button onClick={onRegister}>Explore personal access →</button></article>
+            <article><span className="publicAudienceIcon" aria-hidden="true">🏫</span><span>02</span><h3>Schools & colleges</h3><p>Bring admissions, student services, academics and institution operations together.</p><button onClick={onLogin}>Institution sign in →</button></article>
+            <article><span className="publicAudienceIcon" aria-hidden="true">👨‍👩‍👧</span><span>03</span><h3>Parents & guardians</h3><p>Access permitted information for linked students through a read-only portal.</p><button onClick={onLogin}>Parent portal access →</button></article>
           </div>
         </section>
 
