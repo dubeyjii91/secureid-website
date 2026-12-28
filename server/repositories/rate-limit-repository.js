@@ -14,7 +14,7 @@ export function createRateLimitRepository(database) {
         ON CONFLICT(bucket_key) DO UPDATE SET
           hits = CASE
             WHEN rate_limits.reset_at <= ? THEN 1
-            WHEN rate_limits.hits < ? THEN rate_limits.hits + 1
+            WHEN rate_limits.hits <= ? THEN rate_limits.hits + 1
             ELSE rate_limits.hits
           END,
           reset_at = CASE
@@ -23,7 +23,8 @@ export function createRateLimitRepository(database) {
           END
         RETURNING hits, reset_at AS resetAt
       `).get(key, now + windowMs, now, maxHits, now, now + windowMs);
-      return { allowed: Number(row.hits) <= maxHits, hits: Number(row.hits), resetAt: Number(row.resetAt) };
+      const hits = Number(row.hits);
+      return { allowed: hits <= maxHits, hits: Math.min(hits, maxHits), resetAt: Number(row.resetAt) };
     },
   };
 }
