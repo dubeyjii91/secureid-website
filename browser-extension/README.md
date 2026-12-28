@@ -32,6 +32,6 @@ This is a Manifest V3 Chrome extension for user-triggered assistance on third-pa
 
 ## Current first-release boundary
 
-This release assists with matching and filling supported text, date, email, telephone, number, and select fields. It detects document file-upload controls but does not programmatically attach Vault files yet. Users download the required document from SecureID Vault and attach it manually. Custom controls, cross-origin embedded forms, and sites that block extension injection may require manual entry.
+This release assists with matching and filling supported text, date, email, telephone, number, and select fields. For file uploads, users download a document from SecureID Vault, select the matching upload field in the extension, choose the local file, and click **Attach selected document**. PDF, PNG and JPEG files up to 15 MB are supported. Custom controls, cross-origin embedded forms, and sites that block extension injection may require manual entry.
 
 Directly setting a file picker from a website is blocked by browser security. The extension therefore requires an explicit user-selected local file and uses browser extension APIs to attach it to a compatible file input. It cannot fetch private Vault documents by share URL or silently select files. Some sites reject this operation and require the normal file picker.
