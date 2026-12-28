@@ -1657,7 +1657,7 @@ app.post("/api/mfa/challenge", enforceSameOrigin, requireAuth, perIpOtpLimit, pe
   } catch (error) { next(error); }
 });
 
-app.post("/api/mfa/verify", enforceSameOrigin, requireAuth, perIpOtpVerifyLimit, perUserOtpVerifyLimit, (req, res, next) => {
+app.post("/api/mfa/verify", enforceSameOrigin, requireAuth, perIpOtpVerifyLimit, perUserOtpVerifyLimit, async (req, res, next) => {
   try {
     const code = String(req.body?.code || "").trim();
     const challengeId = String(req.body?.challengeId || "");
