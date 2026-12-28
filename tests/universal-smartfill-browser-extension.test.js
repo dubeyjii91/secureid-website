@@ -23,7 +23,7 @@ test("third-party assistant excludes high-risk controls and never submits a form
   const content = read("browser-extension/content.js");
   assert.match(content, /password/);
   assert.match(content, /captcha/);
-  assert.match(content, /credit\\.\\?card/);
+  assert.match(content, /credit\.\?card/);
   assert.match(content, /type="file"/);
   assert.doesNotMatch(content, /\.submit\s*\(/);
   assert.doesNotMatch(content, /requestSubmit\s*\(/);
