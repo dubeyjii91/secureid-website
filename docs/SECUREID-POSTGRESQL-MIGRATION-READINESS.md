@@ -6,7 +6,7 @@
 
 - The server imports a synchronous `DatabaseSync`-backed SQLite database from `server/database.js`.
 - Application routes and feature modules issue SQLite-specific SQL directly through the shared database object (`prepare`, `exec`, `INSERT OR REPLACE`, `INSERT OR IGNORE`, `ON CONFLICT`, `sqlite_master`, and SQLite PRAGMAs).
-- `npm run db:preflight` runs `scripts/sqlite-postgres-preflight.mjs`. It opens the configured SQLite file read-only, checks integrity and foreign keys, inventories tables/columns/indexes/views/triggers, counts rows, identifies dependency order/cycles, and reports SQLite-specific schema features. It now also attaches conservative PostgreSQL type suggestions to each column and counts suggestions requiring manual review. It intentionally does not export row values.
+- `npm run db:preflight` runs `scripts/sqlite-postgres-preflight.mjs`. It opens the configured SQLite file read-only, checks integrity and foreign keys, inventories tables/columns/indexes/views/triggers, counts rows, identifies dependency order/cycles, and reports SQLite-specific schema features. It now also attaches conservative PostgreSQL type suggestions to each column, records aggregate SQLite runtime storage-class counts (for example, integer/text/real/blob/null), and flags mixed storage classes for manual review. It intentionally does not export row values.
 - Existing production persistence is SQLite on the Railway `/data` volume. The app is not PostgreSQL-ready merely because a preflight script exists.
 
 ## Migration decision
@@ -16,9 +16,9 @@ Do not replace `DatabaseSync` with a PostgreSQL client as a one-step edit. The c
 ## Implemented migration groundwork
 
 - `scripts/postgres-schema-mapping.mjs` maps common SQLite declared-type affinities to conservative PostgreSQL type suggestions.
-- The read-only preflight includes the suggested type, confidence, and review note for each column; the summary reports how many columns need manual review.
+- The read-only preflight includes the suggested type, confidence, review note, and aggregate observed storage-class counts for each column; the summary reports columns requiring manual review and columns containing mixed non-NULL storage classes.
 - These suggestions are inventory metadata only. They are not PostgreSQL DDL, do not validate the stored values, and must not be used as an automatic migration.
-- Tests cover common affinities and ambiguous declarations. Runtime test execution is still required in the repository CI/local environment.
+- Tests cover common affinities, ambiguous declarations, mixed runtime storage classes, and the no-row-values privacy guarantee. Runtime test execution is still required in the repository CI/local environment.
 
 ## Required implementation phases
 
