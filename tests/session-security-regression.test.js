@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const server = await readFile(new URL("../server/server.js", import.meta.url), "utf8");
+const sessionRepository = await readFile(new URL("../server/repositories/session-repository.js", import.meta.url), "utf8");
 
 test("session lifetime has both absolute and idle expiry boundaries", () => {
   assert.match(server, /const sessionTtlMs = 8 \* 60 \* 60 \* 1000/);
   assert.match(server, /const sessionIdleTtlMs = 2 \* 60 \* 60 \* 1000/);
   assert.match(server, /Number\(row\.expires_at\) <= Date\.now\(\)/);
   assert.match(server, /Date\.now\(\) - Number\(row\.last_seen_at\) > sessionIdleTtlMs/);
-  assert.match(server, /DELETE FROM sessions WHERE token_hash = \?/);
+  assert.match(server, /await sessionRepository\.deleteByTokenHash\(tokenHash\)/);
   assert.match(server, /clearSessionCookie\(res\)/);
 });
 
@@ -38,7 +39,7 @@ test("production refuses console-only OTP delivery and non-HTTPS origins", () =>
 });
 
 test("native sessions use a server-issued bearer token and keep browser cookie auth intact", () => {
-  assert.match(server, /const nativeSessionToken = createSession\(row\.id, req, res\)/);
+  assert.match(server, /const nativeSessionToken = await createSession\(row\.id, req, res\)/);
   assert.match(server, /req\.get\("X-SecureID-Client"\) === "native" \? \{ nativeSessionToken \} : \{\}/);
   assert.match(server, /const nativeToken = req\.get\("X-SecureID-Client"\) === "native"/);
   assert.match(server, /authorization\.slice\(7\)/);
@@ -49,9 +50,9 @@ test("native sessions use a server-issued bearer token and keep browser cookie a
 test("logout revokes the exact server-side session so a replayed token cannot authenticate", () => {
   const logoutRoute = server.match(/app\.post\("\/api\/auth\/logout"[\s\S]*?\n\}\);/);
   assert.ok(logoutRoute, "logout route must remain registered");
-  assert.match(logoutRoute[0], /DELETE FROM sessions WHERE token_hash = \?/);
+  assert.match(logoutRoute[0], /await sessionRepository\.deleteByTokenHash\(req\.session\.token_hash\)/);
   assert.match(logoutRoute[0], /req\.session\.token_hash/);
   assert.match(logoutRoute[0], /clearSessionCookie\(res\)/);
   assert.match(logoutRoute[0], /res\.json\(\{ success: true \}\)/);
-  assert.match(server, /SELECT s\.token_hash, s\.expires_at[\s\S]*?WHERE s\.token_hash = \?/);
+  assert.match(sessionRepository, /SELECT s\.token_hash, s\.expires_at[\s\S]*?WHERE s\.token_hash = \?/);
 });
