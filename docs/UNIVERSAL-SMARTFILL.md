@@ -44,3 +44,19 @@ SmartFill is a consent-scoped form assistant available in the authenticated Secu
 - `DELETE /api/smartfill/consent/:formId` revokes consent and associated review sessions
 
 Mutating requests use SecureID same-origin/CSRF protection. The client attaches review headers only when the active form has been tagged by applying SmartFill data.
+
+
+## Third-party browser assistant
+
+The optional Chrome Manifest V3 extension in `browser-extension/` extends SmartFill to third-party pages without requiring those websites to add a SecureID integration button.
+
+- The user first connects the extension from an authenticated SecureID tab.
+- The user separately confirms browser sharing after reviewing eligible SmartFill suggestions.
+- The extension receives only those approved field/value pairs and holds them in browser-session storage for at most 15 minutes.
+- On a third-party page, the user explicitly invokes the extension. It scans visible, editable native controls, proposes conservative field matches, and waits for the user to select which values to apply.
+- Password, OTP, CAPTCHA, payment, bank, PIN, file, checkbox and radio controls are excluded from automatic filling. The extension never submits forms or sends page contents back to SecureID.
+- The extension uses the browser's active-tab permission and injects its scanner only after a user click. It does not continuously read all visited pages.
+
+### Current browser-assistant boundary
+
+The first extension release fills supported text, date, email, telephone, number and select controls. It detects file upload controls but does not set a file picker selection. Users must download the chosen file from SecureID Vault and attach it manually. A later file-transfer stage must use an explicit user-selected file and supported extension APIs; a QR code or share URL alone cannot populate a third-party file input. Custom controls, cross-origin embedded forms, and pages that block extension injection may need manual handling.
