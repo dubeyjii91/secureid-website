@@ -154,9 +154,9 @@ export default function VaultScreen() {
           ? "On-device OCR is not supported on this device. Your document was not sent to an OCR service."
           : "On-device OCR is not enabled in this app build.");
       }
-      if (textRecognition.status !== "available") {
-        await prepareVision({ features: ["text-recognition"], languages });
-      }
+      // Prepare the selected script models on every run. OCR feature availability
+      // does not mean every requested language model is installed on Android.
+      await prepareVision({ features: ["text-recognition"], languages });
       const result = await recognizeText({ uri: temporaryUri }, { languages });
       setOcrPreview({
         name: document.name,
@@ -201,9 +201,9 @@ export default function VaultScreen() {
           ? "On-device OCR is not supported on this device. Your PDF was not sent to an OCR service."
           : "On-device OCR is not enabled in this app build.");
       }
-      if (textRecognition.status !== "available") {
-        await prepareVision({ features: ["text-recognition"], languages });
-      }
+      // Ensure the chosen Android script models (Latin/Devanagari) are ready,
+      // even when the OCR feature itself was already available.
+      await prepareVision({ features: ["text-recognition"], languages });
 
       const text = await extractScannedPdfText({
         pageCount,
