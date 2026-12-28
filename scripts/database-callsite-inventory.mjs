@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { analyzeDatabaseSource, summarizeDatabaseFindings } from "./database-callsite-analyzer.mjs";
+import { analyzeDatabaseSource, summarizeDatabaseFindings, formatDatabaseInventoryReport } from "./database-callsite-analyzer.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const serverRoot = path.join(root, "server");
@@ -37,15 +37,4 @@ const report = {
   safety: "Read-only source inspection. No database connection, credentials, row data, or filesystem writes.",
 };
 if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
-else {
-  console.log("SecureID database call-site inventory");
-  console.log("Scanned " + report.filesScanned + " server files; " + report.filesWithFindings + " contain candidate indicators.\n");
-  for (const [name, count] of Object.entries(totals)) console.log("- " + name + ": " + count);
-  console.log("\nPer-file details (line numbers):");
-  for (const item of results) {
-    console.log("\n" + item.file);
-    for (const finding of item.findings) console.log("  " + finding.category + ": " + finding.count + " [" + finding.lines.join(", ") + "]");
-  }
-  console.log("\nScope: " + report.scope);
-  console.log(report.safety);
-}
+else console.log(formatDatabaseInventoryReport({ ...report, totals: summary.totals }));

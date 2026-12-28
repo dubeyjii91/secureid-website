@@ -34,3 +34,23 @@ export function summarizeDatabaseFindings(results) {
     totals,
   };
 }
+
+export function formatDatabaseInventoryReport(report) {
+  const lines = [
+    "SecureID database call-site inventory",
+    "Scanned " + report.filesScanned + " server files; " + report.filesWithFindings + " contain candidate indicators.",
+    "",
+    "Aggregate candidate counts:",
+    ...Object.entries(report.totals).map(([name, count]) => "- " + name + ": " + count),
+    "",
+    "Per-file details (line numbers):",
+  ];
+  for (const item of report.files) {
+    lines.push("", item.file);
+    for (const finding of item.findings) {
+      lines.push("  " + finding.category + ": " + finding.count + " [" + finding.lines.join(", ") + "]");
+    }
+  }
+  lines.push("", "Scope: " + report.scope, report.safety);
+  return lines.join("\n");
+}
