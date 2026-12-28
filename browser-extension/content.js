@@ -172,7 +172,6 @@
       });
       panel.append(apply);
       result.textContent = "Review every value. This assistant does not submit forms or bypass CAPTCHA, OTP, payment, or verification steps.";
-      panel.append(result);
       const fileInputs = document.querySelectorAll('input[type="file"]:not(:disabled)').length;
       if (fileInputs) {
         const fileNotice = document.createElement("div");
@@ -180,7 +179,6 @@
         fileNotice.textContent = fileInputs + " document upload field(s) detected. For this first browser-assistant release, download the chosen file from SecureID Vault and attach it manually.";
         panel.append(fileNotice);
       }
-      panel.append(result);
     }
     shadow.append(style, panel);
     document.documentElement.append(host);
