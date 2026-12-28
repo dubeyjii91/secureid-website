@@ -1,0 +1,39 @@
+name: Build SecureID SmartFill Chrome Extension
+
+on:
+  pull_request:
+    paths:
+      - "browser-extension/**"
+      - ".github/workflows/build-smartfill-extension.yml"
+  push:
+    branches: [main]
+    paths:
+      - "browser-extension/**"
+      - ".github/workflows/build-smartfill-extension.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate Manifest V3 extension files
+        run: |
+          node -e "const m=require('./browser-extension/manifest.json'); if(m.manifest_version!==3) process.exit(1); for (const f of ['background.js','bridge.js','content.js','popup.html','popup.js']) require('node:fs').accessSync('browser-extension/'+f)"
+          node --check browser-extension/background.js
+          node --check browser-extension/bridge.js
+          node --check browser-extension/content.js
+          node --check browser-extension/popup.js
+      - name: Package installable extension folder
+        run: zip -r secureid-smartfill-chrome.zip browser-extension
+      - name: Upload extension package
+        uses: actions/upload-artifact@v4
+        with:
+          name: secureid-smartfill-chrome
+          path: secureid-smartfill-chrome.zip
+          if-no-files-found: error
+          retention-days: 30
