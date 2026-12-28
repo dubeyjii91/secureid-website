@@ -572,7 +572,17 @@ export function registerProductionFeatures({
           "identityId",
           "college",
           "studentId",
-          "governmentId"
+          "governmentId",
+          "fatherName",
+          "motherName",
+          "guardianName",
+          "guardianRelationship",
+          "spouseName",
+          "emergencyContactName",
+          "emergencyContactRelationship",
+          "emergencyContactPhone",
+          "nationality",
+          "placeOfBirth"
         ];
 
         const profile={};
