@@ -6,12 +6,19 @@
 
 - The server imports a synchronous `DatabaseSync`-backed SQLite database from `server/database.js`.
 - Application routes and feature modules issue SQLite-specific SQL directly through the shared database object (`prepare`, `exec`, `INSERT OR REPLACE`, `INSERT OR IGNORE`, `ON CONFLICT`, `sqlite_master`, and SQLite PRAGMAs).
-- `npm run db:preflight` runs `scripts/sqlite-postgres-preflight.mjs`. It opens the configured SQLite file read-only, checks integrity and foreign keys, inventories tables/columns/indexes/views/triggers, counts rows, identifies dependency order/cycles, and reports SQLite-specific schema features. It intentionally does not export row values.
+- `npm run db:preflight` runs `scripts/sqlite-postgres-preflight.mjs`. It opens the configured SQLite file read-only, checks integrity and foreign keys, inventories tables/columns/indexes/views/triggers, counts rows, identifies dependency order/cycles, and reports SQLite-specific schema features. It now also attaches conservative PostgreSQL type suggestions to each column and counts suggestions requiring manual review. It intentionally does not export row values.
 - Existing production persistence is SQLite on the Railway `/data` volume. The app is not PostgreSQL-ready merely because a preflight script exists.
 
 ## Migration decision
 
 Do not replace `DatabaseSync` with a PostgreSQL client as a one-step edit. The current synchronous SQL API is used broadly across route handlers and feature modules. A safe transition requires an explicit persistence boundary and staged compatibility work, not a connection-string change.
+
+## Implemented migration groundwork
+
+- `scripts/postgres-schema-mapping.mjs` maps common SQLite declared-type affinities to conservative PostgreSQL type suggestions.
+- The read-only preflight includes the suggested type, confidence, and review note for each column; the summary reports how many columns need manual review.
+- These suggestions are inventory metadata only. They are not PostgreSQL DDL, do not validate the stored values, and must not be used as an automatic migration.
+- Tests cover common affinities and ambiguous declarations. Runtime test execution is still required in the repository CI/local environment.
 
 ## Required implementation phases
 
@@ -81,7 +88,7 @@ Do not replace `DatabaseSync` with a PostgreSQL client as a one-step edit. The c
 
 | Work item | State |
 |---|---|
-| Read-only SQLite schema/integrity preflight | Implemented in source |
+| Read-only SQLite schema/integrity preflight | Implemented in source |\n| Conservative SQLite-to-PostgreSQL type suggestion inventory | Implemented in source; suggestions require manual review |
 | SQLite schema inventory and dependency ordering | Implemented in source |
 | PostgreSQL repository adapter | Not implemented |
 | Versioned PostgreSQL schema migrations | Not implemented |
