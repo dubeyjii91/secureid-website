@@ -28,6 +28,8 @@ Do not replace `DatabaseSync` with a PostgreSQL client as a one-step edit. The c
 - Login/MFA failure recording, lockout lookup, and lockout clearing are routed through `server/repositories/auth-lockout-repository.js`. The SQLite adapter wraps failed-attempt insertion and lockout counter update in one `BEGIN IMMEDIATE` transaction; tests cover threshold enforcement, window reset, clearing, and rollback.
 - Login account lookup, suspension checks, email-verification state reads, and configured owner-role updates are routed through `server/repositories/user-account-repository.js`. Email-verification token consumption is now transactional and one-time; tests cover case-insensitive lookup, account scoping, token expiry/replay rejection, and verified-state creation.
 - Student lifecycle domain operations are routed through `server/repositories/student-lifecycle-repository.js`: tenant-scoped active-student lookup, guardian CRUD, status-history reads, and atomic guardian-plus-audit writes. The SQLite adapter is behind an async contract; schema bootstrap remains SQLite-specific.
+- A native asynchronous PostgreSQL adapter for this student lifecycle repository is implemented against an injected `pg`-compatible pool, including explicit transaction/rollback and tenant-scoped parameterized queries. It is not wired into the live server and no PostgreSQL pool/driver is provisioned.
+- Versioned PostgreSQL migration `server/migrations/postgresql/0001_student_lifecycle.sql` defines the student guardian, status-history, and lifecycle-audit tables/indexes. It assumes the prerequisite `institutions`, `users`, and `institution_memberships` tables already exist.
 - These are transitional repository boundaries, not proof of non-blocking database I/O. Other server routes and feature modules still use the shared SQLite API directly; the call-site inventory remains the source of truth for remaining work.
 
 ## Required implementation phases
@@ -102,9 +104,9 @@ Do not replace `DatabaseSync` with a PostgreSQL client as a one-step edit. The c
 | Conservative SQLite-to-PostgreSQL type suggestion inventory | Implemented in source; suggestions require manual review |
 | SQLite schema inventory and dependency ordering | Implemented in source |
 | Async session, rate-limit, account-security, user-account, institution-access, and student-lifecycle repository boundaries | Implemented on consolidated draft PR #369; SQLite-backed adapters only |
-| PostgreSQL repository adapter | Not implemented |
-| Versioned PostgreSQL schema migrations | Not implemented |
-| PostgreSQL contract/integration suite | Not implemented |
+| PostgreSQL repository adapter | Implemented for student lifecycle only; not wired to server runtime |
+| Versioned PostgreSQL schema migrations | One student-lifecycle migration added; prerequisite/core schema migrations remain |
+| PostgreSQL contract/integration suite | Mocked async adapter contract tests added; live PostgreSQL integration remains pending |
 | Isolated production-data migration rehearsal | Not evidenced |
 | Tested rollback and cutover runbook | Not evidenced |
 | Production database switch | Not performed; SQLite remains live |
