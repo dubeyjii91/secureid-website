@@ -108,3 +108,29 @@
 .publicScholarshipNotice p{font-size:11px;line-height:1.75;color:#61738c;max-width:900px}
 .publicDiscoveryPrimary{border:0;border-radius:9px;padding:11px 15px;background:#2858c8;color:#fff;font-size:11px;font-weight:850;cursor:pointer}
 @media(max-width:720px){.publicScholarshipSection{padding:52px 20px}.publicScholarshipGrid{grid-template-columns:1fr}.publicScholarshipCard{min-height:0}.publicScholarshipCard p{min-height:0}}
+
+/* Homepage information architecture: benefits, trust and concise FAQ */
+.publicWhy{padding:68px clamp(22px,8vw,130px);background:#fff;border-top:1px solid #e8eef6}
+.publicWhyIntro{max-width:760px;margin:0 auto 28px;text-align:center}
+.publicWhyIntro h2,.publicTrust h2,.publicFaq h2{font-size:clamp(27px,3vw,38px);letter-spacing:-1.1px;margin:12px 0;color:#1b2a43}
+.publicWhyIntro p,.publicTrust>div>p,.publicFaq>div:first-child>p{font-size:13px;line-height:1.8;color:#687790}
+.publicWhyGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.publicWhyGrid article{padding:24px;border:1px solid #e4ebf4;border-radius:16px;background:linear-gradient(145deg,#fff,#f8fbff)}
+.publicWhyGrid article>span{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#eaf4ff;font-size:20px}
+.publicWhyGrid h3{font-size:15px;margin:16px 0 8px;color:#243750}
+.publicWhyGrid p{font-size:11px;line-height:1.75;color:#6b7890;margin:0}
+.publicTrust{padding:70px clamp(22px,8vw,130px);display:grid;grid-template-columns:.9fr 1.1fr;gap:55px;align-items:center;background:#f0f7ff;border-top:1px solid #e2edf8}
+.publicTrust ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.publicTrust li{padding:18px;background:#fff;border:1px solid #e1eaf4;border-radius:13px}
+.publicTrust li strong,.publicTrust li span{display:block}
+.publicTrust li strong{font-size:12px;color:#263950;margin-bottom:6px}
+.publicTrust li span{font-size:10px;line-height:1.65;color:#728096}
+.publicFaq{padding:70px clamp(22px,8vw,130px);display:grid;grid-template-columns:.75fr 1.25fr;gap:60px;background:#fff}
+.publicFaqList{display:grid;gap:10px}
+.publicFaqList details{padding:17px 19px;border:1px solid #e4ebf3;border-radius:12px;background:#fcfdff}
+.publicFaqList summary{cursor:pointer;font-size:12px;font-weight:800;color:#293c55;list-style:none}
+.publicFaqList summary::-webkit-details-marker{display:none}
+.publicFaqList summary:after{content:"+";float:right;color:#2874b9;font-size:16px;line-height:12px}
+.publicFaqList details[open] summary:after{content:"−"}
+.publicFaqList details p{font-size:11px;line-height:1.75;color:#6b7890;margin:12px 20px 0 0}
+@media(max-width:760px){.publicWhy,.publicTrust,.publicFaq{padding:52px 20px}.publicWhyGrid{grid-template-columns:1fr}.publicTrust,.publicFaq{grid-template-columns:1fr;gap:25px}.publicTrust ul{grid-template-columns:1fr}}
