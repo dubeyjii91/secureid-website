@@ -14,7 +14,8 @@
     "restore": "node scripts/secure-restore.mjs",
     "storage:mirror-documents": "node scripts/mirror-documents-to-object-storage.mjs",
     "test": "node scripts/run-tests.mjs",
-    "db:preflight": "node scripts/sqlite-postgres-preflight.mjs"
+    "db:preflight": "node scripts/sqlite-postgres-preflight.mjs",
+    "db:inventory": "node scripts/database-callsite-inventory.mjs"
   },
   "engines": {
     "node": ">=24"
