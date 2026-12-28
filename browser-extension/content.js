@@ -171,8 +171,6 @@
         result.textContent = applied + " field(s) filled. Check every value and attach required files manually before submitting.";
       });
       panel.append(apply);
-      const result = document.createElement("div");
-      result.className = "notice";
       result.textContent = "Review every value. This assistant does not submit forms or bypass CAPTCHA, OTP, payment, or verification steps.";
       panel.append(result);
       const fileInputs = document.querySelectorAll('input[type="file"]:not(:disabled)').length;
