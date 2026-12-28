@@ -373,7 +373,7 @@ app.use("/api", perIpApiLimit);
 
 
 
-app.get("/api/security/account", requireAuth, requireMfa, async (req, res, next) => {
+app.get("/api/security/account", perIpAuthLimit, requireAuth, requireMfa, async (req, res, next) => {
   try {
     const { user, recovery } = await accountSecurityRepository.getAccountSummary(req.user.id);
     res.json({
@@ -408,7 +408,7 @@ function ensureSecurityNotification(userId,type,title,message){
   }
 }
 
-app.get("/api/security/dashboard", requireAuth, requireMfa, async (req,res,next)=>{
+app.get("/api/security/dashboard", perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
     const now=Date.now();
     const { user, sessionCount, recovery, activeShares, docs, privacy, wallet } = await accountSecurityRepository.getDashboardData(req.user.id, now);
@@ -424,14 +424,14 @@ app.get("/api/security/dashboard", requireAuth, requireMfa, async (req,res,next)
   }catch(error){next(error);}
 });
 
-app.get("/api/security/notifications", requireAuth, requireMfa, async (req,res,next)=>{
+app.get("/api/security/notifications", perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
     const rows=await accountSecurityRepository.listNotifications(req.user.id);
     res.json({success:true,notifications:rows});
   }catch(error){next(error);}
 });
 
-app.post("/api/security/notifications/read", enforceSameOrigin, requireAuth, requireMfa, async (req,res,next)=>{
+app.post("/api/security/notifications/read", enforceSameOrigin, perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
     const id=String(req.body?.id||"").trim();
     await accountSecurityRepository.markNotificationRead(req.user.id,id,Date.now());
@@ -439,7 +439,7 @@ app.post("/api/security/notifications/read", enforceSameOrigin, requireAuth, req
   }catch(error){next(error);}
 });
 
-app.get("/api/security/auth-monitoring", requireAuth, requireMfa, async (req,res,next)=>{
+app.get("/api/security/auth-monitoring", perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
     const emailHash=authEmailHash(req.user.email);
     const since=Date.now()-24*60*60*1000;
@@ -451,14 +451,14 @@ app.get("/api/security/auth-monitoring", requireAuth, requireMfa, async (req,res
   }catch(error){next(error);}
 });
 
-app.get("/api/privacy", requireAuth, requireMfa, async (req,res,next)=>{
+app.get("/api/privacy", perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
     const row=await accountSecurityRepository.getPrivacySettings(req.user.id);
     res.json({success:true,settings:row||{security_alerts:1,login_notifications:1,share_notifications:1,analytics:0,updatedAt:0}});
   }catch(error){next(error);}
 });
 
-app.put("/api/privacy", enforceSameOrigin, requireAuth, requireMfa, async (req,res,next)=>{
+app.put("/api/privacy", enforceSameOrigin, perIpAuthLimit, requireAuth, requireMfa, async (req,res,next)=>{
   try{
     const allowed=["security_alerts","login_notifications","share_notifications","analytics"];
     const values=allowed.map(k=>req.body?.[k]?1:0);
@@ -1657,7 +1657,7 @@ app.post("/api/mfa/challenge", enforceSameOrigin, requireAuth, perIpOtpLimit, pe
   } catch (error) { next(error); }
 });
 
-app.post("/api/mfa/verify", enforceSameOrigin, requireAuth, perIpOtpVerifyLimit, perUserOtpVerifyLimit, async (req, res, next) => {
+app.post("/api/mfa/verify", enforceSameOrigin, perIpOtpVerifyLimit, requireAuth, perUserOtpVerifyLimit, async (req, res, next) => {
   try {
     const code = String(req.body?.code || "").trim();
     const challengeId = String(req.body?.challengeId || "");
