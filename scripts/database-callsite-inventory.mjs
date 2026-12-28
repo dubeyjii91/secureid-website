@@ -58,17 +58,16 @@ const report = {
   files: results,
   safety: "Read-only source inspection. No database connection, credentials, row data, or filesystem writes.",
 };
-const json = process.argv.includes("--json");
-if (json) console.log(JSON.stringify(report, null, 2));
+if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
 else {
   console.log("SecureID database call-site inventory");
-  console.log(\`Scanned \${report.filesScanned} server files; \${report.filesWithFindings} contain candidate indicators.\\n\`);
-  for (const [name, count] of Object.entries(totals)) console.log(\`- \${name}: \${count}\`);
-  console.log("\\nPer-file details (line numbers):");
+  console.log("Scanned " + report.filesScanned + " server files; " + report.filesWithFindings + " contain candidate indicators.\n");
+  for (const [name, count] of Object.entries(totals)) console.log("- " + name + ": " + count);
+  console.log("\nPer-file details (line numbers):");
   for (const item of results) {
-    console.log(\`\\n\${item.file}\`);
-    for (const finding of item.findings) console.log(\`  \${finding.category}: \${finding.count} [\${finding.lines.join(", ")}]\`);
+    console.log("\n" + item.file);
+    for (const finding of item.findings) console.log("  " + finding.category + ": " + finding.count + " [" + finding.lines.join(", ") + "]");
   }
-  console.log(\`\\nScope: \${report.scope}\`);
+  console.log("\nScope: " + report.scope);
   console.log(report.safety);
 }
