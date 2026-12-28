@@ -171,7 +171,7 @@
           target.dispatchEvent(new Event("change", { bubbles: true }));
           applied += 1;
         });
-        result.textContent = applied + " field(s) filled. Check every value and attach required files manually before submitting.";
+        result.textContent = applied + " field(s) filled. Review every value and attached file before continuing.";
       });
       panel.append(apply);
       result.textContent = "Review every value. This assistant does not submit forms or bypass CAPTCHA, OTP, payment, or verification steps.";
@@ -182,6 +182,7 @@
         fileNotice.textContent = fileInputs + " document upload field(s) detected. Use the extension popup to select a document downloaded from SecureID Vault and attach it to the matching field.";
         panel.append(fileNotice);
       }
+      panel.append(result);
     }
     shadow.append(style, panel);
     document.documentElement.append(host);
