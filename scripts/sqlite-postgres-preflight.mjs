@@ -253,7 +253,8 @@ function printText(report) {
   console.log(`Integrity check: ${report.integrity.ok ? "PASS" : "FAIL"}`);
   console.log(`Foreign-key violations: ${report.integrity.foreignKeyViolationCount}`);
   console.log(`Dependency order: ${report.insertionOrder.length}/${report.summary.tableCount} tables`);
-  console.log(`Columns requiring PostgreSQL type review: ${report.summary.columnsRequiringTypeReview}`);\n  console.log(`Columns with mixed SQLite storage classes: ${report.summary.columnsWithMixedStorageClasses}`);
+  console.log(`Columns requiring PostgreSQL type review: ${report.summary.columnsRequiringTypeReview}`);
+  console.log(`Columns with mixed SQLite storage classes: ${report.summary.columnsWithMixedStorageClasses}`);
   if (report.summary.cyclicForeignKeyTables.length) {
     console.log(`Cyclic tables: ${report.summary.cyclicForeignKeyTables.join(", ")}`);
   }
