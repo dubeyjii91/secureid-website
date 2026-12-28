@@ -81,7 +81,9 @@ test("identity profile is encrypted, authenticated, and MFA protected", async (t
     identityId: "",
     college: "Example College",
     studentId: "STU-01",
-    governmentId: "MASKED-01"
+    governmentId: "MASKED-01",
+    fatherName: "", motherName: "", guardianName: "", guardianRelationship: "", spouseName: "",
+    emergencyContactName: "", emergencyContactRelationship: "", emergencyContactPhone: "", nationality: "", placeOfBirth: ""
   };
 
   const save = await fetch(base + "/api/identity/profile", {
