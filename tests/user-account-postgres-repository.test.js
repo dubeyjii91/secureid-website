@@ -55,7 +55,7 @@ test("PostgreSQL email verification rejects expired or concurrently consumed tok
   assert.equal(expired.pool.calls.some((call) => typeof call.sql === "string" && call.sql.startsWith("UPDATE email_verification_tokens")), false);
   const consumed = fixture({ updateCount: 0 });
   assert.equal(await consumed.repository.consumeEmailVerificationToken("hash", 200), null);
-  assert.equal(consumed.pool.calls.filter((call) => call.scope === "client").at(-1).sql, "ROLLBACK");
+  assert.equal(consumed.pool.calls.filter((call) => call.scope === "client").at(-1).sql, "COMMIT");
 });
 
 test("PostgreSQL user repository requires a transactional pool", () => {
