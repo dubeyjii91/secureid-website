@@ -54,8 +54,8 @@ test("revokes one session, other sessions, and expired sessions with counts", as
     await repository.create({ tokenHash, userId: "user-1", expiresAt: tokenHash === "expired" ? 5 : 5000, createdAt: 1, userAgent: null, ipHash: null, lastSeenAt: 1 });
   }
   assert.equal(await repository.revokeByTokenHashAndUser("revoke", "user-1"), 1);
-  assert.equal(await repository.revokeOthers("user-1", "keep"), 0);
   assert.equal(await repository.deleteExpired(10), 1);
+  assert.equal(await repository.revokeOthers("user-1", "keep"), 0);
   assert.equal(await repository.deleteByTokenHash("keep"), 1);
   assert.equal((await repository.listForUser("user-1")).length, 0);
   database.close();
