@@ -60,7 +60,7 @@ export function registerInstitutionStudentLifecycle({app,database,studentLifecyc
   try{
    const institutionId=clean(req.params.institutionId,128),studentUserId=clean(req.params.userId,128);
    if(!await member(req,res,institutionId,["institution_admin"]))return;
-   if(!activeStudent(institutionId,studentUserId))return fail(res,404,"Student membership was not found.");
+   if(!await studentLifecycleRepository.findActiveStudent(institutionId,studentUserId))return fail(res,404,"Student membership was not found.");
    const value=validateGuardian(req.body);if(value.error)return fail(res,400,value.error);
    const guardianId=id(),timestamp=now();
    await studentLifecycleRepository.createGuardian({guardianId,auditId:id(),institutionId,studentUserId,actorUserId:req.user.id,value,timestamp});
@@ -74,7 +74,7 @@ export function registerInstitutionStudentLifecycle({app,database,studentLifecyc
    if(!await member(req,res,institutionId,["institution_admin"]))return;
    const value=validateGuardian(req.body);if(value.error)return fail(res,400,value.error);
    const timestamp=now();
-   const changed=const changed=await studentLifecycleRepository.updateGuardian({guardianId,auditId:id(),institutionId,studentUserId,actorUserId:req.user.id,value,timestamp});
+   const changed=await studentLifecycleRepository.updateGuardian({guardianId,auditId:id(),institutionId,studentUserId,actorUserId:req.user.id,value,timestamp});
    if(!changed.changes)return fail(res,404,"Guardian contact was not found.");
    return res.json({success:true,guardian:{id:guardianId,...value,updatedAt:timestamp}});
   }catch(error){if(String(error.message||"").includes("UNIQUE constraint failed"))return fail(res,409,"This student already has a primary guardian.");next(error);}
@@ -94,7 +94,7 @@ export function registerInstitutionStudentLifecycle({app,database,studentLifecyc
   try{
    const institutionId=clean(req.params.institutionId,128),studentUserId=clean(req.params.userId,128);
    const m=await member(req,res,institutionId,["institution_admin","reviewer","read_only","student"]);if(!m)return;
-   const membership=activeStudent(institutionId,studentUserId);if(!membership)return fail(res,404,"Student membership was not found.");
+   const membership=await studentLifecycleRepository.findActiveStudent(institutionId,studentUserId);if(!membership)return fail(res,404,"Student membership was not found.");
    if(m.role==="student"&&(req.user.id!==studentUserId||membership.status!=="active"))return fail(res,403,"Students can only view their own status history while their membership is active.");
    const history=await studentLifecycleRepository.listStatusHistory(institutionId,studentUserId);
    res.setHeader("Cache-Control","private, no-store");return res.json({success:true,history});
