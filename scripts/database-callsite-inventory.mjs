@@ -1,21 +1,11 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { analyzeDatabaseSource, summarizeDatabaseFindings } from "./database-callsite-analyzer.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const serverRoot = path.join(root, "server");
 const include = /\.mjs?$/;
-const patterns = [
-  ["sync-prepare", /\.prepare\s*\(/g],
-  ["sync-exec", /\.exec\s*\(/g],
-  ["sync-transaction", /\.transaction\s*\(/g],
-  ["sqlite-schema-introspection", /\bsqlite_master\b|\bPRAGMA\s+(?:table_info|foreign_key_list|index_list|journal_mode|foreign_keys|busy_timeout)/gi],
-  ["sqlite-insert-replace", /\bINSERT\s+OR\s+(?:REPLACE|IGNORE)\b/gi],
-  ["sqlite-specific-function", /\b(?:datetime|strftime|last_insert_rowid)\s*\(/gi],
-  ["database-import", /from\s+["'][^"']*database\.js["']/g],
-  ["database-sync-import", /\bDatabaseSync\b/g],
-];
-
 async function filesIn(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
   const files = [];
@@ -30,31 +20,19 @@ async function filesIn(directory) {
 
 const files = (await filesIn(serverRoot)).sort();
 const results = [];
-const totals = Object.fromEntries(patterns.map(([name]) => [name, 0]));
 for (const file of files) {
   const source = await readFile(file, "utf8");
   const relative = path.relative(root, file).split(path.sep).join("/");
-  const findings = [];
-  for (const [name, pattern] of patterns) {
-    pattern.lastIndex = 0;
-    const matches = [...source.matchAll(pattern)];
-    if (matches.length) {
-      totals[name] += matches.length;
-      findings.push({
-        category: name,
-        count: matches.length,
-        lines: [...new Set(matches.map((match) => source.slice(0, match.index).split("\n").length))],
-      });
-    }
-  }
+  const findings = analyzeDatabaseSource(source);
   if (findings.length) results.push({ file: relative, findings });
 }
+const summary = summarizeDatabaseFindings(results);
 const report = {
   generatedAt: new Date().toISOString(),
   scope: "server/**/*.js and server/**/*.mjs; static lexical indicators, not a complete SQL parser",
   filesScanned: files.length,
-  filesWithFindings: results.length,
-  totals,
+  filesWithFindings: summary.filesWithFindings,
+  totals: summary.totals,
   files: results,
   safety: "Read-only source inspection. No database connection, credentials, row data, or filesystem writes.",
 };
