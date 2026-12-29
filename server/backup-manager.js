@@ -154,11 +154,37 @@ export function runEncryptedBackup(documentOverrides=null){
         : [];
     const snapshotDb=new DatabaseSync(tmp,{readOnly:true});
     let databaseDocumentRecordCount=0;
+    let documentStorageReconciled=true;
     try{
       const hasDocumentsTable=snapshotDb.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='secure_documents'").get();
-      if(hasDocumentsTable)databaseDocumentRecordCount=Number(snapshotDb.prepare("SELECT COUNT(*) AS n FROM secure_documents WHERE deleted_at IS NULL").get().n);
+      if(hasDocumentsTable){
+        const activeRecords=snapshotDb.prepare("SELECT id,encrypted_path FROM secure_documents WHERE deleted_at IS NULL").all();
+        databaseDocumentRecordCount=activeRecords.length;
+        const backupNames=new Set();
+        for(const document of documents){
+          const normalizedName=String(document.name||"").toLowerCase();
+          if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\\.json$/.test(normalizedName) || backupNames.has(normalizedName)){
+            throw new Error("Encrypted backup contains an invalid or duplicate document blob name.");
+          }
+          backupNames.add(normalizedName);
+        }
+        const recordNames=new Set();
+        for(const record of activeRecords){
+          const id=String(record.id||"").toLowerCase();
+          const storedName=path.basename(String(record.encrypted_path||"")).toLowerCase();
+          const expectedName=id+".json";
+          if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id) ||
+             storedName!==expectedName || !backupNames.has(expectedName) || recordNames.has(expectedName)){
+            throw new Error("Active document record-to-blob mapping is incomplete; encrypted backup was stopped.");
+          }
+          recordNames.add(expectedName);
+        }
+        if(recordNames.size!==backupNames.size || [...backupNames].some(name=>!recordNames.has(name))){
+          throw new Error("Encrypted backup contains orphaned blobs or is missing active document blobs; record-to-blob mapping is incomplete.");
+        }
+        documentStorageReconciled=true;
+      }
     }finally{snapshotDb.close();}
-    const documentStorageReconciled=databaseDocumentRecordCount===documents.length;
     const plaintext=Buffer.from(JSON.stringify({
       version:2,
       database:databaseBytes.toString("base64"),
