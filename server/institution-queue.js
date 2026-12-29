@@ -43,6 +43,15 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
       appointment_id TEXT NOT NULL REFERENCES institution_service_appointments(id) ON DELETE CASCADE,
       actor_user_id TEXT NOT NULL REFERENCES users(id), action TEXT NOT NULL, details_json TEXT NOT NULL, created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS institution_queue_notifications(
+      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id),token_id TEXT REFERENCES institution_queue_tokens(id) ON DELETE CASCADE,
+      appointment_id TEXT REFERENCES institution_service_appointments(id) ON DELETE CASCADE,
+      notification_type TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'delivered_in_app' CHECK(status IN ('delivered_in_app','read')),
+      created_at TEXT NOT NULL,read_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_queue_notifications_user ON institution_queue_notifications(institution_id,user_id,created_at DESC);
   `);
 
   function memberFor(req, res, institutionId, roles) {
@@ -60,6 +69,12 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
   const auditRepository = createInstitutionQueueAuditRepository(database);
   function audit(institutionId, actor, action, counterId, tokenId, details = {}) {
     return auditRepository.append({ institutionId, actorUserId: actor, action, counterId, tokenId, details, createdAt: now() });
+  }
+  function notifyUser(institutionId,userId,notificationType,title,body,{tokenId=null,appointmentId=null}={}) {
+    database.prepare(`INSERT INTO institution_queue_notifications
+      (id,institution_id,user_id,token_id,appointment_id,notification_type,title,body,status,created_at)
+      VALUES(?,?,?,?,?,?,?,?,'delivered_in_app',?)`)
+      .run(id(),institutionId,userId,tokenId,appointmentId,notificationType,title,body,now());
   }
   function runAtomic(work) {
     database.exec("BEGIN IMMEDIATE");
@@ -89,16 +104,51 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
       const tokens = database.prepare(`
         SELECT q.id,q.counter_id AS counterId,c.department,c.name AS counterName,q.token_number AS tokenNumber,
           q.purpose,q.status,q.created_at AS createdAt,q.called_at AS calledAt,q.started_at AS startedAt,q.completed_at AS completedAt,
-          u.email AS studentEmail
+          u.email AS studentEmail,
+          (SELECT COUNT(*) FROM institution_queue_tokens ahead WHERE ahead.counter_id=q.counter_id AND ahead.status='waiting'
+            AND (ahead.created_at<q.created_at OR (ahead.created_at=q.created_at AND ahead.id<q.id))) AS queuePosition
         FROM institution_queue_tokens q
         JOIN institution_service_counters c ON c.id=q.counter_id
         JOIN users u ON u.id=q.student_user_id
         WHERE q.institution_id=? ${studentOnly ? "AND q.student_user_id=?" : ""}
           AND q.status IN ('waiting','called','serving')
-        ORDER BY q.created_at ASC LIMIT 500
+        ORDER BY q.created_at ASC,q.id ASC LIMIT 500
       `).all(...(studentOnly ? [institutionId,req.user.id] : [institutionId]));
+      const cutoff=new Date(Date.now()-30*24*60*60*1000).toISOString();
+      const metrics=new Map();
+      for(const counter of counters){
+        const history=database.prepare(`SELECT COUNT(*) AS samples,
+          AVG((julianday(completed_at)-julianday(started_at))*1440) AS averageMinutes
+          FROM institution_queue_tokens WHERE counter_id=? AND status='completed'
+            AND started_at IS NOT NULL AND completed_at IS NOT NULL AND completed_at>=?`).get(counter.id,cutoff);
+        const samples=Number(history.samples||0),averageMinutes=Number(history.averageMinutes||0);
+        const active=database.prepare("SELECT status,started_at AS startedAt FROM institution_queue_tokens WHERE counter_id=? AND status IN ('called','serving') ORDER BY created_at LIMIT 1").get(counter.id);
+        let remainingMinutes=0;
+        if(samples>=3&&averageMinutes>0&&active){
+          if(active.status==="serving"&&active.startedAt){
+            const elapsed=Math.max(0,(Date.now()-Date.parse(active.startedAt))/60000);
+            remainingMinutes=Math.max(0,averageMinutes-elapsed);
+          }else remainingMinutes=averageMinutes;
+        }
+        metrics.set(counter.id,{samples,averageMinutes,remainingMinutes});
+      }
+      const enrichedCounters=counters.map(counter=>{
+        const metric=metrics.get(counter.id);
+        return {...counter,serviceTimeSampleCount:metric.samples,
+          averageServiceMinutes:metric.samples>=3?Math.round(metric.averageMinutes*10)/10:null,
+          estimatedWaitMinutes:metric.samples>=3&&metric.averageMinutes>0?Math.ceil(metric.remainingMinutes):null};
+      });
+      const enrichedTokens=tokens.map(token=>{
+        const metric=metrics.get(token.counterId);
+        const estimatedWaitMinutes=metric?.samples>=3&&metric.averageMinutes>0
+          ? token.status==="waiting"?Math.ceil(metric.remainingMinutes+Number(token.queuePosition||0)*metric.averageMinutes):0
+          : null;
+        return {...token,estimatedWaitMinutes};
+      });
+      const notifications=studentOnly?database.prepare(`SELECT id,notification_type AS notificationType,title,body,status,created_at AS createdAt,read_at AS readAt
+        FROM institution_queue_notifications WHERE institution_id=? AND user_id=? ORDER BY created_at DESC LIMIT 50`).all(institutionId,req.user.id):[];
       res.setHeader("Cache-Control","private, no-store");
-      return res.json({success:true,counters,tokens});
+      return res.json({success:true,counters:enrichedCounters,tokens:enrichedTokens,notifications});
     } catch(error) { next(error); }
   });
 
@@ -164,7 +214,7 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
       const institutionId=textValue(req.params.institutionId,128);
       if(!memberFor(req,res,institutionId,["institution_admin","reviewer"])) return;
       const counterId=textValue(req.params.counterId,128);
-      const counter=database.prepare("SELECT id,status FROM institution_service_counters WHERE id=? AND institution_id=?").get(counterId,institutionId);
+      const counter=database.prepare("SELECT id,status,name FROM institution_service_counters WHERE id=? AND institution_id=?").get(counterId,institutionId);
       if(!counter) return fail(res,404,"Service counter was not found.");
       if(counter.status!=="active") return fail(res,409,"Resume the counter before calling the next token.");
       database.exec("BEGIN IMMEDIATE");
@@ -176,6 +226,7 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
         const timestamp=now();
         database.prepare("UPDATE institution_queue_tokens SET status='called',called_at=?,updated_at=? WHERE id=? AND status='waiting'").run(timestamp,timestamp,next.id);
         audit(institutionId,req.user.id,"queue_token_called",counterId,next.id,{tokenNumber:next.tokenNumber});
+        notifyUser(institutionId,next.studentUserId,"queue_token_called","Your queue token has been called",`Token #${next.tokenNumber} has been called. Please approach ${counter.name}.`,{tokenId:next.id});
         database.exec("COMMIT");
         return res.json({success:true,token:{...next,status:"called",calledAt:timestamp}});
       } catch(error) { try{database.exec("ROLLBACK");}catch{} throw error; }
@@ -195,12 +246,36 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
       if(!(allowed[token.status]||[]).includes(nextStatus)) return fail(res,409,"This queue status transition is not allowed.");
       const timestamp=now();
       const completedAt=["completed","cancelled","no_show"].includes(nextStatus)?timestamp:null;
-      database.prepare("UPDATE institution_queue_tokens SET status=?,started_at=CASE WHEN ?='serving' THEN ? ELSE started_at END,completed_at=COALESCE(?,completed_at),updated_at=? WHERE id=? AND institution_id=?")
-        .run(nextStatus,nextStatus,timestamp,completedAt,timestamp,tokenId,institutionId);
-      audit(institutionId,req.user.id,"queue_token_status_changed",token.counterId,tokenId,{from:token.status,to:nextStatus,tokenNumber:token.tokenNumber});
-      return res.json({success:true,status:nextStatus});
+      return runAtomic(()=>{
+        const updated=database.prepare("UPDATE institution_queue_tokens SET status=?,started_at=CASE WHEN ?='serving' THEN ? ELSE started_at END,completed_at=COALESCE(?,completed_at),updated_at=? WHERE id=? AND institution_id=? AND status=?")
+          .run(nextStatus,nextStatus,timestamp,completedAt,timestamp,tokenId,institutionId,token.status);
+        if(!updated.changes)return fail(res,409,"Queue token changed. Refresh and try again.");
+        audit(institutionId,req.user.id,"queue_token_status_changed",token.counterId,tokenId,{from:token.status,to:nextStatus,tokenNumber:token.tokenNumber});
+        if(member.role!=="student"){
+          const messages={serving:"Your service has started.",completed:"Your service is complete.",cancelled:"Your queue token was cancelled.",no_show:"Your token was marked as no-show."};
+          notifyUser(institutionId,token.studentUserId,"queue_token_"+nextStatus,`Queue token #${token.tokenNumber} update`,messages[nextStatus]||`Your queue token is now ${nextStatus}.`,{tokenId});
+        }
+        return res.json({success:true,status:nextStatus});
+      });
     } catch(error) { next(error); }
   });
+  app.patch("/api/institutions/:institutionId/queue/notifications/:notificationId",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
+    try{
+      const institutionId=textValue(req.params.institutionId,128);
+      const member=memberFor(req,res,institutionId,["student"]);
+      if(!member)return;
+      const notificationId=textValue(req.params.notificationId,128),timestamp=now();
+      const result=database.prepare("UPDATE institution_queue_notifications SET status='read',read_at=? WHERE id=? AND institution_id=? AND user_id=? AND status='delivered_in_app'")
+        .run(timestamp,notificationId,institutionId,req.user.id);
+      if(!result.changes){
+        const existing=database.prepare("SELECT status FROM institution_queue_notifications WHERE id=? AND institution_id=? AND user_id=?").get(notificationId,institutionId,req.user.id);
+        if(!existing)return fail(res,404,"Queue notification was not found.");
+        return res.json({success:true,status:existing.status});
+      }
+      return res.json({success:true,status:"read",readAt:timestamp});
+    }catch(error){next(error);}
+  });
+
   app.get("/api/institutions/:institutionId/appointments", requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const institutionId=textValue(req.params.institutionId,128);
@@ -273,6 +348,10 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
         if(!changed.changes)return fail(res,409,"Appointment was updated by another request. Refresh and try again.");
         database.prepare("INSERT INTO institution_appointment_audit(id,institution_id,appointment_id,actor_user_id,action,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
           .run(id(),institutionId,appointmentId,req.user.id,"appointment_status_changed",JSON.stringify({from:appointment.status,to:nextStatus,reviewNote:reviewNote||null}),timestamp);
+        if(member.role!=="student"){
+          const messages={confirmed:"Your service appointment is confirmed.",rejected:"Your service appointment was rejected.",completed:"Your service appointment is complete.",no_show:"Your appointment was marked as no-show.",cancelled:"Your service appointment was cancelled."};
+          notifyUser(institutionId,appointment.studentUserId,"appointment_"+nextStatus,`Appointment ${nextStatus.replaceAll("_"," ")}`,messages[nextStatus]||`Your appointment is now ${nextStatus}.`,{appointmentId});
+        }
         return res.json({success:true,status:nextStatus});
       });
     }catch(error){next(error);}

@@ -47,6 +47,13 @@ test("institution service queue issues sequential persisted tokens and completes
   assert.equal(first.tokenNumber,1);assert.equal(second.tokenNumber,2);
   response=await request("admin",`/api/institutions/college-a/queue/counters/${counter.id}/call-next`,{method:"POST",body:"{}"});
   assert.equal(response.status,200);assert.equal((await response.json()).token.id,first.id);
+  response=await request("student-a","/api/institutions/college-a/queue");
+  const calledNotification=(await response.json()).notifications[0];
+  assert.equal(calledNotification.notificationType,"queue_token_called");
+  assert.equal(calledNotification.status,"delivered_in_app");
+  response=await request("student-a",`/api/institutions/college-a/queue/notifications/${calledNotification.id}`,{method:"PATCH",body:"{}"});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).status,"read");
   response=await request("admin","/api/institutions/college-a/queue/counters/"+counter.id+"/call-next",{method:"POST",body:"{}"});
   assert.equal(response.status,409,"A second token must not be called while the first is active.");
   response=await request("admin",`/api/institutions/college-a/queue/tokens/${first.id}`,{method:"PATCH",body:JSON.stringify({status:"serving"})});
@@ -70,6 +77,40 @@ test("queue data and actions are institution-scoped and students can cancel only
   assert.equal(response.status,200);
   response=await request("other-admin",`/api/institutions/college-a/queue`);
   assert.equal(response.status,403);
+});
+
+test("queue ETA uses recent completed service times and calculates each waiting token's position",async t=>{
+  const {database,request}=await setup(t);
+  const created=await request("admin","/api/institutions/college-a/queue/counters",{method:"POST",body:JSON.stringify({department:"Accounts",name:"ETA Desk"})});
+  const counter=(await created.json()).counter;
+  const now=Date.now(),iso=ms=>new Date(ms).toISOString();
+  for(const [index,duration] of [5,10,15].entries()){
+    const completedAt=now-(5+index)*60*1000,startedAt=completedAt-duration*60*1000;
+    database.prepare(`INSERT INTO institution_queue_tokens(id,institution_id,counter_id,token_number,student_user_id,purpose,status,created_at,started_at,completed_at,updated_at)
+      VALUES(?,?,?,?,?,'Historical visit','completed',?,?,?,?)`)
+      .run("history-"+index,"college-a",counter.id,index+1,"student-a",iso(startedAt),iso(startedAt),iso(completedAt),iso(completedAt));
+  }
+  const activeStarted=now-3*60*1000;
+  database.prepare(`INSERT INTO institution_queue_tokens(id,institution_id,counter_id,token_number,student_user_id,purpose,status,created_at,started_at,updated_at)
+    VALUES('serving-now','college-a',?,4,'student-a','Current visit','serving',?,?,?)`)
+    .run(counter.id,iso(activeStarted-60*1000),iso(activeStarted),iso(now));
+  database.prepare(`INSERT INTO institution_queue_tokens(id,institution_id,counter_id,token_number,student_user_id,purpose,status,created_at,updated_at)
+    VALUES('waiting-one','college-a',?,5,'student-a','First waiting','waiting',?,?)`)
+    .run(counter.id,iso(now-2*60*1000),iso(now));
+  database.prepare(`INSERT INTO institution_queue_tokens(id,institution_id,counter_id,token_number,student_user_id,purpose,status,created_at,updated_at)
+    VALUES('waiting-two','college-a',?,6,'student-a','Second waiting','waiting',?,?)`)
+    .run(counter.id,iso(now-60*1000),iso(now));
+  const response=await request("student-a","/api/institutions/college-a/queue");
+  assert.equal(response.status,200);
+  const data=await response.json();
+  const metric=data.counters.find(item=>item.id===counter.id);
+  assert.equal(metric.serviceTimeSampleCount,3);
+  assert.equal(metric.averageServiceMinutes,10);
+  assert.ok(metric.estimatedWaitMinutes>=6&&metric.estimatedWaitMinutes<=8);
+  const first=data.tokens.find(item=>item.id==="waiting-one");
+  const second=data.tokens.find(item=>item.id==="waiting-two");
+  assert.ok(first.estimatedWaitMinutes>=6&&first.estimatedWaitMinutes<=8);
+  assert.ok(second.estimatedWaitMinutes>=16&&second.estimatedWaitMinutes<=18);
 });
 
 test("queue rejects duplicate counters, paused counters and invalid status transitions",async t=>{
@@ -106,6 +147,8 @@ test("appointments are persisted, slot-exclusive, institution-scoped and student
   assert.equal((await response.json()).appointments[0].id,appointment.id);
   response=await request("admin",`/api/institutions/college-a/appointments/${appointment.id}`,{method:"PATCH",body:JSON.stringify({status:"confirmed"})});
   assert.equal(response.status,200);
+  response=await request("student-a","/api/institutions/college-a/queue");
+  assert.ok((await response.json()).notifications.some(item=>item.notificationType==="appointment_confirmed"));
   response=await request("student-a",`/api/institutions/college-a/appointments/${appointment.id}`,{method:"PATCH",body:JSON.stringify({status:"cancelled"})});
   assert.equal(response.status,200);
   assert.equal(database.prepare("SELECT status FROM institution_service_appointments WHERE id=?").get(appointment.id).status,"cancelled");
