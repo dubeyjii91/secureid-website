@@ -602,18 +602,6 @@ export async function saveInstitutionCourseAttendance(institutionId: string, cou
 }
 
  
-export async function getInstitutionCourseAttendance(institutionId: string, courseId: string) {
-  const id = encodeURIComponent(institutionId), course = encodeURIComponent(courseId);
-  const result = await request<{ success: boolean; attendance: StudentAttendanceRow[] }>(`/api/institutions/${id}/courses/${course}/attendance`);
-  if (!result.success || !Array.isArray(result.attendance)) throw new Error("Student attendance could not be loaded.");
-  return result.attendance;
-}
-export async function saveInstitutionCourseAttendance(institutionId: string, courseId: string, studentUserId: string, date: string, status: StudentAttendanceRow["status"]) {
-  const id = encodeURIComponent(institutionId), course = encodeURIComponent(courseId);
-  return request<{ success: boolean }>(`/api/institutions/${id}/courses/${course}/attendance`, {
-    method: "POST", body: JSON.stringify({ studentUserId, date, status }),
-  });
-}
 export type InstitutionAttendanceRosterRow = { studentUserId: string; studentEmail: string; studentNumber: string; attendanceStatus: StudentAttendanceRow["status"] | null };
 export async function getInstitutionCourseAttendanceRoster(institutionId: string, courseId: string, date: string) {
   const id = encodeURIComponent(institutionId), course = encodeURIComponent(courseId);
