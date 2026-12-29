@@ -117,6 +117,7 @@ export default function DashboardScreen() {
         <ActionCard icon="ribbon-outline" title="Scholarships" description="Publish programs and review institution applications" onPress={() => router.push("/scholarships")} />
         <ActionCard icon="bed-outline" title="Hostel operations" description="Review applications, manage rooms and allot beds" onPress={() => router.push("/hostel")} />
       </> : institutionMembership && institutionMembership.role !== "student" ? <>
+        {institutionMembership.role === "reviewer" ? <ActionCard icon="calendar-outline" title="My staff leave" description="Submit leave requests and track approval status" onPress={() => router.push("/staff-leave")} /> : null}
         <ActionCard icon="checkbox-outline" title="Department tasks" description="View assigned work and submit completed work for approval" onPress={() => router.push("/institution-work")} />
         <ActionCard icon="scan-outline" title="Staff attendance" description="Scan a live QR check-in code or review your check-ins" onPress={() => router.push("/attendance")} />
         <ActionCard icon="megaphone-outline" title="Institution notices" description="Read official circulars and announcements" onPress={() => router.push("/notices")} />
