@@ -7,6 +7,7 @@ import InstitutionFinance from "./institution-modules/InstitutionFinance.jsx";
 import InstitutionAcademics from "./institution-modules/InstitutionAcademics.jsx";
 import InstitutionBulkAttendance from "./institution-modules/InstitutionBulkAttendance.jsx";
 import InstitutionQueue from "./institution-modules/InstitutionQueue.jsx";
+import InstitutionTransport from "./institution-modules/InstitutionTransport.jsx";
 import InstitutionLibrary from "./institution-modules/InstitutionLibrary.jsx";
 import InstitutionExaminations from "./institution-modules/InstitutionExaminations.jsx";
 import InstitutionGrievances from "./institution-modules/InstitutionGrievances.jsx";
@@ -27,6 +28,7 @@ const moduleCards = [
   { key:"Notices", title:"Notices & Circulars", description:"School announcements for students, teachers and staff.", icon:"message-square" },
   { key:"Finance", title:"Finance & Fees", description:"Fee invoices, payment entries, outstanding balances and collection ledger.", icon:"wallet" },
   { key:"Queue", title:"Service Queue", description:"Digital tokens, department counters, service appointments and live student service flow.", icon:"clock" },
+  { key:"Transport", title:"Transport Management", description:"Vehicle fleet, driver details, routes, pickup stops, capacity and student allocations.", icon:"bus" },
   { key:"Library", title:"Library", description:"Catalogue, book circulation, overdue returns and reservations.", icon:"book-open" },
   { key:"Calendar", title:"Academic Calendar", description:"Academic dates, holidays, admissions, deadlines and campus events.", icon:"calendar-days" },
   { key:"Examinations", title:"Examinations", description:"Exam schedules, registration, roll numbers, marks and results.", icon:"graduation-cap" },
@@ -231,6 +233,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
     {tab==="Academics"&&<InstitutionAcademics institutionType={institutionType} sections={sections} sectionForm={sectionForm} setSectionForm={setSectionForm} saveSection={saveSection} enrollments={enrollments} enrollmentForm={enrollmentForm} setEnrollmentForm={setEnrollmentForm} saveEnrollment={saveEnrollment} withdrawEnrollment={withdrawEnrollment} courses={courses} courseForm={courseForm} setCourseForm={setCourseForm} saveCourse={saveCourse} attendanceForm={attendanceForm} setAttendanceForm={setAttendanceForm} markAttendance={markAttendance} students={students} staff={staff} timetable={timetable} timetableForm={timetableForm} setTimetableForm={setTimetableForm} saveTimetableEntry={saveTimetableEntry} deleteTimetableEntry={deleteTimetableEntry} assessmentForm={assessmentForm} setAssessmentForm={setAssessmentForm} loadAssessments={loadAssessments} saveAssessment={saveAssessment} assessments={assessments} resultForm={resultForm} setResultForm={setResultForm} saveResult={saveResult} busy={busy}/>}
     {tab==="Academics"&&<InstitutionBulkAttendance institutionId={institutionId} courses={courses}/>}
     {tab==="Queue"&&<InstitutionQueue institutionId={institutionId}/>}
+    {tab==="Transport"&&<InstitutionTransport institutionId={institutionId} students={students}/>}
     {tab==="Library"&&<InstitutionLibrary institutionId={institutionId} students={students}/>}
     {tab==="Calendar"&&<InstitutionCalendar institutionId={institutionId}/>}
     {tab==="Examinations"&&<InstitutionExaminations institutionId={institutionId} students={students}/>}

@@ -1,5 +1,6 @@
 import { ensureInstitutionFeeWaiverSchema } from "./institution-fee-waiver-schema.js";
 import { ensureInstitutionFeeInstallmentSchema } from "./institution-fee-installments.js";
+import { ensureInstitutionTransportSchema } from "./institution-transport.js";
 import crypto from "node:crypto";
 
 const id = () => crypto.randomUUID();
@@ -58,6 +59,7 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
 
   ensureInstitutionFeeWaiverSchema(database);
   ensureInstitutionFeeInstallmentSchema(database);
+  ensureInstitutionTransportSchema(database);
 
   app.get("/api/parent-portal/children", requireAuth, requireMfaProduction, (req,res,next) => {
     try {
@@ -107,12 +109,20 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
         JOIN institution_courses c ON c.id=a.course_id
         WHERE r.institution_id=? AND r.student_user_id=? ORDER BY a.exam_date DESC LIMIT 100`).all(institutionId,studentUserId) : [];
       const notices=hasInstitutionFeature(institutionId,"notices") ? database.prepare("SELECT id,title,subject,class_label AS classLabel,body,created_at AS createdAt FROM institution_school_posts WHERE institution_id=? AND post_type='notice' AND status='published' AND audience IN ('all','students') AND (class_label IS NULL OR class_label='' OR class_label=(SELECT p.program FROM institution_student_profiles p WHERE p.institution_id=? AND p.user_id=?)) ORDER BY created_at DESC LIMIT 50").all(institutionId,institutionId,studentUserId) : [];
+      const transport=hasInstitutionFeature(institutionId,"student_management")?database.prepare(`SELECT a.id,a.academic_year AS academicYear,a.effective_from AS effectiveFrom,
+        r.route_name AS routeName,r.route_code AS routeCode,v.registration_number AS registrationNumber,v.vehicle_type AS vehicleType,
+        r.driver_name AS driverName,r.driver_phone AS driverPhone,r.attendant_name AS attendantName,r.attendant_phone AS attendantPhone,
+        s.stop_name AS stopName,s.pickup_time AS pickupTime,s.drop_time AS dropTime,s.fee_paise AS feePaise
+        FROM institution_transport_assignments a JOIN institution_transport_routes r ON r.id=a.route_id
+        JOIN institution_transport_stops s ON s.id=a.stop_id JOIN institution_transport_vehicles v ON v.id=r.vehicle_id
+        WHERE a.institution_id=? AND a.student_user_id=? AND a.status='active' AND r.status='active' AND s.status='active'
+        ORDER BY a.academic_year DESC LIMIT 5`).all(institutionId,studentUserId):[];
       const homework=hasInstitutionFeature(institutionId,"homework") ? database.prepare("SELECT id,title,subject,class_label AS classLabel,body,due_at AS dueAt,created_at AS createdAt FROM institution_school_posts WHERE institution_id=? AND post_type='homework' AND status='published' AND audience IN ('all','students') AND (class_label IS NULL OR class_label='' OR class_label=(SELECT p.program FROM institution_student_profiles p WHERE p.institution_id=? AND p.user_id=?)) ORDER BY created_at DESC LIMIT 50").all(institutionId,institutionId,studentUserId) : [];
       database.prepare("INSERT INTO institution_parent_portal_audit(id,institution_id,actor_user_id,parent_user_id,student_user_id,action,created_at) VALUES(?,?,?,?,?,'parent_child_records_viewed',?)")
         .run(id(),institutionId,req.user.id,req.user.id,studentUserId,new Date().toISOString());
       res.setHeader("Cache-Control","private, no-store");
       res.json({success:true,child:{...(student||{}),institutionName:link.institutionName||"",relationship:link.relationship},
-        attendance,invoices,results,homework,notices});
+        attendance,invoices,results,homework,notices,transport});
     } catch(error) { next(error); }
   });
 

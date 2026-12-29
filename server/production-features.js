@@ -18,6 +18,7 @@ import { registerInstitutionFeeWaivers } from "./institution-fee-waivers.js";
 import { registerInstitutionStudentLifecycle } from "./institution-student-lifecycle.js";
 import { registerInstitutionStudentInvitations } from "./institution-student-invitations.js";
 import { registerInstitutionQueue } from "./institution-queue.js";
+import { registerInstitutionTransport } from "./institution-transport.js";
 import { registerInstitutionLibrary } from "./institution-library.js";
 import { registerInstitutionExaminations } from "./institution-examinations.js";
 import { registerInstitutionExamServices } from "./institution-exam-services.js";
@@ -3613,6 +3614,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
   registerInstitutionStudentLifecycle({ app, database, studentLifecycleRepository, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync: (userId, institutionId) => institutionAccessRepository.getMembership(userId, institutionId), hasInstitutionFeature });
   registerInstitutionStudentInvitations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync: (userId, institutionId) => institutionAccessRepository.getMembership(userId, institutionId), hasInstitutionFeature, logEvent });
   registerInstitutionQueue({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
+  registerInstitutionTransport({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionLibrary({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionExaminations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionExamServices({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });

@@ -105,6 +105,7 @@ export default function DashboardScreen() {
         </View>
         {userRole !== "owner" ? <ActionCard icon="people-outline" title="Parent Portal" description="View linked children attendance, fees, homework and results" onPress={() => router.push("/parent-portal")} /> : null}
         {institutionMembership ? <ActionCard icon="apps-outline" title="Campus services" description="Academic calendar, library, helpdesk and service queue" onPress={() => router.push("/campus-services")} /> : null}
+        {institutionMembership?.role==="student" ? <ActionCard icon="bus-outline" title="My transport" description="View assigned route, vehicle, driver and pickup stop" onPress={() => router.push("/transport")} /> : null}
         {institutionAdmin ? <>
         <ActionCard icon="school-outline" title={institutionLabel + " operations"} description="Institution dashboard, academics, students, staff and finance" onPress={() => router.push("/school")} />
         <ActionCard icon="document-text-outline" title="Admission management" description="Review requests and record student admission decisions" onPress={() => router.push("/admissions")} />
