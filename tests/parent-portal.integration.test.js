@@ -17,6 +17,8 @@ async function setup(t) {
     CREATE TABLE institution_courses(id TEXT PRIMARY KEY,institution_id TEXT,title TEXT);
     CREATE TABLE institution_attendance(id TEXT PRIMARY KEY,institution_id TEXT,course_id TEXT,student_user_id TEXT,attendance_date TEXT,status TEXT);
     CREATE TABLE institution_fee_invoices(id TEXT PRIMARY KEY,institution_id TEXT,student_user_id TEXT,fee_head TEXT,description TEXT,amount_paise INTEGER,due_date TEXT,status TEXT,created_at TEXT);
+    CREATE TABLE institution_fee_payments(id TEXT PRIMARY KEY,institution_id TEXT,invoice_id TEXT,student_user_id TEXT,amount_paise INTEGER);
+    CREATE TABLE institution_fee_refund_requests(id TEXT PRIMARY KEY,institution_id TEXT,invoice_id TEXT,student_user_id TEXT,amount_paise INTEGER,status TEXT);
     CREATE TABLE institution_assessments(id TEXT PRIMARY KEY,institution_id TEXT,course_id TEXT,title TEXT,exam_date TEXT,total_marks_hundredths INTEGER);
     CREATE TABLE institution_assessment_results(id TEXT PRIMARY KEY,institution_id TEXT,assessment_id TEXT,student_user_id TEXT,marks_hundredths INTEGER);
     CREATE TABLE institution_school_posts(id TEXT PRIMARY KEY,institution_id TEXT,post_type TEXT,title TEXT,subject TEXT,class_label TEXT,body TEXT,due_at TEXT,audience TEXT,status TEXT,created_at TEXT);
@@ -38,6 +40,8 @@ async function setup(t) {
     INSERT INTO institution_courses VALUES('course-a','school','Mathematics');
     INSERT INTO institution_attendance VALUES('att-a','school','course-a','student-a','2026-11-01','present');
     INSERT INTO institution_fee_invoices VALUES('invoice-a','school','student-a','Tuition','Term 1',50000,'2026-12-01','unpaid','2026-11-01');
+    INSERT INTO institution_fee_payments VALUES('payment-a','school','invoice-a','student-a',20000);
+    INSERT INTO institution_fee_refund_requests VALUES('refund-a','school','invoice-a','student-a',5000,'recorded');
     INSERT INTO institution_assessments VALUES('exam-a','school','course-a','Unit Test','2026-11-05',10000);
     INSERT INTO institution_assessment_results VALUES('result-a','school','exam-a','student-a',8500);
     INSERT INTO institution_school_posts VALUES('hw-a','school','homework','Read chapter 1','English','Class 1','Read and answer questions','2026-11-25','students','published','2026-11-20');
@@ -73,6 +77,10 @@ test("parent can only view children explicitly linked by the school",async t=>{
   const child=await response.json();
   assert.equal(child.attendance.length,1);
   assert.equal(child.invoices.length,1);
+  assert.equal(child.invoices[0].grossPaidPaise,20000);
+  assert.equal(child.invoices[0].paidPaise,15000);
+  assert.equal(child.invoices[0].refundedPaise,5000);
+  assert.equal(child.invoices[0].outstandingPaise,35000);
   assert.equal(child.results.length,1);
   assert.equal(child.homework.length,1);
   response=await request("parent-a","/api/parent-portal/children/student-b?institutionId=school");

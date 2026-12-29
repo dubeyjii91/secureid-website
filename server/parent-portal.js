@@ -86,9 +86,13 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
       const attendance=hasInstitutionFeature(institutionId,"academics") ? database.prepare(`SELECT a.attendance_date AS date,a.status,c.title AS subject
         FROM institution_attendance a JOIN institution_courses c ON c.id=a.course_id
         WHERE a.institution_id=? AND a.student_user_id=? ORDER BY a.attendance_date DESC LIMIT 90`).all(institutionId,studentUserId) : [];
-      const invoices=hasInstitutionFeature(institutionId,"finance") ? database.prepare(`SELECT id,fee_head AS feeHead,description,amount_paise AS amountPaise,due_date AS dueDate,status,created_at AS createdAt
-        FROM institution_fee_invoices WHERE institution_id=? AND student_user_id=? AND status<>'cancelled'
-        ORDER BY COALESCE(due_date,created_at) DESC LIMIT 100`).all(institutionId,studentUserId) : [];
+      const invoices=hasInstitutionFeature(institutionId,"finance") ? database.prepare(`SELECT i.id,i.fee_head AS feeHead,i.description,i.amount_paise AS amountPaise,i.due_date AS dueDate,i.status,i.created_at AS createdAt,
+        COALESCE((SELECT SUM(p.amount_paise) FROM institution_fee_payments p WHERE p.invoice_id=i.id AND p.institution_id=i.institution_id AND p.student_user_id=i.student_user_id),0) AS grossPaidPaise,
+        COALESCE((SELECT SUM(r.amount_paise) FROM institution_fee_refund_requests r WHERE r.invoice_id=i.id AND r.institution_id=i.institution_id AND r.student_user_id=i.student_user_id AND r.status='recorded'),0) AS refundedPaise,
+        MAX(0,COALESCE((SELECT SUM(p.amount_paise) FROM institution_fee_payments p WHERE p.invoice_id=i.id AND p.institution_id=i.institution_id AND p.student_user_id=i.student_user_id),0)-COALESCE((SELECT SUM(r.amount_paise) FROM institution_fee_refund_requests r WHERE r.invoice_id=i.id AND r.institution_id=i.institution_id AND r.student_user_id=i.student_user_id AND r.status='recorded'),0)) AS paidPaise,
+        MAX(0,i.amount_paise-COALESCE((SELECT SUM(p.amount_paise) FROM institution_fee_payments p WHERE p.invoice_id=i.id AND p.institution_id=i.institution_id AND p.student_user_id=i.student_user_id),0)+COALESCE((SELECT SUM(r.amount_paise) FROM institution_fee_refund_requests r WHERE r.invoice_id=i.id AND r.institution_id=i.institution_id AND r.student_user_id=i.student_user_id AND r.status='recorded'),0)) AS outstandingPaise
+        FROM institution_fee_invoices i WHERE i.institution_id=? AND i.student_user_id=? AND i.status<>'cancelled'
+        ORDER BY COALESCE(i.due_date,i.created_at) DESC LIMIT 100`).all(institutionId,studentUserId) : [];
       const results=hasInstitutionFeature(institutionId,"academics") ? database.prepare(`SELECT a.title,a.exam_date AS examDate,c.title AS subject,
         r.marks_hundredths AS marksHundredths,a.total_marks_hundredths AS totalMarksHundredths
         FROM institution_assessment_results r JOIN institution_assessments a ON a.id=r.assessment_id
