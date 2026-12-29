@@ -95,3 +95,23 @@ test("enabled object storage fails closed when connection credentials are incomp
     /access credentials are incomplete/
   );
 });
+
+test("remote delete failure preserves the local encrypted copy for a safe retry", async (t) => {
+  const { env, objects, localPath, fetchImpl } = fixture(t);
+  await writeEncryptedDocument(localPath, payload, env, fetchImpl);
+  const failingFetch = async (url, init) => {
+    if (init.method === "DELETE") return new Response(null, { status: 503 });
+    return fetchImpl(url, init);
+  };
+
+  await assert.rejects(
+    deleteEncryptedDocument(localPath, env, failingFetch),
+    /object-storage delete failed with HTTP 503/
+  );
+  assert.equal(readFileSync(localPath, "utf8"), payload);
+  assert.equal(objects.size, 1);
+
+  assert.equal(await deleteEncryptedDocument(localPath, env, fetchImpl), true);
+  assert.equal(objects.size, 0);
+  assert.equal(await deleteEncryptedDocument(localPath, env, fetchImpl), false);
+});
