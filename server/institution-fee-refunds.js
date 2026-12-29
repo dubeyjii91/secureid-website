@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { createInstitutionFeeRefundAuditRepository } from "./repositories/institution-fee-refund-audit-repository.js";
 
 const clean=(value,max=300)=>String(value??"").trim().slice(0,max);
 const now=()=>new Date().toISOString();
@@ -31,9 +32,9 @@ export function registerInstitutionFeeRefunds({app,database,requireAuth,requireM
   if(!hasInstitutionFeature(institutionId,"finance")){fail(res,403,"Finance is not enabled.","FEATURE_NOT_ENTITLED");return null;}
   return m;
  }
+ const auditRepository=createInstitutionFeeRefundAuditRepository(database);
  function audit(institutionId,refundId,actorId,action,details={}){
-  database.prepare("INSERT INTO institution_fee_refund_audit(id,institution_id,refund_id,actor_user_id,action,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
-   .run(id(),institutionId,refundId,actorId,action,JSON.stringify(details),now());
+  return auditRepository.append({institutionId,refundId,actorUserId:actorId,action,details,createdAt:now()});
  }
 
  app.get("/api/institutions/:institutionId/finance/refunds",requireAuth,requireMfaProduction,(req,res,next)=>{
