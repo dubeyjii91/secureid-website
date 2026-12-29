@@ -4,6 +4,17 @@ const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 const clean = (value, max = 160) => String(value ?? "").trim().slice(0, max);
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
+const runAtomic = (database, operation) => {
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const result = operation();
+    database.exec("COMMIT");
+    return result;
+  } catch (error) {
+    try { database.exec("ROLLBACK"); } catch {}
+    throw error;
+  }
+};
 
 export function registerStudentAdmissions({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync = async (userId, institutionId) => getInstitutionMembership(userId, institutionId), encrypt, decrypt }) {
   database.exec(`
@@ -104,13 +115,15 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
       const requestId=id();
       const application={fullName:name,course,department,academicYear,admissionYear,studentNumber,message};
       const encrypted=JSON.stringify(encrypt(application));
-      database.prepare(`
-        INSERT INTO institution_admission_requests
-          (id,institution_id,student_user_id,encrypted_application,status,consent_version,consented_at,created_at,updated_at)
-        VALUES(?,?,?,?,'submitted','student-admission-v1',?,?,?)
-      `).run(requestId,institutionId,req.user.id,encrypted,timestamp,timestamp,timestamp);
-      database.prepare("INSERT INTO institution_admission_audit(id,request_id,institution_id,actor_user_id,action,to_status,created_at) VALUES(?,?,?,?,?,?,?)")
-        .run(id(),requestId,institutionId,req.user.id,"submitted","submitted",timestamp);
+      runAtomic(database, () => {
+        database.prepare(`
+          INSERT INTO institution_admission_requests
+            (id,institution_id,student_user_id,encrypted_application,status,consent_version,consented_at,created_at,updated_at)
+          VALUES(?,?,?,?,'submitted','student-admission-v1',?,?,?)
+        `).run(requestId,institutionId,req.user.id,encrypted,timestamp,timestamp,timestamp);
+        database.prepare("INSERT INTO institution_admission_audit(id,request_id,institution_id,actor_user_id,action,to_status,created_at) VALUES(?,?,?,?,?,?,?)")
+          .run(id(),requestId,institutionId,req.user.id,"submitted","submitted",timestamp);
+      });
       res.setHeader("Cache-Control","private, no-store");
       return res.status(201).json({success:true,application:{id:requestId,institutionId,institutionName:selected.name,status:"submitted",...application,createdAt:timestamp,updatedAt:timestamp}});
     } catch(error) {
@@ -125,12 +138,24 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
       if(!row) return fail(res,404,"Admission request not found.");
       if(!["submitted","needs_correction"].includes(row.status)) return fail(res,409,"Only pending admission requests can be withdrawn.");
       const timestamp=now();
-      database.prepare("UPDATE institution_admission_requests SET status='withdrawn',updated_at=? WHERE id=? AND student_user_id=?").run(timestamp,row.id,req.user.id);
-      database.prepare("INSERT INTO institution_admission_audit(id,request_id,institution_id,actor_user_id,action,from_status,to_status,created_at) VALUES(?,?,?,?,?,?,?,?)")
-        .run(id(),row.id,row.institution_id,req.user.id,"withdrawn",row.status,"withdrawn",timestamp);
+      const changed = runAtomic(database, () => {
+        const result = database.prepare("UPDATE institution_admission_requests SET status='withdrawn',updated_at=? WHERE id=? AND student_user_id=? AND status IN ('submitted','needs_correction')")
+          .run(timestamp,row.id,req.user.id);
+        if (result.changes !== 1) {
+          const error = new Error("Only pending admission requests can be withdrawn.");
+          error.code = "ADMISSION_NOT_WITHDRAWABLE";
+          throw error;
+        }
+        database.prepare("INSERT INTO institution_admission_audit(id,request_id,institution_id,actor_user_id,action,from_status,to_status,created_at) VALUES(?,?,?,?,?,?,?,?)")
+          .run(id(),row.id,row.institution_id,req.user.id,"withdrawn",row.status,"withdrawn",timestamp);
+        return result;
+      });
       res.setHeader("Cache-Control","private, no-store");
       return res.json({success:true});
-    } catch(error) { next(error); }
+    } catch(error) {
+      if (error?.code === "ADMISSION_NOT_WITHDRAWABLE") return fail(res,409,error.message);
+      next(error);
+    }
   });
 
   app.get("/api/institutions/:institutionId/admission-requests", requireAuth, requireMfaProduction, async (req,res,next) => {
