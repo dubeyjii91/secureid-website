@@ -20,6 +20,6 @@ test("PostgreSQL fee refund audit repository uses bound parameters",async()=>{
  const repo=createPostgresInstitutionFeeRefundAuditRepository(client,{id:()=>"pg-refund-audit"});
  const result=await repo.append({institutionId:"college-1",refundId:"refund-1",actorUserId:"finance-1",action:"refund_recorded",details:{reference:"UPI-123"},createdAt:"2026-12-29T00:00:00.000Z"});
  assert.equal(result.rowCount,1);
- assert.match(calls[0][0],/VALUES\\(\\$1,\\$2,\\$3,\\$4,\\$5,\\$6,\\$7\\)/);
+ assert.ok(calls[0][0].includes("VALUES($1,$2,$3,$4,$5,$6,$7)"));
  assert.deepEqual(calls[0][1],["pg-refund-audit","college-1","refund-1","finance-1","refund_recorded",'{"reference":"UPI-123"}',"2026-12-29T00:00:00.000Z"]);
 });
