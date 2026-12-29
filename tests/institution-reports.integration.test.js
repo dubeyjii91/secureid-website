@@ -28,7 +28,7 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  CREATE TABLE hostel_rooms(id TEXT PRIMARY KEY,institution_id TEXT,building_id TEXT,room_number TEXT,room_type TEXT,capacity INTEGER,status TEXT);
  CREATE TABLE hostel_applications(id TEXT PRIMARY KEY,institution_id TEXT,student_user_id TEXT,status TEXT);
  CREATE TABLE hostel_bed_allocations(id TEXT PRIMARY KEY,institution_id TEXT,application_id TEXT,room_id TEXT,academic_year TEXT,bed_label TEXT,status TEXT,created_at TEXT);
- CREATE TABLE institution_staff(id TEXT PRIMARY KEY,institution_id TEXT,employee_code TEXT,full_name TEXT,department TEXT,designation TEXT,status TEXT);
+ CREATE TABLE institution_staff(id TEXT PRIMARY KEY,institution_id TEXT,employee_code TEXT,full_name TEXT,email TEXT,department TEXT,designation TEXT,status TEXT);
  CREATE TABLE institution_staff_attendance(id TEXT PRIMARY KEY,institution_id TEXT,staff_id TEXT,attendance_date TEXT,status TEXT,note TEXT);
  CREATE TABLE institution_staff_payroll(id TEXT PRIMARY KEY,institution_id TEXT,staff_id TEXT,period_start TEXT,period_end TEXT,gross_paise INTEGER,deductions_paise INTEGER,net_paise INTEGER,status TEXT,payment_method TEXT,payment_reference TEXT,paid_at TEXT);
  INSERT INTO users VALUES('admin','admin@test'),('student','student@test'),('other','other@test');
@@ -53,7 +53,7 @@ test("institution reports are admin-only, tenant-scoped, auditable and CSV-formu
  INSERT INTO hostel_rooms VALUES('room','college','building','101','shared',2,'active');
  INSERT INTO hostel_applications VALUES('application','college','student','approved');
  INSERT INTO hostel_bed_allocations VALUES('allocation','college','application','room','2026-27','A','allocated','2026-11-14');
- INSERT INTO institution_staff VALUES('staff','college','EMP-01','Faculty One','AIML','Assistant Professor','active');
+ INSERT INTO institution_staff(id,institution_id,employee_code,full_name,email,department,designation,status) VALUES('staff','college','EMP-01','Faculty One','faculty@test','AIML','Assistant Professor','active');
  INSERT INTO institution_staff_attendance VALUES('attendance','college','staff','2026-11-14','present','On campus');
  INSERT INTO institution_staff_payroll VALUES('payroll','college','staff','2026-11-01','2026-11-30',5000000,500000,4500000,'paid','bank_transfer','UTR-001','2026-11-30');
  `);
