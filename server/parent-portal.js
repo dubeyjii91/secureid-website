@@ -1,3 +1,4 @@
+import { ensureInstitutionFeeWaiverSchema } from "./institution-fee-waiver-schema.js";
 import crypto from "node:crypto";
 
 const id = () => crypto.randomUUID();
@@ -53,6 +54,8 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
       WHERE l.institution_id=? AND l.parent_user_id=? AND l.student_user_id=? AND l.status='active'`)
       .get(institutionId, req.user.id, studentUserId);
   }
+
+  ensureInstitutionFeeWaiverSchema(database);
 
   app.get("/api/parent-portal/children", requireAuth, requireMfaProduction, (req,res,next) => {
     try {

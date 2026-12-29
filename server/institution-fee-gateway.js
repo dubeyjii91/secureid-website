@@ -1,3 +1,4 @@
+import { ensureInstitutionFeeWaiverSchema } from "./institution-fee-waiver-schema.js";
 import crypto from "node:crypto";
 const id=()=>crypto.randomUUID(),now=()=>new Date().toISOString(),clean=(v,n=160)=>String(v??"").trim().slice(0,n),fail=(r,s,m)=>r.status(s).json({success:false,message:m});
 export function registerInstitutionFeeGateway({app,database,requireAuth,requireMfaProduction,enforceSameOrigin,getInstitutionMembership,hasInstitutionFeature}){
@@ -11,6 +12,7 @@ export function registerInstitutionFeeGateway({app,database,requireAuth,requireM
  );
  CREATE INDEX IF NOT EXISTS idx_fee_payment_links_invoice ON institution_fee_payment_links(institution_id,invoice_id,status);
  `);
+ ensureInstitutionFeeWaiverSchema(database);
  app.post("/api/institutions/:institutionId/finance/invoices/:invoiceId/payment-link",enforceSameOrigin,requireAuth,requireMfaProduction,async(req,res,next)=>{
   try{
    const i=clean(req.params.institutionId,128),invoiceId=clean(req.params.invoiceId,128),m=getInstitutionMembership(req.user.id,i);

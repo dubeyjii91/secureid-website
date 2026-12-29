@@ -1,3 +1,4 @@
+import { ensureInstitutionFeeWaiverSchema } from "./institution-fee-waiver-schema.js";
 import crypto from "node:crypto";
 import QRCode from "qrcode";
 
@@ -804,6 +805,7 @@ export function registerInstitutionModules({
     } catch(error) { next(error); }
   });
 
+  ensureInstitutionFeeWaiverSchema(database);
   app.get("/api/institutions/:institutionId/finance", requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const institutionId=safeText(req.params.institutionId,128),member=getInstitutionMembership(req.user.id,institutionId);
