@@ -4,6 +4,7 @@ import api from "../api.js";
 export default function InstitutionQueue({ institutionId }) {
   const [counters,setCounters]=useState([]);
   const [tokens,setTokens]=useState([]);
+  const [notifications,setNotifications]=useState([]);
   const [appointments,setAppointments]=useState([]);
   const [canBookAppointments,setCanBookAppointments]=useState(false);
   const [canManageAppointments,setCanManageAppointments]=useState(false);
@@ -22,6 +23,7 @@ export default function InstitutionQueue({ institutionId }) {
       const [result,appointmentResult]=await Promise.all([api(`/api/institutions/${encodeURIComponent(institutionId)}/queue`,{cache:"no-store"}),api(`/api/institutions/${encodeURIComponent(institutionId)}/appointments`,{cache:"no-store"})]);
       setCounters(result.counters||[]);
       setTokens(result.tokens||[]);
+      setNotifications(result.notifications||[]);
       setAppointments(appointmentResult.appointments||[]);
       setCanBookAppointments(!!appointmentResult.canBook);
       setCanManageAppointments(!!appointmentResult.canManage);
@@ -53,6 +55,9 @@ export default function InstitutionQueue({ institutionId }) {
   async function setTokenStatus(token,status) {
     await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/queue/tokens/${encodeURIComponent(token.id)}`,{method:"PATCH",body:JSON.stringify({status})}),`Token #${token.tokenNumber} updated to ${status.replaceAll("_"," ")}.`);
   }
+  async function markNotificationRead(notification) {
+    await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/queue/notifications/${encodeURIComponent(notification.id)}`,{method:"PATCH",body:JSON.stringify({})}),"Queue notification marked as read.");
+  }
   async function setCounterStatus(counter,status) {
     await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/queue/counters/${encodeURIComponent(counter.id)}`,{method:"PATCH",body:JSON.stringify({status})}),`${counter.name} is now ${status}.`);
   }
@@ -71,7 +76,7 @@ export default function InstitutionQueue({ institutionId }) {
     <h3>Live service counters</h3>
     {counters.length===0?<p>No service counters have been configured yet.</p>:<div className="collegeRequestList">{counters.map(counter=><article className="collegeRequest" key={counter.id}>
       <strong>{counter.department} · {counter.name}</strong><span className="collegeStatus">{counter.status}</span>
-      <small>Currently called: {counter.current_token??"—"} · Waiting: {counter.waiting_count}</small>
+      <small>Currently called: {counter.current_token??"—"} · Waiting: {counter.waiting_count} · Estimated wait: {counter.estimatedWaitMinutes==null?"Not enough service history":`${counter.estimatedWaitMinutes} min`} {counter.serviceTimeSampleCount>=3?`(based on ${counter.serviceTimeSampleCount} completed visits)`:""}</small>
       <div className="institutionModuleHeader"><button type="button" className="secondary" disabled={busy||counter.status!=="active"} onClick={()=>callNext(counter.id)}>Call next token</button><button type="button" className="secondary" disabled={busy} onClick={()=>setCounterStatus(counter,counter.status==="active"?"paused":"active")}>{counter.status==="active"?"Pause counter":"Resume counter"}</button></div>
     </article>)}</div>}
     <form className="collegeSubmissionForm" onSubmit={createCounter}>
@@ -83,7 +88,7 @@ export default function InstitutionQueue({ institutionId }) {
     <h3>Active queue</h3>
     {tokens.length===0?<p>No active queue tokens.</p>:<div className="collegeRequestList">{tokens.map(token=><article className="collegeRequest" key={token.id}>
       <strong>Token #{token.tokenNumber} · {token.department} / {token.counterName}</strong><span className="collegeStatus">{token.status}</span>
-      <small>{token.purpose} · {token.studentEmail}</small>
+      <small>{token.purpose} · {token.studentEmail} · Estimated wait: {token.estimatedWaitMinutes==null?"Not enough service history":token.status==="waiting"?`${token.estimatedWaitMinutes} min`:"Now"}</small>
       <div className="institutionModuleHeader">
         {token.status==="called"&&<button type="button" className="secondary" disabled={busy} onClick={()=>setTokenStatus(token,"serving")}>Start service</button>}
         {token.status==="serving"&&<button type="button" className="secondary" disabled={busy} onClick={()=>setTokenStatus(token,"completed")}>Complete</button>}
@@ -91,6 +96,7 @@ export default function InstitutionQueue({ institutionId }) {
         {token.status==="called"&&<button type="button" className="secondary" disabled={busy} onClick={()=>setTokenStatus(token,"no_show")}>Mark no-show</button>}
       </div>
     </article>)}</div>}
+    {notifications.length>0&&<><h3>Queue & appointment updates</h3><div className="collegeRequestList">{notifications.map(item=><article className="collegeRequest" key={item.id}><strong>{item.title}</strong><small>{item.body}</small><small>{new Date(item.createdAt).toLocaleString()} · {item.status.replaceAll("_"," ")}</small>{item.status==="delivered_in_app"&&<button type="button" className="secondary" disabled={busy} onClick={()=>markNotificationRead(item)}>Mark as read</button>}</article>)}</div></>}
     <h3>Service appointments</h3>{appointments.length===0?<p>No service appointments.</p>:<div className="collegeRequestList">{appointments.map(item=><article className="collegeRequest" key={item.id}><strong>{item.department} · {item.counterName}</strong><small>{new Date(item.scheduledFor).toLocaleString()} · {item.purpose}</small>{canManageAppointments&&<small>{item.studentEmail}</small>}<span className="collegeStatus">{item.status}</span><div className="institutionModuleHeader">{canManageAppointments&&item.status==="requested"&&<><button type="button" className="primary" disabled={busy} onClick={()=>updateAppointment(item,"confirmed")}>Confirm</button><button type="button" className="secondary" disabled={busy} onClick={()=>updateAppointment(item,"rejected")}>Reject</button></>}{canManageAppointments&&item.status==="confirmed"&&<><button type="button" className="secondary" disabled={busy} onClick={()=>updateAppointment(item,"completed")}>Mark completed</button><button type="button" className="secondary" disabled={busy} onClick={()=>updateAppointment(item,"no_show")}>Mark no-show</button></>}{canBookAppointments&&["requested","confirmed"].includes(item.status)&&<button type="button" className="secondary" disabled={busy} onClick={()=>updateAppointment(item,"cancelled")}>Cancel appointment</button>}</div>{item.reviewNote&&<small>Note: {item.reviewNote}</small>}</article>)}</div>}
     {busy&&<p>Saving queue update…</p>}
     {error&&<p className="collegeAlert error" role="alert">{error}</p>}
