@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { createInstitutionExamRevaluationAuditRepository } from "./repositories/institution-exam-revaluation-audit-repository.js";
 
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -47,9 +48,9 @@ export function registerInstitutionExamServices({ app, database, requireAuth, re
     return membership;
   }
 
+  const auditRepository=createInstitutionExamRevaluationAuditRepository(database);
   function audit(institutionId, requestId, actorId, action, details) {
-    database.prepare("INSERT INTO institution_exam_revaluation_audit(id,institution_id,request_id,actor_user_id,action,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
-      .run(id(), institutionId, requestId, actorId, action, JSON.stringify(details), now());
+    return auditRepository.append({institutionId,requestId,actorUserId:actorId,action,details,createdAt:now()});
   }
 
   app.get("/api/institutions/:institutionId/exam-services", requireAuth, requireMfaProduction, (req, res, next) => {
@@ -91,14 +92,17 @@ export function registerInstitutionExamServices({ app, database, requireAuth, re
       if (!marks) return fail(res, 409, "Published marks are not available for this subject.");
       const requestId = id();
       const timestamp = now();
+      database.exec("BEGIN IMMEDIATE");
       try {
         database.prepare("INSERT INTO institution_exam_revaluation_requests(id,institution_id,exam_id,subject_id,student_user_id,reason,requested_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
           .run(requestId, institutionId, examId, subjectId, req.user.id, reason, timestamp, timestamp);
+        audit(institutionId, requestId, req.user.id, "revaluation_requested", { examId, subjectId });
+        database.exec("COMMIT");
       } catch (error) {
+        try { database.exec("ROLLBACK"); } catch {}
         if (String(error.message || "").includes("UNIQUE constraint failed")) return fail(res, 409, "A revaluation request already exists for this subject and examination.");
         throw error;
       }
-      audit(institutionId, requestId, req.user.id, "revaluation_requested", { examId, subjectId });
       return res.status(201).json({ success: true, request: { id: requestId, examId, subjectId, status: "pending", requestedAt: timestamp } });
     } catch (error) { next(error); }
   });
