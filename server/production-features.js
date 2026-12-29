@@ -2953,6 +2953,30 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_hostel_operations_audit ON hostel_operations_audit(institution_id,created_at DESC);
+    CREATE TABLE IF NOT EXISTS hostel_visitors(
+      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id),
+      application_id TEXT NOT NULL REFERENCES hostel_applications(id),
+      allocation_id TEXT NOT NULL REFERENCES hostel_bed_allocations(id),
+      student_user_id TEXT NOT NULL REFERENCES users(id),
+      visitor_name TEXT NOT NULL,relationship TEXT NOT NULL,visitor_phone TEXT,purpose TEXT NOT NULL,vehicle_number TEXT,
+      checked_in_at TEXT NOT NULL,checked_out_at TEXT,checked_in_by TEXT NOT NULL REFERENCES users(id),
+      checked_out_by TEXT REFERENCES users(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_hostel_visitors_institution ON hostel_visitors(institution_id,checked_in_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_hostel_visitors_allocation ON hostel_visitors(allocation_id,checked_out_at);
+    CREATE TABLE IF NOT EXISTS hostel_maintenance_requests(
+      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id),
+      application_id TEXT NOT NULL REFERENCES hostel_applications(id),
+      allocation_id TEXT NOT NULL REFERENCES hostel_bed_allocations(id),
+      room_id TEXT NOT NULL REFERENCES hostel_rooms(id),
+      student_user_id TEXT NOT NULL REFERENCES users(id),
+      category TEXT NOT NULL CHECK(category IN ('electrical','plumbing','cleaning','furniture','security','internet','other')),
+      description TEXT NOT NULL,priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('low','normal','high','urgent')),
+      status TEXT NOT NULL DEFAULT 'submitted' CHECK(status IN ('submitted','acknowledged','in_progress','resolved','rejected')),
+      review_note TEXT,reviewed_by TEXT REFERENCES users(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL,resolved_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_hostel_maintenance_institution ON hostel_maintenance_requests(institution_id,status,priority,created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_hostel_maintenance_student ON hostel_maintenance_requests(student_user_id,created_at DESC);
   `);
 
   function addHostelOperationsAudit(institutionId, applicationId, actorUserId, action, details = null) {
@@ -3442,6 +3466,142 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       const audit=database.prepare("SELECT action,from_status AS fromStatus,to_status AS toStatus,created_at AS createdAt FROM scholarship_audit WHERE application_id=? ORDER BY created_at ASC LIMIT 100").all(row.id);
       res.setHeader("Cache-Control","private, no-store");res.json({success:true,audit});
     } catch(error){next(error);}
+  });
+
+  // HOSTEL VISITORS — checked-in residents only; visitor identity is limited to operational fields.
+  app.get("/api/institutions/hostel-visitors", requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=String(req.query.institutionId||"");
+      const member=getHostelMembership(req,institutionId,["institution_admin","warden","read_only"]);
+      if(!member)return res.status(403).json({success:false,message:"An active hostel administrator, warden or read-only member is required."});
+      const visitors=database.prepare(`SELECT v.id,v.application_id AS applicationId,v.allocation_id AS allocationId,
+        v.student_user_id AS studentUserId,u.email AS studentEmail,v.visitor_name AS visitorName,
+        v.relationship,v.visitor_phone AS visitorPhone,v.purpose,v.vehicle_number AS vehicleNumber,
+        v.checked_in_at AS checkedInAt,v.checked_out_at AS checkedOutAt,v.created_at AS createdAt,
+        v.checked_in_by AS checkedInBy,v.checked_out_by AS checkedOutBy,
+        r.room_number AS roomNumber,b.name AS buildingName
+        FROM hostel_visitors v JOIN users u ON u.id=v.student_user_id
+        JOIN hostel_bed_allocations a ON a.id=v.allocation_id
+        JOIN hostel_rooms r ON r.id=a.room_id JOIN hostel_buildings b ON b.id=r.building_id
+        WHERE v.institution_id=? ORDER BY v.checked_in_at DESC LIMIT 300`).all(institutionId);
+      res.setHeader("Cache-Control","private, no-store");res.json({success:true,visitors,canManage:["institution_admin","warden"].includes(member.role)});
+    }catch(error){next(error);}
+  });
+
+  app.post("/api/institutions/hostel-visitors",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
+    try{
+      const institutionId=String(req.body?.institutionId||""),allocationId=String(req.body?.allocationId||"");
+      const member=getHostelMembership(req,institutionId,["institution_admin","warden"]);
+      if(!member)return res.status(403).json({success:false,message:"An active hostel administrator or warden is required to log visitors."});
+      const visitorName=String(req.body?.visitorName||"").trim(),relationship=String(req.body?.relationship||"").trim(),
+        purpose=String(req.body?.purpose||"").trim(),visitorPhone=String(req.body?.visitorPhone||"").trim(),
+        vehicleNumber=String(req.body?.vehicleNumber||"").trim();
+      if(visitorName.length<2||visitorName.length>100||relationship.length<2||relationship.length>60||
+        purpose.length<5||purpose.length>300||visitorPhone.length>20||vehicleNumber.length>24)
+        return res.status(400).json({success:false,message:"Enter a visitor name, relationship, purpose and valid optional contact/vehicle details."});
+      if(visitorPhone&&!/^[+0-9 ()-]{7,20}$/.test(visitorPhone))return res.status(400).json({success:false,message:"Enter a valid visitor phone number."});
+      database.exec("BEGIN IMMEDIATE");
+      let allocation;
+      const timestamp=new Date().toISOString(),id=crypto.randomUUID();
+      try{
+        allocation=database.prepare(`SELECT a.id,a.institution_id AS institutionId,a.application_id AS applicationId,
+          h.student_user_id AS studentUserId FROM hostel_bed_allocations a JOIN hostel_applications h ON h.id=a.application_id
+          WHERE a.id=? AND a.institution_id=? AND a.status='allocated' AND a.checked_in_at IS NOT NULL AND a.checked_out_at IS NULL`).get(allocationId,institutionId);
+        if(!allocation){database.exec("ROLLBACK");return res.status(409).json({success:false,message:"Choose a currently checked-in hostel resident."});}
+        database.prepare(`INSERT INTO hostel_visitors(id,institution_id,application_id,allocation_id,student_user_id,visitor_name,relationship,visitor_phone,purpose,vehicle_number,checked_in_at,checked_in_by,created_at,updated_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,institutionId,allocation.applicationId,allocationId,allocation.studentUserId,visitorName,relationship,visitorPhone||null,purpose,vehicleNumber||null,timestamp,req.user.id,timestamp,timestamp);
+        addHostelOperationsAudit(institutionId,allocation.applicationId,req.user.id,"visitor_checked_in",JSON.stringify({visitorId:id,visitorName,relationship}));
+        database.exec("COMMIT");
+      }catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+      res.setHeader("Cache-Control","private, no-store");res.status(201).json({success:true,visitor:{id,allocationId,visitorName,relationship,purpose,checkedInAt:timestamp}});
+    }catch(error){next(error);}
+  });
+
+  app.patch("/api/institutions/hostel-visitors/:id/check-out",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
+    try{
+      const visitor=database.prepare("SELECT id,institution_id AS institutionId,application_id AS applicationId,checked_out_at AS checkedOutAt FROM hostel_visitors WHERE id=?").get(String(req.params.id||""));
+      if(!visitor)return res.status(404).json({success:false,message:"Visitor entry was not found."});
+      if(!getHostelMembership(req,visitor.institutionId,["institution_admin","warden"]))return res.status(403).json({success:false,message:"An active hostel administrator or warden is required."});
+      if(visitor.checkedOutAt)return res.status(409).json({success:false,message:"This visitor has already checked out."});
+      const timestamp=new Date().toISOString();
+      database.exec("BEGIN IMMEDIATE");
+      try{
+        const updated=database.prepare("UPDATE hostel_visitors SET checked_out_at=?,checked_out_by=?,updated_at=? WHERE id=? AND checked_out_at IS NULL").run(timestamp,req.user.id,timestamp,visitor.id);
+        if(updated.changes!==1){database.exec("ROLLBACK");return res.status(409).json({success:false,message:"This visitor has already checked out."});}
+        addHostelOperationsAudit(visitor.institutionId,visitor.applicationId,req.user.id,"visitor_checked_out",JSON.stringify({visitorId:visitor.id}));
+        database.exec("COMMIT");
+      }catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+      res.setHeader("Cache-Control","private, no-store");res.json({success:true,checkedOutAt:timestamp});
+    }catch(error){next(error);}
+  });
+
+  // HOSTEL MAINTENANCE — residents can create/view their own tickets; wardens manage the queue.
+  app.get("/api/institutions/hostel-maintenance",requireAuth,requireMfaProduction,(req,res,next)=>{
+    try{
+      const institutionId=String(req.query.institutionId||"");
+      const member=getHostelMembership(req,institutionId,["student","reviewer","institution_admin","warden","read_only"]);
+      if(!member)return res.status(403).json({success:false,message:"An active hostel membership is required."});
+      const isStudent=member.role==="student";
+      const requests=database.prepare(`SELECT m.id,m.institution_id AS institutionId,m.application_id AS applicationId,
+        m.allocation_id AS allocationId,m.student_user_id AS studentUserId,u.email AS studentEmail,
+        m.room_id AS roomId,r.room_number AS roomNumber,b.name AS buildingName,m.category,m.description,m.priority,m.status,
+        m.review_note AS reviewNote,m.reviewed_by AS reviewedBy,m.created_at AS createdAt,m.updated_at AS updatedAt,m.resolved_at AS resolvedAt
+        FROM hostel_maintenance_requests m JOIN users u ON u.id=m.student_user_id
+        JOIN hostel_rooms r ON r.id=m.room_id JOIN hostel_buildings b ON b.id=r.building_id
+        WHERE m.institution_id=? ${isStudent?"AND m.student_user_id=?":""}
+        ORDER BY CASE m.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,m.created_at DESC LIMIT 300`)
+        .all(...(isStudent?[institutionId,req.user.id]:[institutionId]));
+      const canSubmit=isStudent&&Boolean(database.prepare(`SELECT 1 FROM hostel_bed_allocations a JOIN hostel_applications h ON h.id=a.application_id
+        WHERE a.institution_id=? AND h.student_user_id=? AND a.status='allocated' LIMIT 1`).get(institutionId,req.user.id));
+      res.setHeader("Cache-Control","private, no-store");res.json({success:true,requests,canSubmit,canManage:["institution_admin","warden"].includes(member.role)});
+    }catch(error){next(error);}
+  });
+
+  app.post("/api/institutions/hostel-maintenance",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
+    try{
+      const institutionId=String(req.body?.institutionId||""),category=String(req.body?.category||""),description=String(req.body?.description||"").trim(),priority=String(req.body?.priority||"normal");
+      const member=getHostelMembership(req,institutionId,["student"]);
+      if(!member)return res.status(403).json({success:false,message:"Only an active hostel resident can submit a maintenance request."});
+      if(!["electrical","plumbing","cleaning","furniture","security","internet","other"].includes(category)||description.length<10||description.length>1200||!["low","normal","high","urgent"].includes(priority))
+        return res.status(400).json({success:false,message:"Choose a valid maintenance category and priority, and describe the issue in at least 10 characters."});
+      database.exec("BEGIN IMMEDIATE");
+      let allocation;
+      const timestamp=new Date().toISOString(),id=crypto.randomUUID();
+      try{
+        allocation=database.prepare(`SELECT a.id AS allocationId,a.application_id AS applicationId,a.room_id AS roomId
+          FROM hostel_bed_allocations a JOIN hostel_applications h ON h.id=a.application_id
+          WHERE a.institution_id=? AND h.student_user_id=? AND a.status='allocated'
+          ORDER BY a.updated_at DESC LIMIT 1`).get(institutionId,req.user.id);
+        if(!allocation){database.exec("ROLLBACK");return res.status(409).json({success:false,message:"An active hostel bed allocation is required to submit a maintenance request."});}
+        database.prepare(`INSERT INTO hostel_maintenance_requests(id,institution_id,application_id,allocation_id,room_id,student_user_id,category,description,priority,status,created_at,updated_at)
+          VALUES(?,?,?,?,?,?,?,?,?,'submitted',?,?)`).run(id,institutionId,allocation.applicationId,allocation.allocationId,allocation.roomId,req.user.id,category,description,priority,timestamp,timestamp);
+        addHostelOperationsAudit(institutionId,allocation.applicationId,req.user.id,"maintenance_requested",JSON.stringify({requestId:id,category,priority}));
+        database.exec("COMMIT");
+      }catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+      res.setHeader("Cache-Control","private, no-store");res.status(201).json({success:true,request:{id,institutionId,category,description,priority,status:"submitted",createdAt:timestamp}});
+    }catch(error){next(error);}
+  });
+
+  app.patch("/api/institutions/hostel-maintenance/:id",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
+    try{
+      const request=database.prepare("SELECT id,institution_id AS institutionId,application_id AS applicationId,status FROM hostel_maintenance_requests WHERE id=?").get(String(req.params.id||""));
+      if(!request)return res.status(404).json({success:false,message:"Maintenance request was not found."});
+      if(!getHostelMembership(req,request.institutionId,["institution_admin","warden"]))return res.status(403).json({success:false,message:"An active hostel administrator or warden is required to update maintenance requests."});
+      const status=String(req.body?.status||""),reviewNote=String(req.body?.reviewNote||"").trim();
+      if(!["acknowledged","in_progress","resolved","rejected"].includes(status)||reviewNote.length<3||reviewNote.length>500)
+        return res.status(400).json({success:false,message:"Choose a valid maintenance status and provide a review note."});
+      if(["resolved","rejected"].includes(request.status))return res.status(409).json({success:false,message:"A closed maintenance request cannot be changed."});
+      const timestamp=new Date().toISOString();
+      database.exec("BEGIN IMMEDIATE");
+      try{
+        const updated=database.prepare("UPDATE hostel_maintenance_requests SET status=?,review_note=?,reviewed_by=?,updated_at=?,resolved_at=? WHERE id=? AND status=?")
+          .run(status,reviewNote,req.user.id,timestamp,["resolved","rejected"].includes(status)?timestamp:null,request.id,request.status);
+        if(updated.changes!==1){database.exec("ROLLBACK");return res.status(409).json({success:false,message:"The maintenance request changed; refresh the queue and try again."});}
+        addHostelOperationsAudit(request.institutionId,request.applicationId,req.user.id,"maintenance_status_changed",JSON.stringify({requestId:request.id,fromStatus:request.status,toStatus:status,reviewNote}));
+        database.exec("COMMIT");
+      }catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+      res.setHeader("Cache-Control","private, no-store");res.json({success:true,status,updatedAt:timestamp});
+    }catch(error){next(error);}
   });
 
   registerInstitutionModules({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
