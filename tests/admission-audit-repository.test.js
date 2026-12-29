@@ -8,7 +8,7 @@ test("SQLite admission audit repository persists normalized events", () => {
   db.exec("CREATE TABLE institution_admission_audit(id TEXT PRIMARY KEY,request_id TEXT NOT NULL,institution_id TEXT NOT NULL,actor_user_id TEXT NOT NULL,action TEXT NOT NULL,from_status TEXT,to_status TEXT,note TEXT,created_at TEXT NOT NULL)");
   const repository = createAdmissionAuditRepository(db, { id: () => "audit-1" });
   repository.append({ requestId:"request-1", institutionId:"college-1", actorUserId:"student-1", action:"submitted", toStatus:"submitted", createdAt:"2026-12-29T00:00:00.000Z" });
-  assert.deepEqual(db.prepare("SELECT id,request_id,institution_id,actor_user_id,action,from_status,to_status,note,created_at FROM institution_admission_audit").get(), {
+  assert.deepEqual({ ...db.prepare("SELECT id,request_id,institution_id,actor_user_id,action,from_status,to_status,note,created_at FROM institution_admission_audit").get() }, {
     id:"audit-1",request_id:"request-1",institution_id:"college-1",actor_user_id:"student-1",action:"submitted",from_status:null,to_status:"submitted",note:null,created_at:"2026-12-29T00:00:00.000Z"
   });
   assert.throws(() => repository.append({ action:"submitted" }), /require request/);
