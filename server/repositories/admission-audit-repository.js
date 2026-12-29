@@ -10,7 +10,10 @@ const makeId = () => crypto.randomUUID();
  */
 export function createAdmissionAuditRepository(database, { id = makeId } = {}) {
   if (!database?.prepare) throw new TypeError("A SQLite-compatible database is required.");
-  const insert = database.prepare(
+  // Prepare lazily: registration may run before the feature creates its tables,
+  // and unrelated feature tests can register routes against minimal databases.
+  let insert;
+  const getInsert = () => insert ??= database.prepare(
     "INSERT INTO institution_admission_audit(id,request_id,institution_id,actor_user_id,action,from_status,to_status,note,created_at) VALUES(?,?,?,?,?,?,?,?,?)"
   );
   return Object.freeze({
@@ -18,7 +21,7 @@ export function createAdmissionAuditRepository(database, { id = makeId } = {}) {
       if (!event?.requestId || !event?.institutionId || !event?.actorUserId || !event?.action || !event?.createdAt) {
         throw new TypeError("Admission audit events require request, institution, actor, action and timestamp fields.");
       }
-      return insert.run(id(), event.requestId, event.institutionId, event.actorUserId,
+      return getInsert().run(id(), event.requestId, event.institutionId, event.actorUserId,
         event.action, event.fromStatus ?? null, event.toStatus ?? null,
         event.note ?? null, event.createdAt);
     }
