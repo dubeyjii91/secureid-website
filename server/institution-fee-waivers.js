@@ -72,7 +72,7 @@ export function registerInstitutionFeeWaivers({app,database,requireAuth,requireM
         JOIN institution_fee_invoices i ON i.id=w.invoice_id LEFT JOIN users vu ON vu.id=w.reviewed_by
         WHERE w.institution_id=? ORDER BY CASE w.status WHEN 'requested' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,w.requested_at DESC LIMIT 500`).all(institutionId);
       res.setHeader("Cache-Control","private, no-store");
-      res.json({success:true,waivers:rows.map(row=>({...row,canReviewThis:member.role==="institution_admin"&&row.requestedBy!==req.user.id}))});
+      res.json({success:true,canRequest:member.role==="institution_admin",canReview:member.role==="institution_admin",waivers:rows.map(row=>({...row,canReviewThis:member.role==="institution_admin"&&row.requestedBy!==req.user.id}))});
     }catch(error){next(error);}
   });
 
