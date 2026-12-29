@@ -189,7 +189,7 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
       const member=memberFor(req,res,institutionId,["institution_admin","student"]);
       if(!member) return;
       const counterId=textValue(req.params.counterId,128),purpose=textValue(req.body?.purpose,180);
-      const counter=database.prepare("SELECT id,status,next_token_number FROM institution_service_counters WHERE id=? AND institution_id=?").get(counterId,institutionId);
+      const counter=database.prepare("SELECT id,status,next_token_number,name FROM institution_service_counters WHERE id=? AND institution_id=?").get(counterId,institutionId);
       if(!counter) return fail(res,404,"Service counter was not found.");
       if(counter.status!=="active") return fail(res,409,"This service counter is paused and cannot issue new tokens.");
       if(purpose.length<3) return fail(res,400,"Enter the reason for your visit.");
