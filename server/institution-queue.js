@@ -61,6 +61,18 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
   function audit(institutionId, actor, action, counterId, tokenId, details = {}) {
     return auditRepository.append({ institutionId, actorUserId: actor, action, counterId, tokenId, details, createdAt: now() });
   }
+  function runAtomic(work) {
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      const result = work();
+      database.exec("COMMIT");
+      return result;
+    } catch (error) {
+      try { database.exec("ROLLBACK"); } catch {}
+      throw error;
+    }
+  }
+
 
   app.get("/api/institutions/:institutionId/queue", requireAuth, requireMfaProduction, (req,res,next) => {
     try {
@@ -223,16 +235,18 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
       if(!counter)return fail(res,404,"Service counter was not found.");
       if(counter.status!=="active")return fail(res,409,"This service counter is paused and cannot accept appointments.");
       const appointmentId=id(),timestamp=now(),scheduledFor=new Date(scheduledMs).toISOString();
-      try{
-        database.prepare("INSERT INTO institution_service_appointments(id,institution_id,counter_id,student_user_id,scheduled_for,purpose,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
-          .run(appointmentId,institutionId,counterId,req.user.id,scheduledFor,purpose,timestamp,timestamp);
-      }catch(error){
+      try {
+        return runAtomic(() => {
+          database.prepare("INSERT INTO institution_service_appointments(id,institution_id,counter_id,student_user_id,scheduled_for,purpose,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+            .run(appointmentId,institutionId,counterId,req.user.id,scheduledFor,purpose,timestamp,timestamp);
+          database.prepare("INSERT INTO institution_appointment_audit(id,institution_id,appointment_id,actor_user_id,action,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
+            .run(id(),institutionId,appointmentId,req.user.id,"appointment_requested",JSON.stringify({counterId,scheduledFor,purpose}),timestamp);
+          return res.status(201).json({success:true,appointment:{id:appointmentId,counterId,scheduledFor,purpose,status:"requested",createdAt:timestamp}});
+        });
+      } catch(error) {
         if(String(error.message||"").includes("UNIQUE constraint failed"))return fail(res,409,"This appointment slot is already requested or confirmed. Choose another time.");
         throw error;
       }
-      database.prepare("INSERT INTO institution_appointment_audit(id,institution_id,appointment_id,actor_user_id,action,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
-        .run(id(),institutionId,appointmentId,req.user.id,"appointment_requested",JSON.stringify({counterId,scheduledFor,purpose}),timestamp);
-      return res.status(201).json({success:true,appointment:{id:appointmentId,counterId,scheduledFor,purpose,status:"requested",createdAt:timestamp}});
     }catch(error){next(error);}
   });
 
@@ -253,12 +267,14 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
         if(["rejected","cancelled"].includes(nextStatus)&&reviewNote.length<4)return fail(res,400,"Add a short note explaining this appointment decision.");
       }
       const timestamp=now();
-      const changed=database.prepare("UPDATE institution_service_appointments SET status=?,reviewed_by=?,review_note=?,updated_at=? WHERE id=? AND institution_id=? AND status=?")
-        .run(nextStatus,member.role==="student"?null:req.user.id,reviewNote||null,timestamp,appointmentId,institutionId,appointment.status);
-      if(!changed.changes)return fail(res,409,"Appointment was updated by another request. Refresh and try again.");
-      database.prepare("INSERT INTO institution_appointment_audit(id,institution_id,appointment_id,actor_user_id,action,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
-        .run(id(),institutionId,appointmentId,req.user.id,"appointment_status_changed",JSON.stringify({from:appointment.status,to:nextStatus,reviewNote:reviewNote||null}),timestamp);
-      return res.json({success:true,status:nextStatus});
+      return runAtomic(() => {
+        const changed=database.prepare("UPDATE institution_service_appointments SET status=?,reviewed_by=?,review_note=?,updated_at=? WHERE id=? AND institution_id=? AND status=?")
+          .run(nextStatus,member.role==="student"?null:req.user.id,reviewNote||null,timestamp,appointmentId,institutionId,appointment.status);
+        if(!changed.changes)return fail(res,409,"Appointment was updated by another request. Refresh and try again.");
+        database.prepare("INSERT INTO institution_appointment_audit(id,institution_id,appointment_id,actor_user_id,action,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
+          .run(id(),institutionId,appointmentId,req.user.id,"appointment_status_changed",JSON.stringify({from:appointment.status,to:nextStatus,reviewNote:reviewNote||null}),timestamp);
+        return res.json({success:true,status:nextStatus});
+      });
     }catch(error){next(error);}
   });
 
