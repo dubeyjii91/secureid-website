@@ -24,6 +24,7 @@ export function registerInstitutionFeeWaivers({app,database,requireAuth,requireM
       status TEXT NOT NULL DEFAULT 'requested' CHECK(status IN ('requested','approved','rejected')),
       idempotency_key TEXT NOT NULL,
       requested_by TEXT NOT NULL REFERENCES users(id),
+      scholarship_application_id TEXT,
       reviewed_by TEXT REFERENCES users(id),
       review_note TEXT,
       requested_at TEXT NOT NULL,
@@ -66,7 +67,7 @@ export function registerInstitutionFeeWaivers({app,database,requireAuth,requireM
       if(!hasInstitutionFeature(institutionId,"finance"))return fail(res,403,"Finance is not enabled.","FEATURE_NOT_ENTITLED");
       const rows=database.prepare(`SELECT w.id,w.invoice_id AS invoiceId,w.student_user_id AS studentUserId,u.email AS studentEmail,
         i.fee_head AS feeHead,w.amount_paise AS amountPaise,w.category,w.reason,w.status,w.review_note AS reviewNote,
-        w.requested_by AS requestedBy,ru.email AS requesterEmail,w.reviewed_by AS reviewedBy,vu.email AS reviewerEmail,
+        w.requested_by AS requestedBy,ru.email AS requesterEmail,w.scholarship_application_id AS scholarshipApplicationId,w.reviewed_by AS reviewedBy,vu.email AS reviewerEmail,
         w.requested_at AS requestedAt,w.updated_at AS updatedAt
         FROM institution_fee_waivers w JOIN users u ON u.id=w.student_user_id JOIN users ru ON ru.id=w.requested_by
         JOIN institution_fee_invoices i ON i.id=w.invoice_id LEFT JOIN users vu ON vu.id=w.reviewed_by

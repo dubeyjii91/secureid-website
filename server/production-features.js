@@ -3156,7 +3156,10 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
           a.encrypted_details AS encryptedDetails,a.document_ids_json AS documentIdsJson,
           a.status,a.encrypted_review_note AS encryptedReviewNote,a.consented_at AS consentedAt,
           a.created_at AS createdAt,a.updated_at AS updatedAt,p.title AS programTitle,
-          p.award_amount_paise AS awardAmountPaise,p.deadline
+          p.award_amount_paise AS awardAmountPaise,p.deadline,
+          COALESCE((SELECT SUM(w.amount_paise) FROM institution_fee_waivers w WHERE w.scholarship_application_id=a.id AND w.status IN ('requested','approved')),0) AS feeWaiverCommittedPaise,
+          COALESCE((SELECT SUM(w.amount_paise) FROM institution_fee_waivers w WHERE w.scholarship_application_id=a.id AND w.status='approved'),0) AS feeWaiverApprovedPaise,
+          COALESCE((SELECT SUM(w.amount_paise) FROM institution_fee_waivers w WHERE w.scholarship_application_id=a.id AND w.status='requested'),0) AS feeWaiverPendingPaise
         FROM scholarship_applications a JOIN scholarship_programs p ON p.id=a.program_id
         WHERE a.institution_id=? ${isStudent ? "AND a.student_user_id=?" : ""}
         ORDER BY a.created_at DESC LIMIT 300
@@ -3294,6 +3297,58 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       if(typeof logEvent==="function") logEvent(req.user.id,"SCHOLARSHIP_APPLICATION_REVIEWED",req);
       res.setHeader("Cache-Control","private, no-store");res.json({success:true,application:{id:row.id,status,reviewNote:note,updatedAt:now}});
     } catch(error){next(error);}
+  });
+
+  app.post("/api/institutions/scholarship-applications/:id/fee-waivers", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const applicationId=String(req.params.id||""),invoiceId=String(req.body?.invoiceId||"");
+      const amountPaise=Number(req.body?.amountPaise),idempotencyKey=String(req.get("Idempotency-Key")||req.body?.idempotencyKey||"").trim().slice(0,100);
+      const application=database.prepare(`SELECT a.id,a.institution_id AS institutionId,a.student_user_id AS studentUserId,a.status,
+        p.title AS programTitle,p.award_amount_paise AS awardAmountPaise
+        FROM scholarship_applications a JOIN scholarship_programs p ON p.id=a.program_id WHERE a.id=?`).get(applicationId);
+      if(!application)return res.status(404).json({success:false,message:"Scholarship application was not found."});
+      if(!hasInstitutionFeature(application.institutionId,"scholarship")||!hasInstitutionFeature(application.institutionId,"finance"))
+        return res.status(403).json({success:false,code:"FEATURE_NOT_ENTITLED",message:"Both scholarship and finance features must be enabled for fee-waiver allocation."});
+      const member=getInstitutionMembership(req.user.id,application.institutionId);
+      if(!member||member.status!=="active"||member.role!=="institution_admin")
+        return res.status(403).json({success:false,message:"An active institution administrator is required to allocate an approved scholarship."});
+      if(application.status!=="approved")return res.status(409).json({success:false,message:"Only an approved scholarship application can be allocated to fee invoices."});
+      if(!invoiceId||!Number.isSafeInteger(amountPaise)||amountPaise<1||idempotencyKey.length<12)
+        return res.status(400).json({success:false,message:"Choose a student invoice, enter a valid amount in paise and provide an idempotency key."});
+      const result=(()=>{
+        database.exec("BEGIN IMMEDIATE");
+        try{
+          const duplicate=database.prepare("SELECT id,status,amount_paise AS amountPaise FROM institution_fee_waivers WHERE institution_id=? AND idempotency_key=?").get(application.institutionId,idempotencyKey);
+          if(duplicate){database.exec("COMMIT");return {duplicate:true,waiver:duplicate};}
+          const invoice=database.prepare("SELECT id,amount_paise AS amountPaise,status FROM institution_fee_invoices WHERE id=? AND institution_id=? AND student_user_id=?").get(invoiceId,application.institutionId,application.studentUserId);
+          if(!invoice||invoice.status==="cancelled")throw Object.assign(new Error("Choose a valid, active invoice belonging to this scholarship applicant."),{status:404});
+          const committed=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_waivers WHERE scholarship_application_id=? AND status IN ('requested','approved')").get(applicationId).n);
+          const remainingAward=Math.max(0,Number(application.awardAmountPaise)-committed);
+          if(amountPaise>remainingAward)throw Object.assign(new Error("This amount exceeds the remaining unallocated scholarship award."),{status:409});
+          const grossPaid=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_payments WHERE invoice_id=? AND institution_id=?").get(invoiceId,application.institutionId).n);
+          const refunded=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_refund_requests WHERE invoice_id=? AND institution_id=? AND status='recorded'").get(invoiceId,application.institutionId).n);
+          const paid=Math.max(0,grossPaid-refunded);
+          const approved=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_waivers WHERE invoice_id=? AND institution_id=? AND status='approved'").get(invoiceId,application.institutionId).n);
+          const pending=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_waivers WHERE invoice_id=? AND institution_id=? AND status='requested'").get(invoiceId,application.institutionId).n);
+          const available=Math.max(0,Number(invoice.amountPaise)-paid-approved-pending);
+          if(amountPaise>available)throw Object.assign(new Error("The selected invoice does not have enough unallocated balance after payments and other waiver requests."),{status:409});
+          const timestamp=new Date().toISOString(),waiverId=crypto.randomUUID();
+          const reason=`Approved scholarship: ${application.programTitle}. Application ${applicationId}.`;
+          database.prepare(`INSERT INTO institution_fee_waivers
+            (id,institution_id,invoice_id,student_user_id,amount_paise,category,reason,status,idempotency_key,requested_by,scholarship_application_id,requested_at,updated_at)
+            VALUES(?,?,?,?,?,'merit',?,'requested',?,?,?,?,?)`)
+            .run(waiverId,application.institutionId,invoiceId,application.studentUserId,amountPaise,reason,idempotencyKey,req.user.id,applicationId,timestamp,timestamp);
+          database.prepare(`INSERT INTO institution_fee_waiver_audit
+            (id,institution_id,waiver_id,actor_user_id,action,from_status,to_status,details_json,created_at)
+            VALUES(?,?,?,?,'scholarship_award_requested',NULL,'requested',?,?)`)
+            .run(crypto.randomUUID(),application.institutionId,waiverId,req.user.id,JSON.stringify({applicationId,amountPaise,invoiceId}),timestamp);
+          addScholarshipAudit(applicationId,application.institutionId,req.user.id,"fee_waiver_requested","approved","approved");
+          database.exec("COMMIT");
+          return {duplicate:false,waiver:{id:waiverId,status:"requested",amountPaise,invoiceId,scholarshipApplicationId:applicationId},remainingAwardPaise:remainingAward-amountPaise};
+        }catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+      })();
+      res.setHeader("Cache-Control","private, no-store");res.status(result.duplicate?200:201).json({success:true,...result});
+    }catch(error){if(error.status)return res.status(error.status).json({success:false,message:error.message});next(error);}
   });
 
   app.delete("/api/institutions/scholarship-applications/:id", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
