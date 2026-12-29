@@ -29,7 +29,7 @@ async function setup(t) {
     INSERT INTO email_verification_state VALUES
       ('admin',1),('parent-a',1),('parent-b',1),('student-a',1),('student-b',1),('owner',1);
     INSERT INTO institutions VALUES('school','Demo School');
-    INSERT INTO institution_subscriptions VALUES('school','["student_management","academics","finance","homework"]','active',NULL,NULL);
+    INSERT INTO institution_subscriptions VALUES('school','["student_management","academics","finance","homework","notices"]','active',NULL,NULL);
     INSERT INTO institution_memberships VALUES
       ('admin-membership','school','admin','institution_admin','active'),
       ('student-a-membership','school','student-a','student','active'),
@@ -45,6 +45,8 @@ async function setup(t) {
     INSERT INTO institution_assessments VALUES('exam-a','school','course-a','Unit Test','2026-11-05',10000);
     INSERT INTO institution_assessment_results VALUES('result-a','school','exam-a','student-a',8500);
     INSERT INTO institution_school_posts VALUES('hw-a','school','homework','Read chapter 1','English','Class 1','Read and answer questions','2026-11-25','students','published','2026-11-20');
+    INSERT INTO institution_school_posts VALUES('notice-a','school','notice','Annual sports day','Events','Class 1','Sports day will be held next Friday.',NULL,'students','published','2026-11-21');
+    INSERT INTO institution_school_posts VALUES('notice-b','school','notice','Class 2 trip','Events','Class 2','Class 2 trip details.',NULL,'students','published','2026-11-22');
   `);
   const app = express();
   app.use(express.json());
@@ -83,6 +85,8 @@ test("parent can only view children explicitly linked by the school",async t=>{
   assert.equal(child.invoices[0].outstandingPaise,35000);
   assert.equal(child.results.length,1);
   assert.equal(child.homework.length,1);
+  assert.equal(child.notices.length,1);
+  assert.equal(child.notices[0].title,"Annual sports day");
   response=await request("parent-a","/api/parent-portal/children/student-b?institutionId=school");
   assert.equal(response.status,404);
   db.prepare("UPDATE institution_memberships SET status='suspended' WHERE user_id='student-a' AND institution_id='school'").run();

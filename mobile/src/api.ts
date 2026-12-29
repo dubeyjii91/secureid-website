@@ -178,6 +178,7 @@ export type ParentPortalChildData = {
   invoices: Array<{ id: string; feeHead: string; amountPaise: number; paidPaise?: number; refundedPaise?: number; waivedPaise?: number; pendingWaiverPaise?: number; outstandingPaise?: number; dueDate?: string; status: string; installments?: Array<{installmentNumber:number;amountPaise:number;paidPaise:number;waivedPaise:number;dueDate:string;status:string;paidAt?:string|null}> }>;
   results: Array<{ title: string; subject: string; examDate: string; marksHundredths: number; totalMarksHundredths: number }>;
   homework: Array<{ id: string; title: string; subject?: string; body: string; dueAt?: string }>;
+  notices: Array<{ id: string; title: string; subject?: string; classLabel?: string; body: string; createdAt: string }>;
 };
 export async function getParentPortalChildren() {
   return request<{ success: boolean; children: ParentPortalChild[] }>("/api/parent-portal/children");

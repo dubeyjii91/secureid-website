@@ -23,3 +23,5 @@ test("Parent Portal is reachable from the dashboard and hidden from platform own
   assert.match(dashboard, /userRole !== "owner"/);
   assert.match(dashboard, /router\.push\("\/parent-portal"\)/);
 });
+
+test("native Parent Portal displays linked-child school notices", () => { assert.match(screen,/School notices & circulars/); assert.ok(screen.includes("data.notices")); assert.match(api,/notices: Array/); });
