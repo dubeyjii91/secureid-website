@@ -66,6 +66,9 @@ export default function InstitutionModules({ institutionId, institutionName="", 
   const [invoices,setInvoices]=useState([]);
   const [refundPayments,setRefundPayments]=useState([]);
   const [refundRequests,setRefundRequests]=useState([]);
+  const [feeWaivers,setFeeWaivers]=useState([]);
+  const [canRequestWaivers,setCanRequestWaivers]=useState(false);
+  const [canReviewWaivers,setCanReviewWaivers]=useState(false);
   const [canRequestRefund,setCanRequestRefund]=useState(false);
   const [canReviewRefunds,setCanReviewRefunds]=useState(false);
   const [courses,setCourses]=useState([]);
@@ -93,7 +96,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
     if(!institutionId)return;
     setBusy(true);setError("");
     try {
-      const [s,st,f,c,e,o,t,sec,refundData,admissionData]=await Promise.all([
+      const [s,st,f,c,e,o,t,sec,refundData,admissionData,waiverData]=await Promise.all([
         api(`/api/institutions/${encodeURIComponent(institutionId)}/students?page=1&pageSize=100`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/staff`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/finance`,{cache:"no-store"}),
@@ -103,9 +106,10 @@ export default function InstitutionModules({ institutionId, institutionName="", 
         api(`/api/institutions/${encodeURIComponent(institutionId)}/timetable`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/sections`,{cache:"no-store"}),
         api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/refunds`,{cache:"no-store"}).catch(()=>({payments:[],refunds:[],canRequest:false,canReview:false})),
-        api(`/api/institutions/${encodeURIComponent(institutionId)}/admission-requests?page=1&pageSize=50&status=open`,{cache:"no-store"}).catch(()=>({applications:[],pagination:null}))
+        api(`/api/institutions/${encodeURIComponent(institutionId)}/admission-requests?page=1&pageSize=50&status=open`,{cache:"no-store"}).catch(()=>({applications:[],pagination:null})),
+        api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/waivers`,{cache:"no-store"}).catch(()=>({waivers:[],canRequest:false,canReview:false}))
       ]);
-      setStudents(s.students||[]);setStudentPagination(s.pagination||null);setCanManageStudents(!!s.canManage);setAdmissionApplications(admissionData.applications||[]);setAdmissionPagination(admissionData.pagination||null);setAdmissionFilter("open");setCanReviewAdmissions(admissionData.success!==false&&Array.isArray(admissionData.applications));setProfileDrafts(Object.fromEntries((s.students||[]).map(item=>[item.userId,{studentNumber:item.studentNumber||"",department:item.department||"",program:item.program||"",academicYear:item.academicYear||"",status:item.status||"active",statusReason:""}])));setStaff(st.staff||[]);setInvoices(f.invoices||[]);setRefundPayments(refundData.payments||[]);setRefundRequests(refundData.refunds||[]);setCanRequestRefund(!!refundData.canRequest);setCanReviewRefunds(!!refundData.canReview);setCourses(c.courses||[]);setEnrollments(e.enrollments||[]);setSections(sec.sections||[]);setOverview(o.overview||null);setTimetable(t.entries||[]);
+      setStudents(s.students||[]);setStudentPagination(s.pagination||null);setCanManageStudents(!!s.canManage);setAdmissionApplications(admissionData.applications||[]);setAdmissionPagination(admissionData.pagination||null);setAdmissionFilter("open");setCanReviewAdmissions(admissionData.success!==false&&Array.isArray(admissionData.applications));setProfileDrafts(Object.fromEntries((s.students||[]).map(item=>[item.userId,{studentNumber:item.studentNumber||"",department:item.department||"",program:item.program||"",academicYear:item.academicYear||"",status:item.status||"active",statusReason:""}])));setStaff(st.staff||[]);setInvoices(f.invoices||[]);setRefundPayments(refundData.payments||[]);setRefundRequests(refundData.refunds||[]);setCanRequestRefund(!!refundData.canRequest);setCanReviewRefunds(!!refundData.canReview);setFeeWaivers(waiverData.waivers||[]);setCanRequestWaivers(!!waiverData.canRequest);setCanReviewWaivers(!!waiverData.canReview);setCourses(c.courses||[]);setEnrollments(e.enrollments||[]);setSections(sec.sections||[]);setOverview(o.overview||null);setTimetable(t.entries||[]);
       const firstCourse=(c.courses||[])[0];
       if(firstCourse){setAssessmentForm(v=>({...v,courseId:v.courseId||firstCourse.id}));const a=await api(`/api/institutions/${encodeURIComponent(institutionId)}/courses/${encodeURIComponent(firstCourse.id)}/assessments`,{cache:"no-store"});setAssessments(a.assessments||[]);}else setAssessments([]);
     } catch(err){setError(err.message||"Institution modules could not be loaded.");}
@@ -148,6 +152,17 @@ export default function InstitutionModules({ institutionId, institutionName="", 
   async function withdrawEnrollment(enrollmentId){if(!window.confirm("Withdraw this student from the course?"))return;await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/enrollments/${encodeURIComponent(enrollmentId)}`,{method:"DELETE"}),"Course enrollment withdrawn.");}
   async function deleteTimetableEntry(entryId){if(!window.confirm("Delete this timetable entry?"))return;await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/timetable/${encodeURIComponent(entryId)}`,{method:"DELETE"}),"Timetable entry deleted.");}
   async function receivePayment(e){e.preventDefault();const key=crypto.randomUUID();await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/invoices/${encodeURIComponent(paymentForm.invoiceId)}/payments`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({amountPaise:Math.round(Number(paymentForm.amount)*100),method:paymentForm.method,reference:paymentForm.reference,idempotencyKey:key})}),"Payment recorded.");setPaymentForm({invoiceId:"",amount:"",method:"upi",reference:""});}
+  async function requestFeeWaiver(invoiceId){
+    const amount=window.prompt("Fee waiver amount in rupees:");if(amount===null)return;
+    const amountPaise=Math.round(Number(amount)*100);if(!Number.isSafeInteger(amountPaise)||amountPaise<1){setError("Enter a valid waiver amount.");return;}
+    const category=window.prompt("Category: merit, need_based, government_scheme, staff_child, disability_support, other","need_based");if(!category)return;
+    const reason=window.prompt("Reason (minimum 10 characters):");if(reason===null||reason.trim().length<10){setError("A waiver reason of at least 10 characters is required.");return;}
+    const key=crypto.randomUUID();await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/invoices/${encodeURIComponent(invoiceId)}/waivers`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({amountPaise,category,reason:reason.trim(),idempotencyKey:key})}),"Fee waiver submitted for independent administrator approval.");
+  }
+  async function reviewFeeWaiver(waiver,status){
+    const reviewNote=window.prompt("Add the independent review note:");if(reviewNote===null||reviewNote.trim().length<3)return;
+    await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/waivers/${encodeURIComponent(waiver.id)}`,{method:"PATCH",body:JSON.stringify({status,reviewNote})}),status==="approved"?"Fee waiver approved and invoice balance reconciled.":"Fee waiver rejected.");
+  }
   async function requestRefund(paymentId,studentUserId,amountPaise,reason){
     const key=crypto.randomUUID();
     await run(()=>api(`/api/institutions/${encodeURIComponent(institutionId)}/finance/payments/${encodeURIComponent(paymentId)}/refunds`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({studentUserId,amountPaise,reason})}),"Refund request submitted for independent institution review.");
@@ -207,7 +222,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
     {tab==="Admissions"&&<InstitutionAdmissions applications={admissionApplications} canReview={canReviewAdmissions} reviewAdmission={reviewAdmission} busy={busy} pagination={admissionPagination} onFilterChange={status=>loadAdmissions(1,status,false)} onLoadMore={()=>loadAdmissions((admissionPagination?.page||1)+1,admissionFilter,true)}/>}
     {tab==="Students"&&<InstitutionStudents institutionId={institutionId} institutionType={institutionType} canManageStudents={canManageStudents} students={students} profileDrafts={profileDrafts} setProfileDrafts={setProfileDrafts} saveStudentProfile={saveStudentProfile} promoteStudent={promoteStudent} busy={busy} refreshStudents={load} pagination={studentPagination} loadMoreStudents={loadMoreStudents}/>}
     {tab==="Staff"&&<InstitutionStaff institutionId={institutionId} staff={staff} staffForm={staffForm} setStaffForm={setStaffForm} saveStaff={saveStaff} busy={busy} run={run}/>}
-    {tab==="Finance"&&<InstitutionFinance students={students} invoiceForm={invoiceForm} setInvoiceForm={setInvoiceForm} saveInvoice={saveInvoice} invoices={invoices} money={money} paymentForm={paymentForm} setPaymentForm={setPaymentForm} receivePayment={receivePayment} createOnlinePaymentLink={createOnlinePaymentLink} refundPayments={refundPayments} refundRequests={refundRequests} canRequestRefund={canRequestRefund} canReviewRefunds={canReviewRefunds} requestRefund={requestRefund} reviewRefund={reviewRefund} busy={busy}/>}
+    {tab==="Finance"&&<InstitutionFinance students={students} invoiceForm={invoiceForm} setInvoiceForm={setInvoiceForm} saveInvoice={saveInvoice} invoices={invoices} money={money} paymentForm={paymentForm} setPaymentForm={setPaymentForm} receivePayment={receivePayment} createOnlinePaymentLink={createOnlinePaymentLink} refundPayments={refundPayments} refundRequests={refundRequests} canRequestRefund={canRequestRefund} canReviewRefunds={canReviewRefunds} requestRefund={requestRefund} reviewRefund={reviewRefund} feeWaivers={feeWaivers} canRequestWaivers={canRequestWaivers} canReviewWaivers={canReviewWaivers} requestFeeWaiver={requestFeeWaiver} reviewFeeWaiver={reviewFeeWaiver} busy={busy}/>}
     {tab==="Academics"&&<InstitutionAcademics institutionType={institutionType} sections={sections} sectionForm={sectionForm} setSectionForm={setSectionForm} saveSection={saveSection} enrollments={enrollments} enrollmentForm={enrollmentForm} setEnrollmentForm={setEnrollmentForm} saveEnrollment={saveEnrollment} withdrawEnrollment={withdrawEnrollment} courses={courses} courseForm={courseForm} setCourseForm={setCourseForm} saveCourse={saveCourse} attendanceForm={attendanceForm} setAttendanceForm={setAttendanceForm} markAttendance={markAttendance} students={students} staff={staff} timetable={timetable} timetableForm={timetableForm} setTimetableForm={setTimetableForm} saveTimetableEntry={saveTimetableEntry} deleteTimetableEntry={deleteTimetableEntry} assessmentForm={assessmentForm} setAssessmentForm={setAssessmentForm} loadAssessments={loadAssessments} saveAssessment={saveAssessment} assessments={assessments} resultForm={resultForm} setResultForm={setResultForm} saveResult={saveResult} busy={busy}/>}
     {tab==="Queue"&&<InstitutionQueue institutionId={institutionId}/>}
     {tab==="Library"&&<InstitutionLibrary institutionId={institutionId} students={students}/>}

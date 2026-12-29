@@ -14,6 +14,7 @@ import { registerInstitutionHR } from "./institution-hr.js";
 import { registerInstitutionOperations } from "./institution-operations.js";
 import { registerParentPortal } from "./parent-portal.js";
 import { registerInstitutionFeeRefunds } from "./institution-fee-refunds.js";
+import { registerInstitutionFeeWaivers } from "./institution-fee-waivers.js";
 import { registerInstitutionStudentLifecycle } from "./institution-student-lifecycle.js";
 import { registerInstitutionStudentInvitations } from "./institution-student-invitations.js";
 import { registerInstitutionQueue } from "./institution-queue.js";
@@ -3393,6 +3394,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
   registerInstitutionOperations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, encryptValue: value => jsonEncrypt(value,key), decryptValue: value => jsonDecrypt(value,key) });
   registerParentPortal({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionFeeRefunds({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
+  registerInstitutionFeeWaivers({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionStudentLifecycle({ app, database, studentLifecycleRepository, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync: (userId, institutionId) => institutionAccessRepository.getMembership(userId, institutionId), hasInstitutionFeature });
   registerInstitutionStudentInvitations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync: (userId, institutionId) => institutionAccessRepository.getMembership(userId, institutionId), hasInstitutionFeature, logEvent });
   registerInstitutionQueue({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });

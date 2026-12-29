@@ -1,3 +1,4 @@
+import { ensureInstitutionFeeWaiverSchema } from "./institution-fee-waiver-schema.js";
 import crypto from "node:crypto";
 
 const id = () => crypto.randomUUID();
@@ -54,6 +55,8 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
       .get(institutionId, req.user.id, studentUserId);
   }
 
+  ensureInstitutionFeeWaiverSchema(database);
+
   app.get("/api/parent-portal/children", requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       if (req.user.role === "owner") return fail(res,403,"Platform Owner accounts cannot access school operational records.");
@@ -90,7 +93,9 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
         COALESCE((SELECT SUM(p.amount_paise) FROM institution_fee_payments p WHERE p.invoice_id=i.id AND p.institution_id=i.institution_id AND p.student_user_id=i.student_user_id),0) AS grossPaidPaise,
         COALESCE((SELECT SUM(r.amount_paise) FROM institution_fee_refund_requests r WHERE r.invoice_id=i.id AND r.institution_id=i.institution_id AND r.student_user_id=i.student_user_id AND r.status='recorded'),0) AS refundedPaise,
         MAX(0,COALESCE((SELECT SUM(p.amount_paise) FROM institution_fee_payments p WHERE p.invoice_id=i.id AND p.institution_id=i.institution_id AND p.student_user_id=i.student_user_id),0)-COALESCE((SELECT SUM(r.amount_paise) FROM institution_fee_refund_requests r WHERE r.invoice_id=i.id AND r.institution_id=i.institution_id AND r.student_user_id=i.student_user_id AND r.status='recorded'),0)) AS paidPaise,
-        MAX(0,i.amount_paise-COALESCE((SELECT SUM(p.amount_paise) FROM institution_fee_payments p WHERE p.invoice_id=i.id AND p.institution_id=i.institution_id AND p.student_user_id=i.student_user_id),0)+COALESCE((SELECT SUM(r.amount_paise) FROM institution_fee_refund_requests r WHERE r.invoice_id=i.id AND r.institution_id=i.institution_id AND r.student_user_id=i.student_user_id AND r.status='recorded'),0)) AS outstandingPaise
+        COALESCE((SELECT SUM(w.amount_paise) FROM institution_fee_waivers w WHERE w.invoice_id=i.id AND w.institution_id=i.institution_id AND w.student_user_id=i.student_user_id AND w.status='approved'),0) AS waivedPaise,
+        COALESCE((SELECT SUM(w.amount_paise) FROM institution_fee_waivers w WHERE w.invoice_id=i.id AND w.institution_id=i.institution_id AND w.student_user_id=i.student_user_id AND w.status='requested'),0) AS pendingWaiverPaise,
+        MAX(0,i.amount_paise-COALESCE((SELECT SUM(p.amount_paise) FROM institution_fee_payments p WHERE p.invoice_id=i.id AND p.institution_id=i.institution_id AND p.student_user_id=i.student_user_id),0)+COALESCE((SELECT SUM(r.amount_paise) FROM institution_fee_refund_requests r WHERE r.invoice_id=i.id AND r.institution_id=i.institution_id AND r.student_user_id=i.student_user_id AND r.status='recorded'),0)-COALESCE((SELECT SUM(w.amount_paise) FROM institution_fee_waivers w WHERE w.invoice_id=i.id AND w.institution_id=i.institution_id AND w.student_user_id=i.student_user_id AND w.status='approved'),0)) AS outstandingPaise
         FROM institution_fee_invoices i WHERE i.institution_id=? AND i.student_user_id=? AND i.status<>'cancelled'
         ORDER BY COALESCE(i.due_date,i.created_at) DESC LIMIT 100`).all(institutionId,studentUserId) : [];
       const results=hasInstitutionFeature(institutionId,"academics") ? database.prepare(`SELECT a.title,a.exam_date AS examDate,c.title AS subject,

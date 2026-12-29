@@ -175,7 +175,7 @@ export type ParentPortalChild = { institutionId: string; institutionName: string
 export type ParentPortalChildData = {
   child: { institutionName: string; studentNumber?: string; studentEmail?: string; program?: string; academicYear?: string; relationship?: string };
   attendance: Array<{ date: string; status: string; subject: string }>;
-  invoices: Array<{ id: string; feeHead: string; amountPaise: number; paidPaise?: number; refundedPaise?: number; outstandingPaise?: number; dueDate?: string; status: string }>;
+  invoices: Array<{ id: string; feeHead: string; amountPaise: number; paidPaise?: number; refundedPaise?: number; waivedPaise?: number; pendingWaiverPaise?: number; outstandingPaise?: number; dueDate?: string; status: string }>;
   results: Array<{ title: string; subject: string; examDate: string; marksHundredths: number; totalMarksHundredths: number }>;
   homework: Array<{ id: string; title: string; subject?: string; body: string; dueAt?: string }>;
 };
