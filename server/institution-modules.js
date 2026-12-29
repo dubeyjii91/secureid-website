@@ -1,4 +1,5 @@
 import { ensureInstitutionFeeWaiverSchema } from "./institution-fee-waiver-schema.js";
+import { ensureInstitutionFeeInstallmentSchema, reconcileInstitutionFeeInstallments } from "./institution-fee-installments.js";
 import crypto from "node:crypto";
 import QRCode from "qrcode";
 
@@ -806,6 +807,7 @@ export function registerInstitutionModules({
   });
 
   ensureInstitutionFeeWaiverSchema(database);
+  ensureInstitutionFeeInstallmentSchema(database);
   app.get("/api/institutions/:institutionId/finance", requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const institutionId=safeText(req.params.institutionId,128),member=getInstitutionMembership(req.user.id,institutionId);
@@ -824,6 +826,11 @@ export function registerInstitutionModules({
         WHERE i.institution_id=? ${studentOnly?"AND i.student_user_id=?":""}
         ORDER BY i.created_at DESC LIMIT 500
       `).all(...(studentOnly?[institutionId,req.user.id]:[institutionId]));
+      for(const invoice of invoices){
+        invoice.installments=database.prepare(`SELECT id,installment_number AS installmentNumber,amount_paise AS amountPaise,
+          paid_paise AS paidPaise,waived_paise AS waivedPaise,due_date AS dueDate,status,paid_at AS paidAt
+          FROM institution_fee_installments WHERE institution_id=? AND invoice_id=? ORDER BY installment_number`).all(institutionId,invoice.id);
+      }
       res.setHeader("Cache-Control","private, no-store");res.json({success:true,invoices});
     }catch(error){next(error);}
   });
@@ -841,6 +848,51 @@ export function registerInstitutionModules({
       res.status(201).json({success:true,invoice:{id:invoiceId,amountPaise,status:"unpaid"}});
     }catch(error){next(error);}
   });
+  app.post("/api/institutions/:institutionId/finance/invoices/:invoiceId/installments",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{
+    try{
+      const institutionId=safeText(req.params.institutionId,128);if(!access(req,res,institutionId,"finance"))return;
+      const invoiceId=safeText(req.params.invoiceId,128),count=Number(req.body?.count),intervalDays=Number(req.body?.intervalDays??30),
+        firstDueDate=safeText(req.body?.firstDueDate,10),idempotencyKey=safeText(req.get("Idempotency-Key")||req.body?.idempotencyKey,100);
+      const firstDate=new Date(firstDueDate+"T00:00:00.000Z");
+      if(!Number.isInteger(count)||count<2||count>12||!Number.isInteger(intervalDays)||intervalDays<7||intervalDays>90||
+        !/^20\d{2}-\d{2}-\d{2}$/.test(firstDueDate)||Number.isNaN(firstDate.getTime())||firstDate.toISOString().slice(0,10)!==firstDueDate||idempotencyKey.length<12)
+        return fail(res,400,"Choose 2–12 installments, a valid first due date, a 7–90 day interval and a unique idempotency key.");
+      database.exec("BEGIN IMMEDIATE");
+      try{
+        const duplicate=database.prepare("SELECT invoice_id AS invoiceId FROM institution_fee_installments WHERE institution_id=? AND idempotency_key=? LIMIT 1").get(institutionId,idempotencyKey);
+        if(duplicate){
+          if(duplicate.invoiceId!==invoiceId){database.exec("ROLLBACK");return fail(res,409,"This idempotency key belongs to another invoice.");}
+          const existing=database.prepare("SELECT id,installment_number AS installmentNumber,amount_paise AS amountPaise,due_date AS dueDate,paid_paise AS paidPaise,waived_paise AS waivedPaise,status FROM institution_fee_installments WHERE institution_id=? AND invoice_id=? ORDER BY installment_number").all(institutionId,invoiceId);
+          database.exec("COMMIT");return res.json({success:true,duplicate:true,installments:existing});
+        }
+        const invoice=database.prepare("SELECT id,student_user_id AS studentUserId,amount_paise AS amountPaise,status FROM institution_fee_invoices WHERE id=? AND institution_id=?").get(invoiceId,institutionId);
+        if(!invoice||invoice.status==="cancelled"){database.exec("ROLLBACK");return fail(res,404,"Invoice was not found or is cancelled.");}
+        if(Number(invoice.amountPaise)<count){database.exec("ROLLBACK");return fail(res,409,"The invoice amount is too small for the selected number of installments.");}
+        const grossPaid=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_payments WHERE institution_id=? AND invoice_id=?").get(institutionId,invoiceId).n);
+        const refunded=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_refund_requests WHERE institution_id=? AND invoice_id=? AND status='recorded'").get(institutionId,invoiceId).n);
+        const waived=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_waivers WHERE institution_id=? AND invoice_id=? AND status='approved'").get(institutionId,invoiceId).n);
+        if(Math.max(0,grossPaid-refunded)+waived>=Number(invoice.amountPaise)){database.exec("ROLLBACK");return fail(res,409,"This invoice is already fully settled and does not need an installment plan.");}
+        const existingCount=Number(database.prepare("SELECT COUNT(*) AS n FROM institution_fee_installments WHERE institution_id=? AND invoice_id=?").get(institutionId,invoiceId).n);
+        if(existingCount){database.exec("ROLLBACK");return fail(res,409,"An installment schedule already exists for this invoice.");}
+        const baseAmount=Math.floor(Number(invoice.amountPaise)/count),remainder=Number(invoice.amountPaise)-baseAmount*count,timestamp=iso();
+        for(let index=0;index<count;index++){
+          const dueDate=new Date(firstDate.getTime()+index*intervalDays*86400000).toISOString().slice(0,10);
+          const amountPaise=baseAmount+(index===count-1?remainder:0);
+          database.prepare(`INSERT INTO institution_fee_installments
+            (id,institution_id,invoice_id,student_user_id,installment_number,amount_paise,due_date,idempotency_key,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?)`).run(id(),institutionId,invoiceId,invoice.studentUserId,index+1,amountPaise,dueDate,idempotencyKey,timestamp,timestamp);
+        }
+        reconcileInstitutionFeeInstallments(database,institutionId,invoiceId);
+        audit(institutionId,req.user.id,"fee_installment_schedule_created","invoice",invoiceId,{count,intervalDays,firstDueDate,totalPaise:invoice.amountPaise});
+        const installments=database.prepare(`SELECT id,installment_number AS installmentNumber,amount_paise AS amountPaise,
+          paid_paise AS paidPaise,waived_paise AS waivedPaise,due_date AS dueDate,status,paid_at AS paidAt
+          FROM institution_fee_installments WHERE institution_id=? AND invoice_id=? ORDER BY installment_number`).all(institutionId,invoiceId);
+        database.exec("COMMIT");
+        res.status(201).json({success:true,installments});
+      }catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+    }catch(error){if(error.status)return fail(res,error.status,error.message);if(String(error?.code||"").includes("CONSTRAINT"))return fail(res,409,"This invoice already has an installment schedule.");next(error);}
+  });
+
   app.post("/api/institutions/:institutionId/finance/invoices/:invoiceId/payments", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const institutionId=safeText(req.params.institutionId,128);if(!access(req,res,institutionId,"finance"))return;
@@ -861,6 +913,7 @@ export function registerInstitutionModules({
           .run(paymentId,institutionId,invoiceId,invoice.student_user_id,amountPaise,method,reference||null,idempotencyKey,req.user.id,now);
         const nextPaid=paid+amountPaise,settled=nextPaid+waived,status=settled>=Number(invoice.amount_paise)?"paid":settled>0?"partial":"unpaid";
         database.prepare("UPDATE institution_fee_invoices SET status=?,updated_at=? WHERE id=?").run(status,now,invoiceId);
+        reconcileInstitutionFeeInstallments(database,institutionId,invoiceId);
         audit(institutionId,req.user.id,"fee_payment_received","payment",paymentId,{invoiceId,amountPaise,method});
         const paymentResult={paymentId,duplicate:false,status,paidPaise:nextPaid};database.exec("COMMIT");return paymentResult;
       };

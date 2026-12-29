@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { ensureInstitutionFeeInstallmentSchema, reconcileInstitutionFeeInstallments } from "./institution-fee-installments.js";
 
 const id=()=>crypto.randomUUID();
 const now=()=>new Date().toISOString();
@@ -46,6 +47,7 @@ export function registerInstitutionFeeWaivers({app,database,requireAuth,requireM
     );
     CREATE INDEX IF NOT EXISTS idx_fee_waiver_audit_waiver ON institution_fee_waiver_audit(waiver_id,created_at);
   `);
+  ensureInstitutionFeeInstallmentSchema(database);
 
   const invoiceBalance=(invoiceId,institutionId)=>{
     const row=database.prepare(`SELECT i.amount_paise AS amountPaise,
@@ -129,6 +131,7 @@ export function registerInstitutionFeeWaivers({app,database,requireAuth,requireM
         const settledPaise=updatedBalance.paidPaise+updatedBalance.approvedWaiverPaise;
         const invoiceStatus=settledPaise>=Number(updatedBalance.amountPaise)?"paid":settledPaise>0?"partial":"unpaid";
         database.prepare("UPDATE institution_fee_invoices SET status=?,updated_at=? WHERE id=? AND institution_id=?").run(invoiceStatus,timestamp,waiver.invoiceId,institutionId);
+        reconcileInstitutionFeeInstallments(database,institutionId,waiver.invoiceId);
         return {id:waiverId,status,amountPaise:waiver.amountPaise,reviewNote,invoiceStatus};
       });
       const balance=invoiceBalance(database.prepare("SELECT invoice_id FROM institution_fee_waivers WHERE id=?").get(waiverId).invoice_id,institutionId);
