@@ -5,6 +5,7 @@ import InstitutionStudents from "./institution-modules/InstitutionStudents.jsx";
 import InstitutionStaff from "./institution-modules/InstitutionStaff.jsx";
 import InstitutionFinance from "./institution-modules/InstitutionFinance.jsx";
 import InstitutionAcademics from "./institution-modules/InstitutionAcademics.jsx";
+import InstitutionBulkAttendance from "./institution-modules/InstitutionBulkAttendance.jsx";
 import InstitutionQueue from "./institution-modules/InstitutionQueue.jsx";
 import InstitutionLibrary from "./institution-modules/InstitutionLibrary.jsx";
 import InstitutionExaminations from "./institution-modules/InstitutionExaminations.jsx";
@@ -228,6 +229,7 @@ export default function InstitutionModules({ institutionId, institutionName="", 
     {tab==="Staff"&&<InstitutionStaff institutionId={institutionId} staff={staff} staffForm={staffForm} setStaffForm={setStaffForm} saveStaff={saveStaff} busy={busy} run={run}/>}
     {tab==="Finance"&&<InstitutionFinance students={students} invoiceForm={invoiceForm} setInvoiceForm={setInvoiceForm} saveInvoice={saveInvoice} invoices={invoices} money={money} paymentForm={paymentForm} setPaymentForm={setPaymentForm} receivePayment={receivePayment} createOnlinePaymentLink={createOnlinePaymentLink} refundPayments={refundPayments} refundRequests={refundRequests} canRequestRefund={canRequestRefund} canReviewRefunds={canReviewRefunds} requestRefund={requestRefund} reviewRefund={reviewRefund} feeWaivers={feeWaivers} canRequestWaivers={canRequestWaivers} canReviewWaivers={canReviewWaivers} requestFeeWaiver={requestFeeWaiver} reviewFeeWaiver={reviewFeeWaiver} createInstallmentSchedule={createInstallmentSchedule} busy={busy}/>}
     {tab==="Academics"&&<InstitutionAcademics institutionType={institutionType} sections={sections} sectionForm={sectionForm} setSectionForm={setSectionForm} saveSection={saveSection} enrollments={enrollments} enrollmentForm={enrollmentForm} setEnrollmentForm={setEnrollmentForm} saveEnrollment={saveEnrollment} withdrawEnrollment={withdrawEnrollment} courses={courses} courseForm={courseForm} setCourseForm={setCourseForm} saveCourse={saveCourse} attendanceForm={attendanceForm} setAttendanceForm={setAttendanceForm} markAttendance={markAttendance} students={students} staff={staff} timetable={timetable} timetableForm={timetableForm} setTimetableForm={setTimetableForm} saveTimetableEntry={saveTimetableEntry} deleteTimetableEntry={deleteTimetableEntry} assessmentForm={assessmentForm} setAssessmentForm={setAssessmentForm} loadAssessments={loadAssessments} saveAssessment={saveAssessment} assessments={assessments} resultForm={resultForm} setResultForm={setResultForm} saveResult={saveResult} busy={busy}/>}
+    {tab==="Academics"&&<InstitutionBulkAttendance institutionId={institutionId} courses={courses}/>}
     {tab==="Queue"&&<InstitutionQueue institutionId={institutionId}/>}
     {tab==="Library"&&<InstitutionLibrary institutionId={institutionId} students={students}/>}
     {tab==="Calendar"&&<InstitutionCalendar institutionId={institutionId}/>}
