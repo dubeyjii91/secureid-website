@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { createInstitutionLibraryAuditRepository } from "./repositories/institution-library-audit-repository.js";
 const id=()=>crypto.randomUUID();
 const now=()=>new Date().toISOString();
 const clean=(v,n=160)=>String(v??"").trim().slice(0,n);
@@ -40,8 +41,9 @@ export function registerInstitutionLibrary({app,database,requireAuth,requireMfaP
     if(!hasInstitutionFeature(i,"library")){fail(res,403,"Library module is not enabled for this institution.");return null;}
     return m;
   }
+  const auditRepository = createInstitutionLibraryAuditRepository(database);
   function audit(i,u,action,entity,details={}) {
-    database.prepare("INSERT INTO institution_library_audit(id,institution_id,actor_user_id,action,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").run(id(),i,u,action,entity||null,JSON.stringify(details),now());
+    return auditRepository.append({institutionId:i,actorUserId:u,action,entityId:entity,details,createdAt:now()});
   }
   app.get("/api/institutions/:institutionId/library",requireAuth,requireMfaProduction,(req,res,next)=>{
     try {
