@@ -28,6 +28,7 @@ export default function DashboardScreen() {
   const [activeTab, setActiveTab] = useState("Home");
   const [authChecking, setAuthChecking] = useState(true);
   const [userEmail, setUserEmail] = useState("");
+  const [userRole, setUserRole] = useState("");
   const [institutionMembership, setInstitutionMembership] = useState<InstitutionMembership | null>(null);
   const institutionAdmin = institutionMembership?.role === "institution_admin";
   const institutionWorkspace = !!institutionMembership;
@@ -46,6 +47,7 @@ export default function DashboardScreen() {
         const result = await getSession();
         if (!active) return;
         setUserEmail(result.user?.email || "");
+        setUserRole(result.user?.role || "");
         if (!result.user?.mfaVerified) router.replace("/mfa");
         try {
           const membershipData = await listInstitutionMemberships();
@@ -101,6 +103,7 @@ export default function DashboardScreen() {
           <Text style={styles.sectionTitle}>{institutionMembership?.institutionName || "Your workspace"}</Text>
           <Text style={styles.sectionHint}>{institutionMembership ? institutionMembership.role.replaceAll("_", " ") : "Quick access"}</Text>
         </View>
+        {userRole !== "owner" ? <ActionCard icon="people-outline" title="Parent Portal" description="View linked children attendance, fees, homework and results" onPress={() => router.push("/parent-portal")} /> : null}
         {institutionMembership ? <ActionCard icon="apps-outline" title="Campus services" description="Academic calendar, library, helpdesk and service queue" onPress={() => router.push("/campus-services")} /> : null}
         {institutionAdmin ? <>
         <ActionCard icon="school-outline" title={institutionLabel + " operations"} description="Institution dashboard, academics, students, staff and finance" onPress={() => router.push("/school")} />

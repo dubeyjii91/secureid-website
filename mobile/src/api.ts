@@ -7,7 +7,7 @@ const TOKEN_KEY = "secureid.native.session.v1";
 const CLIENT_HEADER = "X-SecureID-Client";
 
 type ApiError = Error & { status?: number; payload?: any };
-export type SessionUser = { email: string; mfaVerified: boolean; trustedDevice?: boolean };
+export type SessionUser = { email: string; role?: string; mfaVerified: boolean; trustedDevice?: boolean };
 export type InstitutionMembership = { institutionId: string; institutionName: string; institutionType?: "school" | "college" | "university"; role: string; baseRole?: string; status: string };
 export type StaffAttendanceSession = { id: string; title: string; status: "open" | "closed"; createdAt: string; expiresAt: string; closedAt?: string | null; checkInCount?: number };
 export type StaffAttendanceRecord = { id: string; sessionId: string; sessionTitle: string; checkedInAt: string; userId?: string; email?: string };
@@ -169,6 +169,22 @@ export async function revokeInstitutionReviewFileAccess(submissionId: string) {
 }
 export async function listInstitutionMemberships() {
   return request<{ success: boolean; memberships: InstitutionMembership[] }>("/api/institutions/memberships");
+}
+
+export type ParentPortalChild = { institutionId: string; institutionName: string; studentUserId: string; studentNumber: string; studentEmail: string; relationship: string; linkedAt: string };
+export type ParentPortalChildData = {
+  child: { institutionName: string; studentNumber?: string; studentEmail?: string; program?: string; academicYear?: string; relationship?: string };
+  attendance: Array<{ date: string; status: string; subject: string }>;
+  invoices: Array<{ id: string; feeHead: string; amountPaise: number; paidPaise?: number; refundedPaise?: number; outstandingPaise?: number; dueDate?: string; status: string }>;
+  results: Array<{ title: string; subject: string; examDate: string; marksHundredths: number; totalMarksHundredths: number }>;
+  homework: Array<{ id: string; title: string; subject?: string; body: string; dueAt?: string }>;
+};
+export async function getParentPortalChildren() {
+  return request<{ success: boolean; children: ParentPortalChild[] }>("/api/parent-portal/children");
+}
+export async function getParentPortalChild(institutionId: string, studentUserId: string) {
+  const institution = encodeURIComponent(institutionId), student = encodeURIComponent(studentUserId);
+  return request<{ success: boolean } & ParentPortalChildData>(`/api/parent-portal/children/${student}?institutionId=${institution}`);
 }
 
 export type InstitutionCertificateRequest = {
