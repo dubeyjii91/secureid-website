@@ -11,7 +11,7 @@ async function setup(t) {
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE);
     CREATE TABLE institutions(id TEXT PRIMARY KEY,name TEXT NOT NULL);
     CREATE TABLE institution_memberships(id TEXT PRIMARY KEY,institution_id TEXT,user_id TEXT,role TEXT,status TEXT);
-    CREATE TABLE institution_fee_invoices(id TEXT PRIMARY KEY,institution_id TEXT,student_user_id TEXT,amount_paise INTEGER,status TEXT,updated_at TEXT);
+    CREATE TABLE institution_fee_invoices(id TEXT PRIMARY KEY,institution_id TEXT,student_user_id TEXT,fee_head TEXT,amount_paise INTEGER,status TEXT,updated_at TEXT);
     CREATE TABLE institution_fee_payments(id TEXT PRIMARY KEY,institution_id TEXT,invoice_id TEXT,student_user_id TEXT,amount_paise INTEGER);
     CREATE TABLE institution_fee_refund_requests(id TEXT PRIMARY KEY,institution_id TEXT,invoice_id TEXT,student_user_id TEXT,amount_paise INTEGER,status TEXT);
     INSERT INTO users VALUES('admin-a','a@example.test'),('admin-b','b@example.test'),('student-a','student@example.test');
@@ -20,7 +20,7 @@ async function setup(t) {
       ('ma','college-a','admin-a','institution_admin','active'),
       ('mb','college-a','admin-b','institution_admin','active'),
       ('ms','college-a','student-a','student','active');
-    INSERT INTO institution_fee_invoices VALUES('invoice-a','college-a','student-a',10000,'unpaid',NULL);
+    INSERT INTO institution_fee_invoices VALUES('invoice-a','college-a','student-a','Tuition',10000,'unpaid',NULL);
     INSERT INTO institution_fee_payments VALUES('payment-a','college-a','invoice-a','student-a',2000);
   `);
   const app = express();
