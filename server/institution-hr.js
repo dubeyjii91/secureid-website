@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { createInstitutionHRAuditRepository } from "./repositories/institution-hr-audit-repository.js";
 const id=()=>crypto.randomUUID(),now=()=>new Date().toISOString(),clean=(v,n=240)=>String(v??"").trim().slice(0,n),fail=(r,s,m)=>r.status(s).json({success:false,message:m});
 export function registerInstitutionHR({app,database,requireAuth,requireMfaProduction,enforceSameOrigin,getInstitutionMembership,hasInstitutionFeature}){
  const columns=database.prepare("PRAGMA table_info(institution_staff)").all();
@@ -37,7 +38,9 @@ export function registerInstitutionHR({app,database,requireAuth,requireMfaProduc
  );
  `);
  function member(req,res,i,roles){const m=getInstitutionMembership(req.user.id,i);if(!m||m.status!=="active"||!roles.includes(m.role)){fail(res,403,"Your institution role does not allow this HR action.");return null;}if(!hasInstitutionFeature(i,"staff_management")){fail(res,403,"Staff management is not enabled.");return null;}return m;}
- function audit(i,u,a,e,d={}){database.prepare("INSERT INTO institution_hr_audit(id,institution_id,actor_user_id,action,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").run(id(),i,u,a,e||null,JSON.stringify(d),now());}
+ const auditRepository=createInstitutionHRAuditRepository(database);
+ function audit(i,u,a,e,d={}){auditRepository.append({institutionId:i,actorUserId:u,action:a,entityId:e||null,details:d,createdAt:now()});}
+ function atomic(work){database.exec("BEGIN IMMEDIATE");try{const result=work();database.exec("COMMIT");return result;}catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}}
  app.get("/api/institutions/:institutionId/hr/payroll",requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128),m=member(req,res,i,["institution_admin","reviewer"]);if(!m)return;
   const staff=database.prepare("SELECT id FROM institution_staff WHERE institution_id=? AND user_id=? AND status='active'").get(i,req.user.id);
@@ -51,20 +54,17 @@ export function registerInstitutionHR({app,database,requireAuth,requireMfaProduc
   if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<start||!Number.isSafeInteger(gross)||gross<=0||!Number.isSafeInteger(deductions)||deductions<0||deductions>gross)return fail(res,400,"Enter a valid pay period, gross amount and deductions in paise.");
   const staff=database.prepare("SELECT id FROM institution_staff WHERE id=? AND institution_id=? AND status='active'").get(staffId,i);if(!staff)return fail(res,404,"Active staff record not found.");
   const net=gross-deductions;if(net<=0)return fail(res,400,"Net pay must be greater than zero.");
-  const payrollId=id(),ts=now();database.prepare("INSERT INTO institution_staff_payroll(id,institution_id,staff_id,period_start,period_end,gross_paise,deductions_paise,net_paise,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(payrollId,i,staffId,start,end,gross,deductions,net,req.user.id,ts,ts);
-  audit(i,req.user.id,"payroll_created",payrollId,{staffId,start,end,grossPaise:gross,deductionsPaise:deductions,netPaise:net});return res.status(201).json({success:true,payroll:{id:payrollId,grossPaise:gross,deductionsPaise:deductions,netPaise:net,status:"draft"}});
+  const payrollId=id(),ts=now();atomic(()=>{database.prepare("INSERT INTO institution_staff_payroll(id,institution_id,staff_id,period_start,period_end,gross_paise,deductions_paise,net_paise,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(payrollId,i,staffId,start,end,gross,deductions,net,req.user.id,ts,ts);audit(i,req.user.id,"payroll_created",payrollId,{staffId,start,end,grossPaise:gross,deductionsPaise:deductions,netPaise:net});});return res.status(201).json({success:true,payroll:{id:payrollId,grossPaise:gross,deductionsPaise:deductions,netPaise:net,status:"draft"}});
  }catch(e){if(String(e.message||"").includes("UNIQUE constraint failed"))return fail(res,409,"Payroll already exists for this staff member and pay period.");next(e);}});
  app.patch("/api/institutions/:institutionId/hr/payroll/:payrollId/approve",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128),payrollId=clean(req.params.payrollId,128);if(!member(req,res,i,["institution_admin"]))return;
-  const changed=database.prepare("UPDATE institution_staff_payroll SET status='approved',approved_by=?,updated_at=? WHERE id=? AND institution_id=? AND status='draft'").run(req.user.id,now(),payrollId,i);if(!changed.changes)return fail(res,409,"Only draft payroll records can be approved.");
-  audit(i,req.user.id,"payroll_approved",payrollId);return res.json({success:true,status:"approved"});
+  const changed=atomic(()=>{const result=database.prepare("UPDATE institution_staff_payroll SET status='approved',approved_by=?,updated_at=? WHERE id=? AND institution_id=? AND status='draft'").run(req.user.id,now(),payrollId,i);if(result.changes)audit(i,req.user.id,"payroll_approved",payrollId);return result;});if(!changed.changes)return fail(res,409,"Only draft payroll records can be approved.");return res.json({success:true,status:"approved"});
  }catch(e){next(e);}});
  app.patch("/api/institutions/:institutionId/hr/payroll/:payrollId/pay",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128),payrollId=clean(req.params.payrollId,128);if(!member(req,res,i,["institution_admin"]))return;
   const method=clean(req.body?.paymentMethod,24),reference=clean(req.body?.paymentReference,100);
   if(!["bank_transfer","upi","cheque","cash","other"].includes(method)||reference.length<3)return fail(res,400,"Select a payment method and enter its payment reference.");
-  const ts=now(),changed=database.prepare("UPDATE institution_staff_payroll SET status='paid',payment_method=?,payment_reference=?,paid_by=?,paid_at=?,updated_at=? WHERE id=? AND institution_id=? AND status='approved'").run(method,reference,req.user.id,ts,ts,payrollId,i);if(!changed.changes)return fail(res,409,"Only approved, unpaid payroll records can be marked paid.");
-  audit(i,req.user.id,"payroll_paid",payrollId,{method,reference});return res.json({success:true,status:"paid",paidAt:ts});
+  const ts=now(),changed=atomic(()=>{const result=database.prepare("UPDATE institution_staff_payroll SET status='paid',payment_method=?,payment_reference=?,paid_by=?,paid_at=?,updated_at=? WHERE id=? AND institution_id=? AND status='approved'").run(method,reference,req.user.id,ts,ts,payrollId,i);if(result.changes)audit(i,req.user.id,"payroll_paid",payrollId,{method,reference});return result;});if(!changed.changes)return fail(res,409,"Only approved, unpaid payroll records can be marked paid.");return res.json({success:true,status:"paid",paidAt:ts});
  }catch(e){next(e);}});
  app.get("/api/institutions/:institutionId/hr/payroll/:payrollId/payslip",requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128),payrollId=clean(req.params.payrollId,128),m=member(req,res,i,["institution_admin","reviewer"]);if(!m)return;
@@ -90,8 +90,7 @@ export function registerInstitutionHR({app,database,requireAuth,requireMfaProduc
   if(staff.userId)return fail(res,409,"This staff record is already linked to an account.");
   if(!staff.email||staff.email.toLowerCase()!==user.email.toLowerCase())return fail(res,409,"Staff email and account email must match exactly before linking.");
   const userId=user.id,m=getInstitutionMembership(userId,i);if(!m||m.status!=="active"||m.role==="student")return fail(res,409,"User must have an active non-student institution membership.");
-  const result=database.prepare("UPDATE institution_staff SET user_id=?,updated_at=? WHERE id=? AND institution_id=? AND user_id IS NULL").run(userId,now(),staffId,i);if(!result.changes)return fail(res,409,"Staff account link changed concurrently.");
-  audit(i,req.user.id,"staff_account_linked",staffId,{userId});return res.json({success:true,staffId,userId});
+  const result=atomic(()=>{const changed=database.prepare("UPDATE institution_staff SET user_id=?,updated_at=? WHERE id=? AND institution_id=? AND user_id IS NULL").run(userId,now(),staffId,i);if(changed.changes)audit(i,req.user.id,"staff_account_linked",staffId,{userId});return changed;});if(!result.changes)return fail(res,409,"Staff account link changed concurrently.");return res.json({success:true,staffId,userId});
  }catch(e){if(String(e.message||"").includes("UNIQUE constraint failed"))return fail(res,409,"This account is already linked to another staff record.");next(e);}});
  app.get("/api/institutions/:institutionId/hr/leave",requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128),m=member(req,res,i,["institution_admin","reviewer"]);if(!m)return;
@@ -110,14 +109,12 @@ export function registerInstitutionHR({app,database,requireAuth,requireMfaProduc
   const type=clean(req.body?.leaveType,40),start=clean(req.body?.startsOn,10),end=clean(req.body?.endsOn,10),reason=clean(req.body?.reason,1000);
   if(!["casual","sick","earned","duty","unpaid","other"].includes(type)||!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<start||reason.length<5)return fail(res,400,"Enter valid leave type, dates and reason.");
   const overlap=database.prepare("SELECT 1 FROM institution_staff_leave WHERE staff_id=? AND status IN ('pending','approved') AND starts_on<=? AND ends_on>=?").get(staff.id,end,start);if(overlap)return fail(res,409,"A pending or approved leave request overlaps these dates.");
-  const leaveId=id(),ts=now();database.prepare("INSERT INTO institution_staff_leave(id,institution_id,staff_id,user_id,leave_type,starts_on,ends_on,reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run(leaveId,i,staff.id,staff.userId,type,start,end,reason,ts,ts);
-  audit(i,req.user.id,"leave_requested",leaveId,{type,start,end});return res.status(201).json({success:true,request:{id:leaveId,status:"pending"}});
+  const leaveId=id(),ts=now();atomic(()=>{database.prepare("INSERT INTO institution_staff_leave(id,institution_id,staff_id,user_id,leave_type,starts_on,ends_on,reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run(leaveId,i,staff.id,staff.userId,type,start,end,reason,ts,ts);audit(i,req.user.id,"leave_requested",leaveId,{type,start,end});});return res.status(201).json({success:true,request:{id:leaveId,status:"pending"}});
  }catch(e){next(e);}});
  app.patch("/api/institutions/:institutionId/hr/leave/:leaveId",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128),leaveId=clean(req.params.leaveId,128);if(!member(req,res,i,["institution_admin"]))return;
   const status=clean(req.body?.status,20),note=clean(req.body?.reviewNote,1000);if(!["approved","rejected"].includes(status)||status==="rejected"&&note.length<5)return fail(res,400,"Choose approve or reject and include a reason when rejecting.");
-  const changed=database.prepare("UPDATE institution_staff_leave SET status=?,reviewed_by=?,review_note=?,updated_at=? WHERE id=? AND institution_id=? AND status='pending'").run(status,req.user.id,note||null,now(),leaveId,i);if(!changed.changes)return fail(res,404,"Pending leave request not found.");
-  audit(i,req.user.id,"leave_"+status,leaveId,{note});return res.json({success:true,status});
+  const changed=atomic(()=>{const result=database.prepare("UPDATE institution_staff_leave SET status=?,reviewed_by=?,review_note=?,updated_at=? WHERE id=? AND institution_id=? AND status='pending'").run(status,req.user.id,note||null,now(),leaveId,i);if(result.changes)audit(i,req.user.id,"leave_"+status,leaveId,{note});return result;});if(!changed.changes)return fail(res,404,"Pending leave request not found.");return res.json({success:true,status});
  }catch(e){next(e);}});
  app.get("/api/institutions/:institutionId/hr/attendance",requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128);if(!member(req,res,i,["institution_admin"]))return;
@@ -129,8 +126,7 @@ export function registerInstitutionHR({app,database,requireAuth,requireMfaProduc
   const i=clean(req.params.institutionId,128),staffId=clean(req.params.staffId,128);if(!member(req,res,i,["institution_admin"]))return;
   const date=clean(req.body?.date,10),status=clean(req.body?.status,20),note=clean(req.body?.note,500);if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!["present","absent","late","leave","holiday"].includes(status))return fail(res,400,"Enter a valid attendance date and status.");
   if(!database.prepare("SELECT id FROM institution_staff WHERE id=? AND institution_id=?").get(staffId,i))return fail(res,404,"Staff record not found.");
-  const ts=now();database.prepare("INSERT INTO institution_staff_attendance(id,institution_id,staff_id,attendance_date,status,marked_by,note,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(staff_id,attendance_date) DO UPDATE SET status=excluded.status,marked_by=excluded.marked_by,note=excluded.note,updated_at=excluded.updated_at").run(id(),i,staffId,date,status,req.user.id,note||null,ts,ts);
-  audit(i,req.user.id,"staff_attendance_marked",staffId,{date,status});return res.json({success:true,status,date});
+  const ts=now();atomic(()=>{database.prepare("INSERT INTO institution_staff_attendance(id,institution_id,staff_id,attendance_date,status,marked_by,note,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(staff_id,attendance_date) DO UPDATE SET status=excluded.status,marked_by=excluded.marked_by,note=excluded.note,updated_at=excluded.updated_at").run(id(),i,staffId,date,status,req.user.id,note||null,ts,ts);audit(i,req.user.id,"staff_attendance_marked",staffId,{date,status});});return res.json({success:true,status,date});
  }catch(e){next(e);}});
  database.exec(`
  CREATE TABLE IF NOT EXISTS institution_faculty_workload(
@@ -158,16 +154,14 @@ export function registerInstitutionHR({app,database,requireAuth,requireMfaProduc
   const staffId=clean(req.body?.staffId,128),courseTitle=clean(req.body?.courseTitle,160),department=clean(req.body?.department,100),academicYear=clean(req.body?.academicYear,24),term=clean(req.body?.term,40),workloadType=clean(req.body?.workloadType,24),weeklyHours=Number(req.body?.weeklyHours),notes=clean(req.body?.notes,500);
   if(!staffId||courseTitle.length<2||!department||!/^\d{4}[-/]\d{4}$/.test(academicYear)||!term||!["lecture","lab","tutorial","project","administrative"].includes(workloadType)||!Number.isInteger(weeklyHours)||weeklyHours<1||weeklyHours>60)return fail(res,400,"Enter a staff member, course, department, academic year, term, workload type and 1–60 weekly hours.");
   const staff=database.prepare("SELECT id FROM institution_staff WHERE id=? AND institution_id=? AND status='active'").get(staffId,i);if(!staff)return fail(res,404,"Active institution staff record not found.");
-  const workloadId=id(),ts=now();database.prepare("INSERT INTO institution_faculty_workload(id,institution_id,staff_id,course_title,department,academic_year,term,workload_type,weekly_hours,notes,assigned_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run(workloadId,i,staffId,courseTitle,department,academicYear,term,workloadType,weeklyHours,notes,req.user.id,ts,ts);
-  audit(i,req.user.id,"faculty_workload_assigned",workloadId,{staffId,courseTitle,department,academicYear,term,workloadType,weeklyHours});
+  const workloadId=id(),ts=now();atomic(()=>{database.prepare("INSERT INTO institution_faculty_workload(id,institution_id,staff_id,course_title,department,academic_year,term,workload_type,weekly_hours,notes,assigned_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run(workloadId,i,staffId,courseTitle,department,academicYear,term,workloadType,weeklyHours,notes,req.user.id,ts,ts);audit(i,req.user.id,"faculty_workload_assigned",workloadId,{staffId,courseTitle,department,academicYear,term,workloadType,weeklyHours});});
   return res.status(201).json({success:true,workload:{id:workloadId,staffId,courseTitle,department,academicYear,term,workloadType,weeklyHours,status:"active"}});
  }catch(e){next(e);}});
  app.patch("/api/institutions/:institutionId/hr/workload/:workloadId",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128),workloadId=clean(req.params.workloadId,128);if(!member(req,res,i,["institution_admin"]))return;
   const status=clean(req.body?.status,20);if(!["active","completed","cancelled"].includes(status))return fail(res,400,"Select a valid workload status.");
-  const changed=database.prepare("UPDATE institution_faculty_workload SET status=?,updated_at=? WHERE id=? AND institution_id=?").run(status,now(),workloadId,i);
-  if(!changed.changes)return fail(res,404,"Faculty workload assignment not found.");
-  audit(i,req.user.id,"faculty_workload_status_changed",workloadId,{status});return res.json({success:true,status});
+  const changed=atomic(()=>{const result=database.prepare("UPDATE institution_faculty_workload SET status=?,updated_at=? WHERE id=? AND institution_id=?").run(status,now(),workloadId,i);if(result.changes)audit(i,req.user.id,"faculty_workload_status_changed",workloadId,{status});return result;});
+  if(!changed.changes)return fail(res,404,"Faculty workload assignment not found.");return res.json({success:true,status});
  }catch(e){next(e);}});
 
 }
