@@ -128,3 +128,23 @@ test("suspended students disappear from parent access and unsupported relationsh
   assert.equal(response.status,400);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_parent_links WHERE parent_user_id='parent-b' AND student_user_id='student-b'").get().n,0);
 });
+
+
+test("parent link creation and revocation keep access changes atomic with their audit events",async t=>{
+  const {db,request}=await setup(t);
+  db.exec(`CREATE TRIGGER reject_parent_audit BEFORE INSERT ON institution_parent_portal_audit
+    BEGIN SELECT RAISE(ABORT,'audit storage unavailable'); END;`);
+  let response=await request("admin","/api/institutions/school/parent-links",{method:"POST",body:JSON.stringify({parentEmail:"parent-a@example.test",studentUserId:"student-a",consentConfirmed:true})});
+  assert.equal(response.status,500);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_parent_links").get().n,0);
+  db.exec("DROP TRIGGER reject_parent_audit");
+  response=await request("admin","/api/institutions/school/parent-links",{method:"POST",body:JSON.stringify({parentEmail:"parent-a@example.test",studentUserId:"student-a",consentConfirmed:true})});
+  assert.equal(response.status,201);
+  db.exec(`CREATE TRIGGER reject_parent_audit BEFORE INSERT ON institution_parent_portal_audit
+    WHEN NEW.action='parent_link_revoked'
+    BEGIN SELECT RAISE(ABORT,'audit storage unavailable'); END;`);
+  response=await request("admin","/api/institutions/school/parent-links/parent-a/student-a",{method:"DELETE"});
+  assert.equal(response.status,500);
+  assert.equal(db.prepare("SELECT status FROM institution_parent_links WHERE parent_user_id='parent-a' AND student_user_id='student-a'").get().status,"active");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_parent_portal_audit WHERE action='parent_link_revoked'").get().n,0);
+});

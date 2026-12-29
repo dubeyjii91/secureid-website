@@ -4,6 +4,18 @@ const id = () => crypto.randomUUID();
 const textValue = (value, max = 160) => String(value ?? "").trim().slice(0, max);
 const fail = (res, status, message, code) => res.status(status).json({ success: false, message, ...(code ? { code } : {}) });
 
+function runAtomic(database, operation) {
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const result = operation();
+    database.exec("COMMIT");
+    return result;
+  } catch (error) {
+    try { database.exec("ROLLBACK"); } catch {}
+    throw error;
+  }
+}
+
 export function registerParentPortal({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature }) {
   database.exec(`
     CREATE TABLE IF NOT EXISTS institution_parent_links (
@@ -125,12 +137,14 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
       if(!parent) return fail(res,404,"The parent must create and verify a SecureID account before the school can link it.","PARENT_ACCOUNT_NOT_FOUND");
       if(parent.id===studentUserId) return fail(res,400,"A student account cannot be linked as its own parent.");
       const timestamp=new Date().toISOString(),linkId=id();
-      database.prepare(`INSERT INTO institution_parent_links(id,institution_id,parent_user_id,student_user_id,relationship,status,consent_confirmed,created_by,created_at)
-        VALUES(?,?,?,?,?,'active',1,?,?) ON CONFLICT(institution_id,parent_user_id,student_user_id)
-        DO UPDATE SET relationship=excluded.relationship,status='active',consent_confirmed=1,created_by=excluded.created_by,created_at=excluded.created_at,revoked_at=NULL`)
-        .run(linkId,institutionId,parent.id,studentUserId,relationship,req.user.id,timestamp);
-      database.prepare("INSERT INTO institution_parent_portal_audit(id,institution_id,actor_user_id,parent_user_id,student_user_id,action,created_at) VALUES(?,?,?,?,?,'parent_link_created',?)")
-        .run(id(),institutionId,req.user.id,parent.id,studentUserId,timestamp);
+      runAtomic(database, () => {
+        database.prepare(`INSERT INTO institution_parent_links(id,institution_id,parent_user_id,student_user_id,relationship,status,consent_confirmed,created_by,created_at)
+          VALUES(?,?,?,?,?,'active',1,?,?) ON CONFLICT(institution_id,parent_user_id,student_user_id)
+          DO UPDATE SET relationship=excluded.relationship,status='active',consent_confirmed=1,created_by=excluded.created_by,created_at=excluded.created_at,revoked_at=NULL`)
+          .run(linkId,institutionId,parent.id,studentUserId,relationship,req.user.id,timestamp);
+        database.prepare("INSERT INTO institution_parent_portal_audit(id,institution_id,actor_user_id,parent_user_id,student_user_id,action,created_at) VALUES(?,?,?,?,?,'parent_link_created',?)")
+          .run(id(),institutionId,req.user.id,parent.id,studentUserId,timestamp);
+      });
       res.status(201).json({success:true,message:"Parent account linked. The parent can now sign in and view this child only.",parentEmail,studentUserId});
     } catch(error) { next(error); }
   });
@@ -142,10 +156,14 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
       if(!member || member.status!=="active" || member.role!=="institution_admin") return fail(res,403,"Only the institution administrator can revoke a parent link.");
       if(!hasInstitutionFeature(institutionId,"student_management")) return fail(res,403,"Parent-link management requires the institution's student-management subscription feature.","FEATURE_NOT_ENTITLED");
       const timestamp=new Date().toISOString();
-      const result=database.prepare("UPDATE institution_parent_links SET status='revoked',revoked_at=? WHERE institution_id=? AND parent_user_id=? AND student_user_id=? AND status='active'").run(timestamp,institutionId,parentUserId,studentUserId);
-      if(!result.changes) return fail(res,404,"Active parent link was not found.");
-      database.prepare("INSERT INTO institution_parent_portal_audit(id,institution_id,actor_user_id,parent_user_id,student_user_id,action,created_at) VALUES(?,?,?,?,?,'parent_link_revoked',?)")
-        .run(id(),institutionId,req.user.id,parentUserId,studentUserId,timestamp);
+      const result=runAtomic(database, () => {
+        const changed=database.prepare("UPDATE institution_parent_links SET status='revoked',revoked_at=? WHERE institution_id=? AND parent_user_id=? AND student_user_id=? AND status='active'").run(timestamp,institutionId,parentUserId,studentUserId);
+        if(!changed.changes) return { changed:false };
+        database.prepare("INSERT INTO institution_parent_portal_audit(id,institution_id,actor_user_id,parent_user_id,student_user_id,action,created_at) VALUES(?,?,?,?,?,'parent_link_revoked',?)")
+          .run(id(),institutionId,req.user.id,parentUserId,studentUserId,timestamp);
+        return { changed:true };
+      });
+      if(!result.changed) return fail(res,404,"Active parent link was not found.");
       res.json({success:true});
     } catch(error) { next(error); }
   });
