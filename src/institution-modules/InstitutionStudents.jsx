@@ -31,6 +31,11 @@ export default function InstitutionStudents({institutionId,institutionType="coll
  const [inviteLinks,setInviteLinks]=useState([]);
  const [inviting,setInviting]=useState(false);
  const [inviteHistory,setInviteHistory]=useState([]);
+ const [promotionSelection,setPromotionSelection]=useState([]);
+ const [promotionTargetProgram,setPromotionTargetProgram]=useState("");
+ const [promotionTargetYear,setPromotionTargetYear]=useState("");
+ const [promoting,setPromoting]=useState(false);
+
  useEffect(()=>{let active=true;api(`/api/institutions/${encodeURIComponent(institutionId)}/courses`,{cache:"no-store"}).then(result=>{if(active)setAcademicCourses(result.courses||[]);}).catch(()=>{if(active)setAcademicCourses([]);});if(canManageStudents)api(`/api/institutions/${encodeURIComponent(institutionId)}/student-invitations`,{cache:"no-store"}).then(result=>{if(active)setInviteHistory(result.invitations||[]);}).catch(()=>{});return()=>{active=false;};},[institutionId,canManageStudents]);
 
 
@@ -154,8 +159,31 @@ export default function InstitutionStudents({institutionId,institutionType="coll
    {enrollmentProgress&&<p className="collegePrivacyNote" role="status">{enrollmentProgress}</p>}
    <button className="primary" disabled={enrolling||busy}>{enrolling?"Processing batches…":"Import & enroll student accounts"}</button>
   </form>}
+  {canManageStudents&&<section className="collegeSubmissionForm" aria-label="Bulk student promotion">
+   <h4>Bulk promotion · move a complete class to the next academic year</h4>
+   <p className="collegePrivacyNote">Select students from the same current class/program and academic year below. SecureID validates the entire cohort and updates all selected profiles in one transaction. Maximum 500 students per batch; no student is changed if any selected record is invalid.</p>
+   <label>Next class / program<input required minLength="2" maxLength="120" value={promotionTargetProgram} onChange={event=>setPromotionTargetProgram(event.target.value)} placeholder={isSchool?"Class 4":"B.Tech AIML · Year 2"} /></label>
+   <label>Target academic year<input required pattern="20[0-9]{2}-20[0-9]{2}" value={promotionTargetYear} onChange={event=>setPromotionTargetYear(event.target.value)} placeholder="2027-2028"/></label>
+   <p className="collegePrivacyNote">{promotionSelection.length.toLocaleString("en-IN")} student(s) selected. Select the cohort using the checkboxes in the student directory.</p>
+   <button type="button" className="primary" disabled={promoting||busy||!promotionSelection.length||!promotionTargetProgram.trim()||!promotionTargetYear.trim()} onClick={async()=>{
+    if(promotionSelection.length>500){setError("Select at most 500 students per promotion batch.");return;}
+    const selected=students.filter(student=>promotionSelection.includes(student.userId));
+    const cohort=new Set(selected.map(student=>(profileDrafts[student.userId]?.program||"")+"|"+(profileDrafts[student.userId]?.academicYear||"")));
+    if(selected.length!==promotionSelection.length||selected.some(student=>student.membershipStatus!=="active"||profileDrafts[student.userId]?.status!=="active")||cohort.size!==1){setError("Select active students from one current class/program and academic year only.");return;}
+    if(!window.confirm("Promote "+selected.length+" student(s) to "+promotionTargetProgram+" for "+promotionTargetYear+"? This change will be audited."))return;
+    setPromoting(true);setError("");setNotice("");
+    try{
+     const result=await api("/api/institutions/"+encodeURIComponent(institutionId)+"/students/promote-bulk",{method:"POST",body:JSON.stringify({studentUserIds:promotionSelection,targetProgram:promotionTargetProgram.trim(),targetAcademicYear:promotionTargetYear.trim()})});
+     setNotice(result.promotedCount+" student(s) promoted from "+result.fromProgram+" ("+result.fromAcademicYear+") to "+result.toProgram+" ("+result.toAcademicYear+").");
+     setPromotionSelection([]);setPromotionTargetProgram("");setPromotionTargetYear("");
+     await refreshStudents?.();
+    }catch(err){setError(err.message||"Bulk student promotion could not be completed.");}
+    finally{setPromoting(false);}
+   }}>{promoting?"Promoting cohort…":"Promote selected students"}</button>
+  </section>}
   {students.length===0?<p>No student memberships found.</p>:<div className="collegeRequestList">{students.map(s=><article className="collegeRequest" key={s.userId}>
    <strong>{s.email}</strong><small>Institution membership: {s.membershipStatus||"active"}</small>
+   <label className="collegePrivacyNote"><input type="checkbox" checked={promotionSelection.includes(s.userId)} disabled={!canManageStudents||promoting||s.membershipStatus!=="active"||profileDrafts[s.userId]?.status!=="active"} onChange={event=>setPromotionSelection(current=>event.target.checked?[...current,s.userId]:current.filter(id=>id!==s.userId))}/> Select for bulk promotion</label>
    <div className="collegeSubmissionForm">
     <label>Student number<input disabled={!canManageStudents} value={profileDrafts[s.userId]?.studentNumber||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],studentNumber:e.target.value}}))}/></label>
     <label>Section / department<input disabled={!canManageStudents} value={profileDrafts[s.userId]?.department||""} onChange={e=>setProfileDrafts(v=>({...v,[s.userId]:{...v[s.userId],department:e.target.value}}))}/></label>

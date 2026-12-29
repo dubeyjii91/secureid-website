@@ -139,3 +139,24 @@ test("inactive membership and disabled entitlement fail closed",async t=>{
   response=await request("admin","/api/institutions/college-a/students/student-a/guardians");
   assert.equal(response.status,403);
 });
+
+
+test("bulk student promotion is admin-only, cohort-scoped, atomic and audited",async t=>{
+ const {db,request}=await setup(t);
+ db.exec(`
+  CREATE TABLE institution_student_profiles(institution_id TEXT,user_id TEXT,program TEXT,department TEXT,academic_year TEXT,status TEXT,updated_at TEXT,PRIMARY KEY(institution_id,user_id));
+  INSERT INTO institution_student_profiles VALUES('college-a','student-a','Class 3','A','2026-2027','active','2026-01-01'),('college-a','student-b','Class 3','A','2026-2027','active','2026-01-01');
+ `);
+ const path="/api/institutions/college-a/students/promote-bulk";
+ let r=await request("reviewer",path,{method:"POST",body:JSON.stringify({studentUserIds:["student-a"],targetProgram:"Class 4",targetAcademicYear:"2027-2028"})});assert.equal(r.status,403);
+ r=await request("admin",path,{method:"POST",body:JSON.stringify({studentUserIds:["student-a","student-b"],targetProgram:"Class 4",targetAcademicYear:"2027-2028"})});
+ assert.equal(r.status,200);assert.equal((await r.json()).promotedCount,2);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_student_promotions").get().n,2);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_student_lifecycle_audit WHERE action='student_bulk_promoted'").get().n,2);
+ assert.equal(db.prepare("SELECT DISTINCT program FROM institution_student_profiles WHERE institution_id='college-a'").get().program,"Class 4");
+ r=await request("admin",path,{method:"POST",body:JSON.stringify({studentUserIds:["student-a","outsider"],targetProgram:"Class 5",targetAcademicYear:"2028-2029"})});
+ assert.equal(r.status,409);assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_student_promotions").get().n,2,"invalid cohort member must not partially promote");
+ r=await request("admin",path,{method:"POST",body:JSON.stringify({studentUserIds:["student-a","student-a"],targetProgram:"Class 5",targetAcademicYear:"2028-2029"})});assert.equal(r.status,400);
+ r=await request("admin",path,{method:"POST",body:JSON.stringify({studentUserIds:["student-a"],targetProgram:"Class 5",targetAcademicYear:"2028-2028"})});assert.equal(r.status,400);
+ r=await request("outsider",path,{method:"POST",body:JSON.stringify({studentUserIds:["student-a"],targetProgram:"Class 5",targetAcademicYear:"2028-2029"})});assert.equal(r.status,403);
+});

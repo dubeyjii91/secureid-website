@@ -22,6 +22,13 @@ export function registerInstitutionStudentLifecycle({app,database,studentLifecyc
    reason TEXT NOT NULL,actor_user_id TEXT NOT NULL REFERENCES users(id),changed_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_student_status_history_student ON institution_student_status_history(institution_id,student_user_id,changed_at DESC);
+  CREATE TABLE IF NOT EXISTS institution_student_promotions(
+   id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+   student_user_id TEXT NOT NULL REFERENCES users(id),from_program TEXT,from_academic_year TEXT,
+   to_program TEXT NOT NULL,to_academic_year TEXT NOT NULL,
+   actor_user_id TEXT NOT NULL REFERENCES users(id),created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_student_promotions_student ON institution_student_promotions(institution_id,student_user_id,created_at DESC);
   CREATE TABLE IF NOT EXISTS institution_student_lifecycle_audit(
    id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
    student_user_id TEXT NOT NULL REFERENCES users(id),actor_user_id TEXT NOT NULL REFERENCES users(id),
@@ -45,6 +52,46 @@ export function registerInstitutionStudentLifecycle({app,database,studentLifecyc
   return {fullName,relationship,email:email||null,phone:phone||null,isPrimary:isPrimary?1:0};
  }
 
+
+ app.post("/api/institutions/:institutionId/students/promote-bulk",enforceSameOrigin,requireAuth,requireMfaProduction,async (req,res,next)=>{
+  try{
+   const institutionId=clean(req.params.institutionId,128);
+   if(!await member(req,res,institutionId,["institution_admin"]))return;
+   const rawIds=req.body?.studentUserIds,targetProgram=clean(req.body?.targetProgram,120),targetAcademicYear=clean(req.body?.targetAcademicYear,9);
+   if(!Array.isArray(rawIds)||rawIds.length<1||rawIds.length>500)return fail(res,400,"Select between 1 and 500 students for one promotion batch.");
+   const studentUserIds=rawIds.map(value=>clean(value,128));
+   if(studentUserIds.some(value=>!value)||new Set(studentUserIds).size!==studentUserIds.length)return fail(res,400,"Each student must be selected once.");
+   const yearMatch=/^(20\d{2})-(20\d{2})$/.exec(targetAcademicYear);
+   if(targetProgram.length<2||!yearMatch||Number(yearMatch[2])!==Number(yearMatch[1])+1)return fail(res,400,"Enter a valid next program/class and academic year such as 2027-2028.");
+   database.exec("BEGIN IMMEDIATE");
+   try{
+    const placeholders=studentUserIds.map(()=>"?").join(",");
+    const rows=database.prepare(`SELECT m.user_id AS studentUserId,p.program,p.academic_year AS academicYear,p.department
+      FROM institution_memberships m
+      JOIN institution_student_profiles p ON p.institution_id=m.institution_id AND p.user_id=m.user_id
+      WHERE m.institution_id=? AND m.role='student' AND m.status='active' AND p.status='active'
+        AND m.user_id IN (${placeholders})`).all(institutionId,...studentUserIds);
+    if(rows.length!==studentUserIds.length){database.exec("ROLLBACK");return fail(res,409,"Every selected student must have an active student profile in this institution. No records were changed.");}
+    const sourcePrograms=new Set(rows.map(row=>clean(row.program,120)));
+    const sourceYears=new Set(rows.map(row=>clean(row.academicYear,9)));
+    if(sourcePrograms.size!==1||sourceYears.size!==1){database.exec("ROLLBACK");return fail(res,409,"Bulk promotion must contain students from one current class/program and academic year. No records were changed.");}
+    const fromProgram=rows[0].program||"",fromAcademicYear=rows[0].academicYear||"";
+    if(fromProgram===targetProgram&&fromAcademicYear===targetAcademicYear){database.exec("ROLLBACK");return fail(res,409,"The target class/program and academic year are unchanged.");}
+    const timestamp=now();
+    const updateProfile=database.prepare("UPDATE institution_student_profiles SET program=?,academic_year=?,updated_at=? WHERE institution_id=? AND user_id=? AND status='active'");
+    const insertPromotion=database.prepare("INSERT INTO institution_student_promotions(id,institution_id,student_user_id,from_program,from_academic_year,to_program,to_academic_year,actor_user_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)");
+    const insertAudit=database.prepare("INSERT INTO institution_student_lifecycle_audit(id,institution_id,student_user_id,actor_user_id,action,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)");
+    for(const row of rows){
+      updateProfile.run(targetProgram,targetAcademicYear,timestamp,institutionId,row.studentUserId);
+      const promotionId=id();
+      insertPromotion.run(promotionId,institutionId,row.studentUserId,row.program||null,row.academicYear||null,targetProgram,targetAcademicYear,req.user.id,timestamp);
+      insertAudit.run(id(),institutionId,row.studentUserId,req.user.id,"student_bulk_promoted",promotionId,JSON.stringify({fromProgram:row.program,fromAcademicYear:row.academicYear,toProgram:targetProgram,toAcademicYear:targetAcademicYear}),timestamp);
+    }
+    database.exec("COMMIT");
+    return res.status(200).json({success:true,promotedCount:rows.length,fromProgram,fromAcademicYear,toProgram:targetProgram,toAcademicYear:targetAcademicYear});
+   }catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+  }catch(error){next(error);}
+ });
  app.get("/api/institutions/:institutionId/students/:userId/guardians",requireAuth,requireMfaProduction,async (req,res,next)=>{
   try{
    const institutionId=clean(req.params.institutionId,128),studentUserId=clean(req.params.userId,128);
