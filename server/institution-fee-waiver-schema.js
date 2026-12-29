@@ -1,5 +1,9 @@
 export function ensureInstitutionFeeWaiverSchema(database){
   database.exec(`
+    CREATE TABLE IF NOT EXISTS institution_fee_refund_requests(
+      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,invoice_id TEXT NOT NULL,student_user_id TEXT NOT NULL,
+      amount_paise INTEGER NOT NULL,status TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS institution_fee_waivers(
       id TEXT PRIMARY KEY,
       institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
