@@ -1,8 +1,21 @@
 export function ensureInstitutionFeeWaiverSchema(database){
   database.exec(`
     CREATE TABLE IF NOT EXISTS institution_fee_refund_requests(
-      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,invoice_id TEXT NOT NULL,student_user_id TEXT NOT NULL,
-      amount_paise INTEGER NOT NULL,status TEXT NOT NULL
+      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+      payment_id TEXT NOT NULL REFERENCES institution_fee_payments(id) ON DELETE CASCADE,
+      invoice_id TEXT NOT NULL REFERENCES institution_fee_invoices(id) ON DELETE CASCADE,
+      student_user_id TEXT NOT NULL REFERENCES users(id),requested_by TEXT NOT NULL REFERENCES users(id),amount_paise INTEGER NOT NULL CHECK(amount_paise>0),
+      reason TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'requested' CHECK(status IN ('requested','approved','rejected','recorded')),
+      idempotency_key TEXT NOT NULL,requested_at TEXT NOT NULL,updated_at TEXT NOT NULL,
+      reviewed_by TEXT REFERENCES users(id),review_note TEXT,external_reference TEXT,recorded_at TEXT,
+      UNIQUE(institution_id,idempotency_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_fee_refunds_queue ON institution_fee_refund_requests(institution_id,status,requested_at);
+    CREATE INDEX IF NOT EXISTS idx_fee_refunds_payment ON institution_fee_refund_requests(payment_id,status);
+    CREATE TABLE IF NOT EXISTS institution_fee_refund_audit(
+      id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+      refund_id TEXT NOT NULL REFERENCES institution_fee_refund_requests(id) ON DELETE CASCADE,
+      actor_user_id TEXT NOT NULL REFERENCES users(id),action TEXT NOT NULL,details_json TEXT NOT NULL,created_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS institution_fee_waivers(
       id TEXT PRIMARY KEY,
