@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { createAdmissionAuditRepository } from "./repositories/admission-audit-repository.js";
 
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -17,6 +18,7 @@ const runAtomic = (database, operation) => {
 };
 
 export function registerStudentAdmissions({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync = async (userId, institutionId) => getInstitutionMembership(userId, institutionId), encrypt, decrypt }) {
+  const admissionAuditRepository = createAdmissionAuditRepository(database);
   database.exec(`
     CREATE TABLE IF NOT EXISTS institution_admission_requests (
       id TEXT PRIMARY KEY,
@@ -121,8 +123,7 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
             (id,institution_id,student_user_id,encrypted_application,status,consent_version,consented_at,created_at,updated_at)
           VALUES(?,?,?,?,'submitted','student-admission-v1',?,?,?)
         `).run(requestId,institutionId,req.user.id,encrypted,timestamp,timestamp,timestamp);
-        database.prepare("INSERT INTO institution_admission_audit(id,request_id,institution_id,actor_user_id,action,to_status,created_at) VALUES(?,?,?,?,?,?,?)")
-          .run(id(),requestId,institutionId,req.user.id,"submitted","submitted",timestamp);
+        admissionAuditRepository.append({ requestId, institutionId, actorUserId: req.user.id, action: "submitted", toStatus: "submitted", createdAt: timestamp });
       });
       res.setHeader("Cache-Control","private, no-store");
       return res.status(201).json({success:true,application:{id:requestId,institutionId,institutionName:selected.name,status:"submitted",...application,createdAt:timestamp,updatedAt:timestamp}});
@@ -146,8 +147,7 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
           error.code = "ADMISSION_NOT_WITHDRAWABLE";
           throw error;
         }
-        database.prepare("INSERT INTO institution_admission_audit(id,request_id,institution_id,actor_user_id,action,from_status,to_status,created_at) VALUES(?,?,?,?,?,?,?,?)")
-          .run(id(),row.id,row.institution_id,req.user.id,"withdrawn",row.status,"withdrawn",timestamp);
+        admissionAuditRepository.append({ requestId: row.id, institutionId: row.institution_id, actorUserId: req.user.id, action: "withdrawn", fromStatus: row.status, toStatus: "withdrawn", createdAt: timestamp });
         return result;
       });
       res.setHeader("Cache-Control","private, no-store");
@@ -233,8 +233,7 @@ export function registerStudentAdmissions({ app, database, requireAuth, requireM
               academic_year=excluded.academic_year,status='active',updated_at=excluded.updated_at
           `).run(institutionId,row.student_user_id,application.studentNumber||null,application.department,application.course,application.academicYear,timestamp,timestamp);
         }
-        database.prepare("INSERT INTO institution_admission_audit(id,request_id,institution_id,actor_user_id,action,from_status,to_status,note,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
-          .run(id(),requestId,institutionId,req.user.id,status,row.status,status,note||null,timestamp);
+        admissionAuditRepository.append({ requestId, institutionId, actorUserId: req.user.id, action: status, fromStatus: row.status, toStatus: status, note: note || null, createdAt: timestamp });
         database.exec("COMMIT");
       } catch(transactionError) {
         try { database.exec("ROLLBACK"); } catch {}
