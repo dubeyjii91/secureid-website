@@ -124,7 +124,11 @@ export function registerInstitutionFeeWaivers({app,database,requireAuth,requireM
         database.prepare("UPDATE institution_fee_waivers SET status=?,reviewed_by=?,review_note=?,updated_at=? WHERE id=? AND status='requested'").run(status,req.user.id,reviewNote,timestamp,waiverId);
         database.prepare("INSERT INTO institution_fee_waiver_audit(id,institution_id,waiver_id,actor_user_id,action,from_status,to_status,details_json,created_at) VALUES(?,?,?,?,?,?,?, ?,?)")
           .run(id(),institutionId,waiverId,req.user.id,"reviewed","requested",status,JSON.stringify({reviewNote}),timestamp);
-        return {id:waiverId,status,amountPaise:waiver.amountPaise,reviewNote};
+        const updatedBalance=invoiceBalance(waiver.invoiceId,institutionId);
+        const settledPaise=updatedBalance.paidPaise+updatedBalance.approvedWaiverPaise;
+        const invoiceStatus=settledPaise>=Number(updatedBalance.amountPaise)?"paid":settledPaise>0?"partial":"unpaid";
+        database.prepare("UPDATE institution_fee_invoices SET status=?,updated_at=? WHERE id=? AND institution_id=?").run(invoiceStatus,timestamp,waiver.invoiceId,institutionId);
+        return {id:waiverId,status,amountPaise:waiver.amountPaise,reviewNote,invoiceStatus};
       });
       const balance=invoiceBalance(database.prepare("SELECT invoice_id FROM institution_fee_waivers WHERE id=?").get(waiverId).invoice_id,institutionId);
       res.setHeader("Cache-Control","private, no-store");res.json({success:true,waiver:result,balance});
