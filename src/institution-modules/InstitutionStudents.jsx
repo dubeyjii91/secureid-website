@@ -78,7 +78,7 @@ export default function InstitutionStudents({institutionId,institutionType="coll
    <p className="collegePrivacyNote">Use this for students who do not yet have a SecureID account. Each email receives a unique, one-time link valid for 7 days. Share links through your approved channel; SecureID does not send email automatically. Students must create/sign in to SecureID, verify the invited email, then accept.</p>
    <label>New student email addresses<textarea rows="4" value={inviteEmails} onChange={event=>setInviteEmails(event.target.value)} placeholder={"newstudent1@example.com\nnewstudent2@example.com"} disabled={inviting}/></label>
    <button type="button" className="primary" disabled={inviting||!inviteEmails.trim()} onClick={async()=>{
-    const emails=[...new Set(inviteEmails.split(/[\\n,;]+/).map(value=>value.trim().toLowerCase()).filter(Boolean))];
+    const emails=[...new Set(inviteEmails.split(/[\n,;]+/).map(value=>value.trim().toLowerCase()).filter(Boolean))];
     if(!emails.length||emails.length>5000){setError("Enter between 1 and 5,000 unique student email addresses.");return;}
     setInviting(true);setError("");setNotice("");setInviteLinks([]);
     try{
