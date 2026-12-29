@@ -129,6 +129,70 @@ export function registerInstitutionModules({
     )
     BEGIN SELECT RAISE(ABORT,'TIMETABLE_RESOURCE_OVERLAP'); END;
 
+    CREATE TRIGGER IF NOT EXISTS institution_timetable_prevent_student_overlap
+    BEFORE INSERT ON institution_timetable_entries
+    WHEN EXISTS (
+      SELECT 1
+      FROM institution_timetable_entries scheduled
+      JOIN institution_course_enrollments existing
+        ON existing.institution_id=scheduled.institution_id
+       AND existing.course_id=scheduled.course_id
+       AND existing.status='enrolled'
+      JOIN institution_course_enrollments incoming
+        ON incoming.institution_id=NEW.institution_id
+       AND incoming.course_id=NEW.course_id
+       AND incoming.student_user_id=existing.student_user_id
+       AND incoming.status='enrolled'
+      WHERE scheduled.institution_id=NEW.institution_id
+        AND scheduled.weekday=NEW.weekday
+        AND scheduled.starts_at<NEW.ends_at
+        AND scheduled.ends_at>NEW.starts_at
+    )
+    BEGIN SELECT RAISE(ABORT,'STUDENT_TIMETABLE_OVERLAP'); END;
+
+    CREATE TRIGGER IF NOT EXISTS institution_enrollment_prevent_timetable_overlap_insert
+    BEFORE INSERT ON institution_course_enrollments
+    WHEN NEW.status='enrolled' AND EXISTS (
+      SELECT 1
+      FROM institution_timetable_entries incoming
+      JOIN institution_timetable_entries existing
+        ON existing.institution_id=incoming.institution_id
+       AND existing.weekday=incoming.weekday
+       AND existing.starts_at<incoming.ends_at
+       AND existing.ends_at>incoming.starts_at
+       AND existing.course_id<>incoming.course_id
+      JOIN institution_course_enrollments enrolled
+        ON enrolled.institution_id=existing.institution_id
+       AND enrolled.course_id=existing.course_id
+       AND enrolled.student_user_id=NEW.student_user_id
+       AND enrolled.status='enrolled'
+      WHERE incoming.institution_id=NEW.institution_id
+        AND incoming.course_id=NEW.course_id
+    )
+    BEGIN SELECT RAISE(ABORT,'STUDENT_TIMETABLE_OVERLAP'); END;
+
+    CREATE TRIGGER IF NOT EXISTS institution_enrollment_prevent_timetable_overlap_update
+    BEFORE UPDATE OF institution_id,course_id,student_user_id,status ON institution_course_enrollments
+    WHEN NEW.status='enrolled' AND EXISTS (
+      SELECT 1
+      FROM institution_timetable_entries incoming
+      JOIN institution_timetable_entries existing
+        ON existing.institution_id=incoming.institution_id
+       AND existing.weekday=incoming.weekday
+       AND existing.starts_at<incoming.ends_at
+       AND existing.ends_at>incoming.starts_at
+       AND existing.course_id<>incoming.course_id
+      JOIN institution_course_enrollments enrolled
+        ON enrolled.institution_id=existing.institution_id
+       AND enrolled.course_id=existing.course_id
+       AND enrolled.student_user_id=NEW.student_user_id
+       AND enrolled.status='enrolled'
+       AND enrolled.id<>NEW.id
+      WHERE incoming.institution_id=NEW.institution_id
+        AND incoming.course_id=NEW.course_id
+    )
+    BEGIN SELECT RAISE(ABORT,'STUDENT_TIMETABLE_OVERLAP'); END;
+
     CREATE TABLE IF NOT EXISTS institution_attendance (
       id TEXT PRIMARY KEY, institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
       course_id TEXT NOT NULL REFERENCES institution_courses(id) ON DELETE CASCADE,
@@ -557,6 +621,7 @@ export function registerInstitutionModules({
     }catch(error){
       if(String(error?.message||"").includes("INVALID_INSTITUTION_STUDENT_ENROLLMENT"))return fail(res,400,"Only an active student in this institution can be enrolled.");
       if(String(error?.message||"").includes("INVALID_OR_FULL_INSTITUTION_SECTION"))return fail(res,409,"The selected section is inactive, full or does not belong to this course.");
+      if(String(error?.message||"").includes("STUDENT_TIMETABLE_OVERLAP"))return fail(res,409,"This student already has another enrolled class at the selected time.");
       if(String(error?.code||"").includes("CONSTRAINT"))return fail(res,409,"This course enrollment conflicts with an existing record.");
       next(error);
     }
@@ -598,7 +663,7 @@ export function registerInstitutionModules({
       database.prepare("INSERT INTO institution_timetable_entries(id,institution_id,course_id,weekday,starts_at,ends_at,room,staff_id,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(entryId,institutionId,courseId,weekday,startsAt,endsAt,room||null,staffId||null,req.user.id,now,now);
       audit(institutionId,req.user.id,"timetable_entry_created","timetable",entryId,{courseId,weekday,startsAt,endsAt,room,staffId:staffId||null});
       res.status(201).json({success:true,entry:{id:entryId,courseId,weekday,startsAt,endsAt,room,staffId:staffId||null}});
-    }catch(error){if(String(error?.code||"").includes("CONSTRAINT")||String(error?.message||"").includes("TIMETABLE_RESOURCE_OVERLAP"))return fail(res,409,"The selected room or faculty member already has a class during this time.");next(error);}
+    }catch(error){if(String(error?.message||"").includes("STUDENT_TIMETABLE_OVERLAP"))return fail(res,409,"An enrolled student already has another class during this time.");if(String(error?.code||"").includes("CONSTRAINT")||String(error?.message||"").includes("TIMETABLE_RESOURCE_OVERLAP"))return fail(res,409,"The selected room or faculty member already has a class during this time.");next(error);}
   });
   app.delete("/api/institutions/:institutionId/timetable/:entryId", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
     try {

@@ -37,16 +37,19 @@ test("weekly timetable persists, rejects overlaps, enforces tenant roles and rec
  const {db,request}=await setup(t);
  let r=await request("admin","/api/institutions/college/courses",{method:"POST",body:JSON.stringify({courseCode:"CS101",title:"Computer Science",academicYear:"2026-2027"})});
  assert.equal(r.status,201);const course=(await r.json()).course;
+ r=await request("admin","/api/institutions/college/courses",{method:"POST",body:JSON.stringify({courseCode:"MATH102",title:"Mathematics",academicYear:"2026-2027"})});
+ assert.equal(r.status,201);const otherCourse=(await r.json()).course;
  r=await request("admin","/api/institutions/college/enrollments",{method:"POST",body:JSON.stringify({courseId:course.id,studentUserId:"student"})});assert.equal(r.status,201);
+ r=await request("admin","/api/institutions/college/enrollments",{method:"POST",body:JSON.stringify({courseId:otherCourse.id,studentUserId:"student2"})});assert.equal(r.status,201);
  r=await request("admin","/api/institutions/college/timetable",{method:"POST",body:JSON.stringify({courseId:course.id,weekday:1,startsAt:"09:00",endsAt:"10:00",room:"A-101"})});
  assert.equal(r.status,201);const entry=(await r.json()).entry;
  r=await request("admin","/api/institutions/college/timetable",{method:"POST",body:JSON.stringify({courseId:course.id,weekday:1,startsAt:"09:30",endsAt:"10:30",room:"A-101"})});
  assert.equal(r.status,409);
- r=await request("admin","/api/institutions/college/timetable",{method:"POST",body:JSON.stringify({courseId:course.id,weekday:1,startsAt:"09:30",endsAt:"10:30",room:"B-202"})});assert.equal(r.status,201);
- r=await request("student","/api/institutions/college/timetable");assert.equal(r.status,200);const rows=(await r.json()).entries;assert.equal(rows.length,2);assert.equal(rows[0].room,"A-101");
- r=await request("student2","/api/institutions/college/timetable");assert.equal(r.status,200);assert.equal((await r.json()).entries.length,0);
+ r=await request("admin","/api/institutions/college/timetable",{method:"POST",body:JSON.stringify({courseId:otherCourse.id,weekday:1,startsAt:"09:30",endsAt:"10:30",room:"B-202"})});assert.equal(r.status,201);
+ r=await request("student","/api/institutions/college/timetable");assert.equal(r.status,200);const rows=(await r.json()).entries;assert.equal(rows.length,1);assert.equal(rows[0].room,"A-101");
+ r=await request("student2","/api/institutions/college/timetable");assert.equal(r.status,200);assert.equal((await r.json()).entries.length,1);
  r=await request("student","/api/institutions/college/courses");assert.equal(r.status,200);assert.equal((await r.json()).courses.length,1);
- r=await request("student2","/api/institutions/college/courses");assert.equal(r.status,200);assert.equal((await r.json()).courses.length,0);
+ r=await request("student2","/api/institutions/college/courses");assert.equal(r.status,200);assert.equal((await r.json()).courses.length,1);
  r=await request("other","/api/institutions/college/timetable");assert.equal(r.status,403);
  r=await request("student",`/api/institutions/college/timetable/${entry.id}`,{method:"DELETE"});assert.equal(r.status,403);
  r=await request("admin",`/api/institutions/college/timetable/${entry.id}`,{method:"DELETE"});assert.equal(r.status,200);
@@ -159,4 +162,28 @@ test("bulk course attendance saves the full roster atomically with tenant and en
  assert.equal(r.status,400,"duplicate student rows must be rejected");
  r=await request("other",`/api/institutions/college/courses/${course.id}/attendance/roster?date=2026-12-29`);assert.equal(r.status,403);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE entity_type='attendance' AND json_extract(details_json,'$.source')='bulk'").get().n,2);
+});
+
+test("timetable prevents overlapping classes for enrolled students and rejects conflicting later enrollments",async t=>{
+ const {request}=await setup(t);
+ const createCourse=async(code,title)=>{
+  const response=await request("admin","/api/institutions/college/courses",{method:"POST",body:JSON.stringify({courseCode:code,title,academicYear:"2026-2027"})});
+  assert.equal(response.status,201);return (await response.json()).course;
+ };
+ const math=await createCourse("MATH101","Mathematics");
+ const physics=await createCourse("PHY101","Physics");
+ const chemistry=await createCourse("CHEM101","Chemistry");
+ const biology=await createCourse("BIO101","Biology");
+ let r=await request("admin","/api/institutions/college/enrollments",{method:"POST",body:JSON.stringify({courseId:math.id,studentUserId:"student"})});assert.equal(r.status,201);
+ r=await request("admin","/api/institutions/college/enrollments",{method:"POST",body:JSON.stringify({courseId:chemistry.id,studentUserId:"student"})});assert.equal(r.status,201);
+ r=await request("admin","/api/institutions/college/enrollments",{method:"POST",body:JSON.stringify({courseId:physics.id,studentUserId:"student2"})});assert.equal(r.status,201);
+ r=await request("admin","/api/institutions/college/timetable",{method:"POST",body:JSON.stringify({courseId:math.id,weekday:1,startsAt:"09:00",endsAt:"10:00",room:"A-101"})});assert.equal(r.status,201);
+ r=await request("admin","/api/institutions/college/timetable",{method:"POST",body:JSON.stringify({courseId:physics.id,weekday:1,startsAt:"09:30",endsAt:"10:30",room:"B-202"})});assert.equal(r.status,201,"The same schedule is valid for a different student.");
+ r=await request("admin","/api/institutions/college/timetable",{method:"POST",body:JSON.stringify({courseId:chemistry.id,weekday:1,startsAt:"09:30",endsAt:"10:30",room:"C-303"})});
+ assert.equal(r.status,409,"A student must not be scheduled into two overlapping classes.");
+ r=await request("admin","/api/institutions/college/timetable",{method:"POST",body:JSON.stringify({courseId:biology.id,weekday:1,startsAt:"09:30",endsAt:"10:30",room:"D-404"})});assert.equal(r.status,201);
+ r=await request("admin","/api/institutions/college/enrollments",{method:"POST",body:JSON.stringify({courseId:biology.id,studentUserId:"student"})});
+ assert.equal(r.status,409,"Enrolling a student after timetable publication must also reject a conflict.");
+ r=await request("admin","/api/institutions/college/timetable",{method:"POST",body:JSON.stringify({courseId:math.id,weekday:1,startsAt:"10:00",endsAt:"11:00",room:"A-101"})});
+ assert.equal(r.status,201,"Back-to-back classes do not overlap.");
 });
