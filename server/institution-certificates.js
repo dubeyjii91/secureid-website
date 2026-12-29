@@ -1,8 +1,10 @@
 import crypto from "node:crypto";
+import { createInstitutionCertificateAuditRepository } from "./repositories/institution-certificate-audit-repository.js";
 const id=()=>crypto.randomUUID(),now=()=>new Date().toISOString(),clean=(v,n=300)=>String(v??"").trim().slice(0,n),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fail=(res,s,m)=>res.status(s).json({success:false,message:m});
 export function registerInstitutionCertificates({app,database,requireAuth,requireMfaProduction,enforceSameOrigin,getInstitutionMembership,hasInstitutionFeature}){
  database.exec(`
+ CREATE TABLE IF NOT EXISTS institution_certificate_audit(id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,actor_user_id TEXT NOT NULL REFERENCES users(id),action TEXT NOT NULL,entity_id TEXT,details_json TEXT NOT NULL,created_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS institution_certificate_requests(
   id TEXT PRIMARY KEY,institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
   student_user_id TEXT NOT NULL REFERENCES users(id),certificate_type TEXT NOT NULL CHECK(certificate_type IN ('bonafide','character','transfer','fee_clearance')),
@@ -18,6 +20,9 @@ export function registerInstitutionCertificates({app,database,requireAuth,requir
  );
  CREATE INDEX IF NOT EXISTS idx_cert_requests_queue ON institution_certificate_requests(institution_id,status,requested_at);
  `);
+ const auditRepository=createInstitutionCertificateAuditRepository(database);
+ function audit(i,u,a,e,d={}){auditRepository.append({institutionId:i,actorUserId:u,action:a,entityId:e||null,details:d,createdAt:now()});}
+ function atomic(work){database.exec("BEGIN IMMEDIATE");try{const result=work();database.exec("COMMIT");return result;}catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}}
  function member(req,res,i,roles){const m=getInstitutionMembership(req.user.id,i);if(!m||m.status!=="active"||!roles.includes(m.role)){fail(res,403,"Your institution role does not allow this certificate action.");return null;}if(!hasInstitutionFeature(i,"student_management")){fail(res,403,"Student services are not enabled.");return null;}return m;}
  function typeName(t){return ({bonafide:"Bonafide Certificate",character:"Character Certificate",transfer:"Transfer Certificate",fee_clearance:"Fee Clearance Certificate"})[t]||"Certificate";}
  app.get("/api/institutions/:institutionId/certificates",requireAuth,requireMfaProduction,(req,res,next)=>{try{
@@ -29,14 +34,14 @@ export function registerInstitutionCertificates({app,database,requireAuth,requir
   const i=clean(req.params.institutionId,128);if(!member(req,res,i,["student"]))return;
   const type=clean(req.body?.certificateType,30),name=clean(req.body?.studentName,120),number=clean(req.body?.studentNumber,60),purpose=clean(req.body?.purpose,300);
   if(!["bonafide","character","transfer","fee_clearance"].includes(type)||name.length<2||number.length<2||purpose.length<5)return fail(res,400,"Enter a valid certificate type, student name, student number and purpose.");
-  const requestId=id(),ts=now();database.prepare("INSERT INTO institution_certificate_requests(id,institution_id,student_user_id,certificate_type,student_name,student_number,purpose,requested_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").run(requestId,i,req.user.id,type,name,number,purpose,ts,ts);
+  const requestId=id(),ts=now();atomic(()=>{database.prepare("INSERT INTO institution_certificate_requests(id,institution_id,student_user_id,certificate_type,student_name,student_number,purpose,requested_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").run(requestId,i,req.user.id,type,name,number,purpose,ts,ts);audit(i,req.user.id,"certificate_requested",requestId,{type,purpose});});
   return res.status(201).json({success:true,request:{id:requestId,certificateType:type,status:"pending",requestedAt:ts}});
  }catch(e){next(e);}});
  app.patch("/api/institutions/:institutionId/certificates/:requestId",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128),requestId=clean(req.params.requestId,128);if(!member(req,res,i,["institution_admin","reviewer"]))return;
   const status=clean(req.body?.status,20),note=clean(req.body?.reviewNote,1000);if(!["approved","rejected"].includes(status))return fail(res,400,"Choose approve or reject.");if(status==="rejected"&&note.length<5)return fail(res,400,"Add a reason for rejection.");
   const row=database.prepare("SELECT status FROM institution_certificate_requests WHERE id=? AND institution_id=?").get(requestId,i);if(!row)return fail(res,404,"Certificate request not found.");if(row.status!=="pending")return fail(res,409,"Only pending requests can be reviewed.");
-  const ts=now();database.prepare("UPDATE institution_certificate_requests SET status=?,updated_at=?,reviewed_by=?,review_note=? WHERE id=? AND institution_id=? AND status='pending'").run(status,ts,req.user.id,note||null,requestId,i);
+  const ts=now(),changed=atomic(()=>{const result=database.prepare("UPDATE institution_certificate_requests SET status=?,updated_at=?,reviewed_by=?,review_note=? WHERE id=? AND institution_id=? AND status='pending'").run(status,ts,req.user.id,note||null,requestId,i);if(result.changes)audit(i,req.user.id,"certificate_"+status,requestId,{note});return result;});if(!changed.changes)return fail(res,409,"Request status changed; reload before reviewing.");
   return res.json({success:true,status});
  }catch(e){next(e);}});
  app.post("/api/institutions/:institutionId/certificates/:requestId/issue",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{try{
@@ -45,7 +50,7 @@ export function registerInstitutionCertificates({app,database,requireAuth,requir
   const institution=database.prepare("SELECT name FROM institutions WHERE id=?").get(i);const ts=now(),serial="SID-"+new Date().getUTCFullYear()+"-"+crypto.randomBytes(5).toString("hex").toUpperCase(),token=crypto.randomBytes(32).toString("base64url"),hash=crypto.createHash("sha256").update(token).digest("hex"),certificateId=id();
   database.exec("BEGIN IMMEDIATE");try{
    const changed=database.prepare("UPDATE institution_certificate_requests SET status='issued',updated_at=? WHERE id=? AND institution_id=? AND status='approved'").run(ts,requestId,i);if(!changed.changes){database.exec("ROLLBACK");return fail(res,409,"Request status changed; reload before issuing.");}
-   database.prepare("INSERT INTO institution_certificates(id,institution_id,request_id,student_user_id,certificate_type,serial_number,verification_token_hash,student_name,student_number,purpose,issued_by,issued_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(certificateId,i,requestId,row.student_user_id,row.certificate_type,serial,hash,row.student_name,row.student_number,row.purpose,req.user.id,ts);
+   database.prepare("INSERT INTO institution_certificates(id,institution_id,request_id,student_user_id,certificate_type,serial_number,verification_token_hash,student_name,student_number,purpose,issued_by,issued_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(certificateId,i,requestId,row.student_user_id,row.certificate_type,serial,hash,row.student_name,row.student_number,row.purpose,req.user.id,ts);audit(i,req.user.id,"certificate_issued",certificateId,{requestId,serialNumber:serial});
    database.exec("COMMIT");
   }catch(e){try{database.exec("ROLLBACK");}catch{}throw e;}
   return res.status(201).json({success:true,certificate:{id:certificateId,serialNumber:serial,verificationToken:token,verificationPath:"/verify-certificate#"+token,issuedAt:ts,institutionName:institution?.name}});
@@ -67,6 +72,6 @@ export function registerInstitutionCertificates({app,database,requireAuth,requir
  app.post("/api/institutions/:institutionId/certificates/:certificateId/revoke",enforceSameOrigin,requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128),cid=clean(req.params.certificateId,128);if(!member(req,res,i,["institution_admin"]))return;
   const reason=clean(req.body?.reason,500);if(reason.length<5)return fail(res,400,"A revocation reason is required.");
-  const changed=database.prepare("UPDATE institution_certificates SET revoked_at=?,revocation_reason=? WHERE id=? AND institution_id=? AND revoked_at IS NULL").run(now(),reason,cid,i);if(!changed.changes)return fail(res,404,"Active certificate not found.");return res.json({success:true,revoked:true});
+  const changed=atomic(()=>{const result=database.prepare("UPDATE institution_certificates SET revoked_at=?,revocation_reason=? WHERE id=? AND institution_id=? AND revoked_at IS NULL").run(now(),reason,cid,i);if(result.changes)audit(i,req.user.id,"certificate_revoked",cid,{reason});return result;});if(!changed.changes)return fail(res,404,"Active certificate not found.");return res.json({success:true,revoked:true});
  }catch(e){next(e);}});
 }
