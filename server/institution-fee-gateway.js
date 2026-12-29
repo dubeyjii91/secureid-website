@@ -19,7 +19,6 @@ export function registerInstitutionFeeGateway({app,database,requireAuth,requireM
    const invoice=database.prepare("SELECT id,student_user_id AS studentUserId,amount_paise AS amountPaise,status FROM institution_fee_invoices WHERE id=? AND institution_id=?").get(invoiceId,i);
    if(!invoice||invoice.status==="cancelled")return fail(res,404,"Invoice not found or cancelled.");
    if(m.role==="student"&&invoice.studentUserId!==req.user.id)return fail(res,403,"You can only pay your own invoice.");
-   if(invoice.status==="paid")return fail(res,409,"This invoice is already paid.");
    const grossPaid=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_payments WHERE invoice_id=? AND institution_id=?").get(invoiceId,i).n);
    const refunded=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_refund_requests WHERE invoice_id=? AND institution_id=? AND status='recorded'").get(invoiceId,i).n);
    const waived=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_waivers WHERE invoice_id=? AND institution_id=? AND status='approved'").get(invoiceId,i).n);
