@@ -180,15 +180,22 @@ export async function readEncryptedDocument(localPath, env = process.env, fetchI
 export async function deleteEncryptedDocument(localPath, env = process.env, fetchImpl = fetch) {
   const safePath = assertLocalDocumentPath(localPath, env);
   const config = storageConfig(env);
+  let objectDeleted = false;
+
+  // Delete the remote copy first. If the request fails, keep the local
+  // encrypted copy intact so the caller can safely retry instead of leaving
+  // an orphaned object that is no longer discoverable from the database.
+  if (config.enabled) {
+    const response = await objectRequest(config, "DELETE", objectKeyFor(safePath), Buffer.alloc(0), fetchImpl);
+    if (!response.ok && response.status !== 404) {
+      throw new Error("Encrypted object-storage delete failed with HTTP " + response.status + ".");
+    }
+    objectDeleted = response.status !== 404;
+  }
+
   let localDeleted = false;
   try { rmSync(safePath); localDeleted = true; }
   catch (error) { if (error?.code !== "ENOENT") throw error; }
-  let objectDeleted = false;
-  if (config.enabled) {
-    const response = await objectRequest(config, "DELETE", objectKeyFor(safePath), Buffer.alloc(0), fetchImpl);
-    if (!response.ok && response.status !== 404) throw new Error("Encrypted object-storage delete failed with HTTP " + response.status + ".");
-    objectDeleted = response.status !== 404;
-  }
   return objectDeleted || localDeleted;
 }
 
