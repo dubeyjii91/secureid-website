@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "./api.js";
+import HostelServices from "./HostelServices.jsx";
 
 const currentYear = new Date().getFullYear();
 const initialForm = {
@@ -376,6 +377,7 @@ export default function HostelManagement() {
         </article>)}
       </div>}
     </>}
+    <HostelServices memberships={activeMemberships}/>
     {error && <p className="collegeAlert error" role="alert">{error}</p>}
     {message && <p className="collegeAlert" role="status">{message}</p>}
   </section>;

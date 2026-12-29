@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
-import { allocateHostelBed, createHostelBuilding, createHostelRoom, getHostelInventory, getHostelReviewQueue, getMyHostelApplications, listInstitutionMemberships, reviewHostelApplication, submitHostelApplication, type HostelApplicationMobile, type HostelRoomMobile, type InstitutionMembership } from "../src/api";
+import { allocateHostelBed, createHostelBuilding, createHostelRoom, getHostelInventory, getHostelReviewQueue, getMyHostelApplications, getHostelMaintenance, submitHostelMaintenance, listInstitutionMemberships, reviewHostelApplication, submitHostelApplication, type HostelMaintenanceMobile, type HostelApplicationMobile, type HostelRoomMobile, type InstitutionMembership } from "../src/api";
 
 const year=new Date().getFullYear();
 export default function HostelScreen(){
@@ -12,6 +12,11 @@ export default function HostelScreen(){
  const [institutionId,setInstitutionId]=useState("");
  const [role,setRole]=useState("");
  const [mine,setMine]=useState<HostelApplicationMobile[]>([]);
+ const [maintenance,setMaintenance]=useState<HostelMaintenanceMobile[]>([]);
+ const [canSubmitMaintenance,setCanSubmitMaintenance]=useState(false);
+ const [maintenanceCategory,setMaintenanceCategory]=useState("plumbing");
+ const [maintenancePriority,setMaintenancePriority]=useState<"low"|"normal"|"high"|"urgent">("normal");
+ const [maintenanceDescription,setMaintenanceDescription]=useState("");
  const [queue,setQueue]=useState<HostelApplicationMobile[]>([]);
  const [rooms,setRooms]=useState<HostelRoomMobile[]>([]);
  const [buildings,setBuildings]=useState<Array<{id:string;name:string}>>([]);
@@ -28,6 +33,7 @@ export default function HostelScreen(){
    if(!chosen){setInstitutionId("");setMine([]);setQueue([]);setRooms([]);setBuildings([]);return;}
    setInstitutionId(chosen.institutionId);setRole(chosen.role);
    const mineData=await getMyHostelApplications();setMine((mineData.applications||[]).filter(x=>x.institutionId===chosen.institutionId));
+   const maintenanceData=await getHostelMaintenance(chosen.institutionId);setMaintenance(maintenanceData.requests||[]);setCanSubmitMaintenance(!!maintenanceData.canSubmit);
    const inventory=await getHostelInventory(chosen.institutionId);setRooms(inventory.rooms||[]);setBuildings(inventory.buildings||[]);
    if(["reviewer","institution_admin","warden","read_only"].includes(chosen.role)){try{const reviews=await getHostelReviewQueue(chosen.institutionId);setQueue(reviews.applications||[]);}catch{setQueue([]);}}
    else setQueue([]);
@@ -37,6 +43,7 @@ export default function HostelScreen(){
  useEffect(()=>{void load(false,"");},[]);
  const isStudent=role==="student";const canReview=["reviewer","institution_admin","warden"].includes(role);const canManage=["institution_admin","warden"].includes(role);
  async function act(fn:()=>Promise<any>,success:string){setBusy(true);setError("");setMessage("");try{await fn();setMessage(success);await load(true,institutionId);}catch(e:any){setError(e?.message||"Hostel action failed.");}finally{setBusy(false);}}
+ async function submitMaintenance(){if(maintenanceDescription.trim().length<10){setError("Describe the issue in at least 10 characters.");return;}await act(()=>submitHostelMaintenance({institutionId,category:maintenanceCategory,priority:maintenancePriority,description:maintenanceDescription.trim()}),"Maintenance request submitted to the warden.");setMaintenanceDescription("");}
  async function apply(){if(!consent){setError("Confirm consent before submitting the hostel application.");return;}await act(()=>submitHostelApplication({institutionId,academicYear,stayType,roomPreference,studentNote,consent:true}),"Hostel application submitted.");setConsent(false);setStudentNote("");}
  async function createBuilding(){if(buildingName.trim().length<2){setError("Enter a building name with at least two characters.");return;}await act(()=>createHostelBuilding(institutionId,buildingName.trim()),"Hostel building added.");setBuildingName("");}
  async function createRoom(){if(!roomDraft.buildingId||!roomDraft.roomNumber.trim()){setError("Choose a building and enter a room number.");return;}await act(()=>createHostelRoom(institutionId,{buildingId:roomDraft.buildingId,roomNumber:roomDraft.roomNumber.trim(),roomType:roomDraft.roomType,capacity:Number(roomDraft.capacity),manualOccupiedBeds:Number(roomDraft.manualOccupiedBeds)}),"Room added to hostel inventory.");setRoomDraft(x=>({...x,roomNumber:""}));}
@@ -55,6 +62,13 @@ export default function HostelScreen(){
    <Pressable onPress={()=>setConsent(x=>!x)} style={styles.consent}><Ionicons name={consent?"checkbox":"square-outline"} size={20} color={consent?colors.accent:colors.muted}/><Text style={styles.muted}>I consent to send this hostel application to my institution.</Text></Pressable>
    <Pressable disabled={busy} onPress={apply} style={styles.primary}><Text style={styles.primaryText}>{busy?"Submitting…":"Submit application"}</Text></Pressable>
   </View>:null}
+  {!loading&&isStudent&&canSubmitMaintenance?<View style={styles.card}><Text style={styles.heading}>Report a maintenance issue</Text><Text style={styles.muted}>Submit a room repair, safety or facility request directly to the hostel warden.</Text>
+   <Text style={styles.label}>Category</Text><View style={styles.chips}>{(["electrical","plumbing","cleaning","furniture","security","internet","other"] as const).map(x=><Pressable key={x} onPress={()=>setMaintenanceCategory(x)} style={[styles.chip,maintenanceCategory===x&&styles.chipOn]}><Text style={styles.chipText}>{x}</Text></Pressable>)}</View>
+   <Text style={styles.label}>Priority</Text><View style={styles.chips}>{(["low","normal","high","urgent"] as const).map(x=><Pressable key={x} onPress={()=>setMaintenancePriority(x)} style={[styles.chip,maintenancePriority===x&&styles.chipOn]}><Text style={styles.chipText}>{x}</Text></Pressable>)}</View>
+   <TextInput style={[styles.input,styles.multiline]} value={maintenanceDescription} onChangeText={setMaintenanceDescription} placeholder="Describe the problem and its location…" placeholderTextColor={colors.muted} multiline maxLength={1200}/>
+   <Pressable disabled={busy||maintenanceDescription.trim().length<10} onPress={submitMaintenance} style={styles.primary}><Text style={styles.primaryText}>{busy?"Submitting…":"Submit maintenance request"}</Text></Pressable>
+  </View>:null}
+  {!loading&&isStudent?<View style={styles.card}><Text style={styles.heading}>My maintenance requests</Text>{maintenance.length?maintenance.map(item=><View key={item.id} style={styles.application}><View style={styles.row}><Text style={styles.heading}>{item.category} · {item.priority}</Text><Text style={styles.status}>{item.status.replaceAll("_"," ")}</Text></View><Text style={styles.muted}>{item.buildingName} · Room {item.roomNumber}</Text><Text style={styles.muted}>{item.description}</Text>{item.reviewNote?<Text style={styles.review}>Warden update: {item.reviewNote}</Text>:null}</View>):<Text style={styles.muted}>No maintenance requests yet.</Text>}</View>:null}
   {!loading&&canManage?<View style={styles.card}><Text style={styles.heading}>Hostel inventory</Text><Text style={styles.label}>Buildings</Text>{buildings.map(x=><Text key={x.id} style={styles.muted}>• {x.name}</Text>)}<TextInput style={styles.input} value={buildingName} onChangeText={setBuildingName} placeholder="New building name" placeholderTextColor={colors.muted}/><Pressable disabled={busy} onPress={createBuilding} style={styles.secondary}><Text style={styles.secondaryText}>Add building</Text></Pressable>
    <Text style={styles.label}>Add room</Text><View style={styles.chips}>{buildings.map(x=><Pressable key={x.id} onPress={()=>setRoomDraft(v=>({...v,buildingId:x.id}))} style={[styles.chip,roomDraft.buildingId===x.id&&styles.chipOn]}><Text style={styles.chipText}>{x.name}</Text></Pressable>)}</View>
    <TextInput style={styles.input} value={roomDraft.roomNumber} onChangeText={roomNumber=>setRoomDraft(v=>({...v,roomNumber}))} placeholder="Room number" placeholderTextColor={colors.muted}/>

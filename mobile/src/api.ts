@@ -834,6 +834,9 @@ export async function submitHostelApplication(payload:{institutionId:string;acad
 export async function reviewHostelApplication(id:string,status:"approved"|"rejected"|"needs_correction",reviewNote:string){return request<{success:boolean}>(`/api/institutions/hostel-applications/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({status,reviewNote})});}
 export async function allocateHostelBed(id:string,roomId:string){return request<{success:boolean}>(`/api/institutions/hostel-applications/${encodeURIComponent(id)}/allocation`,{method:"POST",body:JSON.stringify({roomId})});}
 
+export type HostelMaintenanceMobile={id:string;institutionId:string;studentUserId:string;studentEmail:string;roomNumber:string;buildingName:string;category:string;description:string;priority:string;status:string;reviewNote?:string;createdAt:string;resolvedAt?:string|null};
+export async function getHostelMaintenance(institutionId:string){return request<{success:boolean;requests:HostelMaintenanceMobile[];canSubmit?:boolean}>(`/api/institutions/hostel-maintenance?institutionId=${encodeURIComponent(institutionId)}`);}
+export async function submitHostelMaintenance(payload:{institutionId:string;category:string;priority:"low"|"normal"|"high"|"urgent";description:string}){return request<{success:boolean;request:HostelMaintenanceMobile}>("/api/institutions/hostel-maintenance",{method:"POST",body:JSON.stringify(payload)});}
 export async function createHostelBuilding(institutionId:string,name:string){return request<{success:boolean}>("/api/institutions/hostel-buildings",{method:"POST",body:JSON.stringify({institutionId,name})});}
 export async function createHostelRoom(institutionId:string,room:{buildingId:string;roomNumber:string;roomType:"single"|"shared"|"dormitory";capacity:number;manualOccupiedBeds:number}){return request<{success:boolean}>("/api/institutions/hostel-rooms",{method:"POST",body:JSON.stringify({...room,institutionId})});}
 
