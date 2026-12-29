@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { rateLimit } from "express-rate-limit";
+import { createInstitutionSchoolPostsAuditRepository } from "./repositories/institution-school-posts-audit-repository.js";
 
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -87,9 +88,9 @@ export function registerInstitutionSchoolPosts({ app, database, requireAuth, req
     return { title, subject, classLabel, body: content, dueAt: dueAt || null, audience };
   }
 
+  const auditRepository = createInstitutionSchoolPostsAuditRepository(database);
   function audit(institutionId, postId, actorUserId, action) {
-    database.prepare("INSERT INTO institution_school_posts_audit(id,institution_id,post_id,actor_user_id,action,created_at) VALUES(?,?,?,?,?,?)")
-      .run(id(), institutionId, postId, actorUserId, action, now());
+    return auditRepository.append({ institutionId, postId, actorUserId, action, createdAt: now() });
   }
 
   app.get("/api/institutions/:institutionId/school-posts", schoolPostsReadLimiter, requireAuth, requireMfaProduction, (req, res, next) => {
