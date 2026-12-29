@@ -9,6 +9,6 @@ export function createInstitutionGrievanceAuditRepository(database,{id=makeId}={
  const statement=()=>insert??=database.prepare("INSERT INTO institution_grievance_audit(id,institution_id,grievance_id,actor_user_id,action,details_json,created_at) VALUES(?,?,?,?,?,?,?)");
  return Object.freeze({append(event){
   if(!event?.institutionId||!event?.actorUserId||!event?.action||!event?.createdAt)throw new TypeError("Grievance audit events require institution, actor, action and timestamp fields.");
-  return statement().run(id(),event.institutionId,event.grievanceId,event.actorUserId,event.action,event.details,event.createdAt);
+  return statement().run(id(),event.institutionId,event.grievanceId,event.actorUserId,event.action,JSON.stringify(event.details??{}),event.createdAt);
  }});
 }
