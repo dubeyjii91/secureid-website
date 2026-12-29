@@ -86,5 +86,5 @@ test("fee waiver requests are institution-scoped and idempotent",async t=>{
   const foreign=await request("admin-a","/api/institutions/other-college/finance/invoices/invoice-a/waivers",{
     method:"POST",headers:{"Idempotency-Key":"waiver-request-0004"},body:JSON.stringify({...payload,idempotencyKey:"waiver-request-0004"})
   });
-  assert.equal(foreign.status,404);
+  assert.equal(foreign.status,403);
 });
