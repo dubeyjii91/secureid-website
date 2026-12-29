@@ -3552,7 +3552,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
         ORDER BY CASE m.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,m.created_at DESC LIMIT 300`)
         .all(...(isStudent?[institutionId,req.user.id]:[institutionId]));
       const canSubmit=isStudent&&Boolean(database.prepare(`SELECT 1 FROM hostel_bed_allocations a JOIN hostel_applications h ON h.id=a.application_id
-        WHERE a.institution_id=? AND h.student_user_id=? AND a.status='allocated' LIMIT 1`).get(institutionId,req.user.id));
+        WHERE a.institution_id=? AND h.student_user_id=? AND a.status='allocated' AND a.checked_out_at IS NULL LIMIT 1`).get(institutionId,req.user.id));
       res.setHeader("Cache-Control","private, no-store");res.json({success:true,requests,canSubmit,canManage:["institution_admin","warden"].includes(member.role)});
     }catch(error){next(error);}
   });
@@ -3570,7 +3570,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
       try{
         allocation=database.prepare(`SELECT a.id AS allocationId,a.application_id AS applicationId,a.room_id AS roomId
           FROM hostel_bed_allocations a JOIN hostel_applications h ON h.id=a.application_id
-          WHERE a.institution_id=? AND h.student_user_id=? AND a.status='allocated'
+          WHERE a.institution_id=? AND h.student_user_id=? AND a.status='allocated' AND a.checked_out_at IS NULL
           ORDER BY a.updated_at DESC LIMIT 1`).get(institutionId,req.user.id);
         if(!allocation){database.exec("ROLLBACK");return res.status(409).json({success:false,message:"An active hostel bed allocation is required to submit a maintenance request."});}
         database.prepare(`INSERT INTO hostel_maintenance_requests(id,institution_id,application_id,allocation_id,room_id,student_user_id,category,description,priority,status,created_at,updated_at)
