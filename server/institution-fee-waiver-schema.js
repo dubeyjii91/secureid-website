@@ -33,6 +33,7 @@ export function ensureInstitutionFeeWaiverSchema(database){
       status TEXT NOT NULL DEFAULT 'requested' CHECK(status IN ('requested','approved','rejected')),
       idempotency_key TEXT NOT NULL,
       requested_by TEXT NOT NULL REFERENCES users(id),
+      scholarship_application_id TEXT,
       reviewed_by TEXT REFERENCES users(id),
       review_note TEXT,
       requested_at TEXT NOT NULL,
@@ -54,4 +55,8 @@ export function ensureInstitutionFeeWaiverSchema(database){
     );
     CREATE INDEX IF NOT EXISTS idx_fee_waiver_audit_waiver ON institution_fee_waiver_audit(waiver_id,created_at);
   `);
+  const waiverColumns=database.prepare("PRAGMA table_info(institution_fee_waivers)").all();
+  if(!waiverColumns.some(column=>column.name==="scholarship_application_id"))
+    database.exec("ALTER TABLE institution_fee_waivers ADD COLUMN scholarship_application_id TEXT");
+  database.exec("CREATE INDEX IF NOT EXISTS idx_fee_waivers_scholarship ON institution_fee_waivers(scholarship_application_id,status)");
 }

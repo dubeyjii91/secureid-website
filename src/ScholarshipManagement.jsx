@@ -11,6 +11,8 @@ export default function ScholarshipManagement() {
   const [programForm, setProgramForm] = useState(initialProgram);
   const [applicationDraft, setApplicationDraft] = useState({ programId: "", academicYear: yearNow + "-" + (yearNow + 1), studentNote: "", documentIds: [] });
   const [reviewNotes, setReviewNotes] = useState({});
+  const [awardInvoiceSelection, setAwardInvoiceSelection] = useState({});
+  const [awardAmountDraft, setAwardAmountDraft] = useState({});
   const [auditHistory, setAuditHistory] = useState({});
   const [documentPreviews, setDocumentPreviews] = useState({});
   const [previewLoading, setPreviewLoading] = useState({});
@@ -31,7 +33,10 @@ export default function ScholarshipManagement() {
       const data = await Promise.all(institutionIds.map(async institutionId => {
         const workspace = await api("/api/institutions/scholarship-workspace?institutionId=" + encodeURIComponent(institutionId), { cache: "no-store" });
         const membership = active.find(item => item.institutionId === institutionId);
-        return { ...workspace, institutionId, institutionName: membership?.institutionName || "Institution" };
+        const finance = membership?.role === "institution_admin"
+          ? await api("/api/institutions/" + encodeURIComponent(institutionId) + "/finance", { cache: "no-store" }).catch(() => ({ invoices: [] }))
+          : { invoices: [] };
+        return { ...workspace, financeInvoices: finance.invoices || [], institutionId, institutionName: membership?.institutionName || "Institution" };
       }));
       setWorkspaces(data);
       const studentMemberships = active.filter(item => item.role === "student");
@@ -54,7 +59,7 @@ export default function ScholarshipManagement() {
   const reviewers = memberships.filter(item => ["reviewer", "institution_admin", "read_only"].includes(item.role));
   const admins = memberships.filter(item => item.role === "institution_admin");
   const programs = workspaces.flatMap(workspace => (workspace.programs || []).map(program => ({ ...program, institutionName: workspace.institutionName, institutionId: workspace.institutionId })));
-  const applications = workspaces.flatMap(workspace => (workspace.applications || []).map(application => ({ ...application, institutionName: workspace.institutionName, institutionId: workspace.institutionId, membershipRole: workspace.membershipRole })));
+  const applications = workspaces.flatMap(workspace => (workspace.applications || []).map(application => ({ ...application, financeInvoices: workspace.financeInvoices || [], institutionName: workspace.institutionName, institutionId: workspace.institutionId, membershipRole: workspace.membershipRole })));
 
   async function createProgram(event) {
     event.preventDefault();
@@ -132,6 +137,27 @@ export default function ScholarshipManagement() {
       const data = await api("/api/institutions/scholarship-applications/" + encodeURIComponent(applicationId) + "/audit", { cache: "no-store" });
       setAuditHistory(current => ({ ...current, [applicationId]: data.audit || [] }));
     } catch (err) { setError(err.message || "Scholarship audit history could not be loaded."); }
+  }
+
+  async function requestScholarshipFeeWaiver(application) {
+    const invoiceId = awardInvoiceSelection[application.id] || "";
+    const amountPaise = Math.round(Number(awardAmountDraft[application.id]) * 100);
+    if (!invoiceId || !Number.isSafeInteger(amountPaise) || amountPaise < 1) {
+      setError("Choose the student's invoice and enter the scholarship amount to allocate.");
+      return;
+    }
+    setSaving(true); setError(""); setMessage("");
+    const idempotencyKey = crypto.randomUUID();
+    try {
+      await api("/api/institutions/scholarship-applications/" + encodeURIComponent(application.id) + "/fee-waivers", {
+        method: "POST", headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify({ invoiceId, amountPaise, idempotencyKey })
+      });
+      setMessage("Scholarship amount allocated as a pending fee-waiver request. A different institution administrator must approve it.");
+      setAwardAmountDraft(value => ({ ...value, [application.id]: "" }));
+      await load();
+    } catch (err) { setError(err.message || "Scholarship amount could not be allocated to the invoice."); }
+    finally { setSaving(false); }
   }
 
   async function withdraw(applicationId) {
@@ -234,6 +260,19 @@ export default function ScholarshipManagement() {
             <small className="collegePrivacyNote">View-only preview is available only to authorized reviewers while this application is under review. Each successful access is audited; files are not exposed as permanent download links.</small>
           </div>}
           {application.reviewNote && <p>Reviewer note: {application.reviewNote}</p>}
+          {application.status === "approved" && admins.some(item => item.institutionId === application.institutionId) && <section className="collegeRequestList">
+            <strong>Scholarship fee allocation</strong>
+            <small>Program award ₹{(application.awardAmountPaise / 100).toFixed(2)} · Allocated ₹{((application.feeWaiverCommittedPaise || 0) / 100).toFixed(2)} · Approved ₹{((application.feeWaiverApprovedPaise || 0) / 100).toFixed(2)} · Pending approval ₹{((application.feeWaiverPendingPaise || 0) / 100).toFixed(2)}</small>
+            {(application.awardAmountPaise - (application.feeWaiverCommittedPaise || 0)) > 0 && <>
+              <label>Student invoice<select value={awardInvoiceSelection[application.id] || ""} onChange={event => setAwardInvoiceSelection(current => ({ ...current, [application.id]: event.target.value }))}>
+                <option value="">Choose this student's outstanding invoice</option>
+                {application.financeInvoices.filter(invoice => invoice.studentUserId === application.studentUserId && invoice.status !== "cancelled" && Number(invoice.outstandingPaise) > 0).map(invoice => <option key={invoice.id} value={invoice.id}>{invoice.feeHead} · Outstanding ₹{(invoice.outstandingPaise / 100).toFixed(2)}</option>)}
+              </select></label>
+              <label>Amount to allocate (₹)<input type="number" min="0.01" step="0.01" max={((application.awardAmountPaise - (application.feeWaiverCommittedPaise || 0)) / 100).toFixed(2)} value={awardAmountDraft[application.id] || ""} onChange={event => setAwardAmountDraft(current => ({ ...current, [application.id]: event.target.value }))} /></label>
+              <button type="button" className="secondary" disabled={saving || !awardInvoiceSelection[application.id] || !(Number(awardAmountDraft[application.id]) > 0)} onClick={() => requestScholarshipFeeWaiver(application)}>Allocate to fee invoice</button>
+            </>}
+            {(application.feeWaiverCommittedPaise || 0) >= application.awardAmountPaise && <small>The full scholarship award has been allocated. Pending amounts still require independent approval before reducing the invoice balance.</small>}
+          </section>}
           <small>Submitted: {new Date(application.consentedAt || application.createdAt).toLocaleString()}</small>
           {application.status === "needs_correction" && students.some(item => item.institutionId === application.institutionId) && <p className="collegePrivacyNote">Please update the application note or document selection above, keep the same program and academic year, then submit again to resubmit this application.</p>}
           <button type="button" className="secondary" onClick={() => showAudit(application.id)}>View application history</button>
