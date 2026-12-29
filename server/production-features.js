@@ -3472,8 +3472,8 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
   app.get("/api/institutions/hostel-visitors", requireAuth, requireMfaProduction, (req,res,next) => {
     try {
       const institutionId=String(req.query.institutionId||"");
-      const member=getHostelMembership(req,institutionId,["institution_admin","warden","read_only"]);
-      if(!member)return res.status(403).json({success:false,message:"An active hostel administrator, warden or read-only member is required."});
+      const member=getHostelMembership(req,institutionId,["institution_admin","warden"]);
+      if(!member)return res.status(403).json({success:false,message:"An active hostel administrator or warden is required."});
       const visitors=database.prepare(`SELECT v.id,v.application_id AS applicationId,v.allocation_id AS allocationId,
         v.student_user_id AS studentUserId,u.email AS studentEmail,v.visitor_name AS visitorName,
         v.relationship,v.visitor_phone AS visitorPhone,v.purpose,v.vehicle_number AS vehicleNumber,

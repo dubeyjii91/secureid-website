@@ -35,7 +35,7 @@ export default function HostelServices({ memberships=[] }) {
         const ops=await api("/api/institutions/hostel-operations?institutionId="+encodeURIComponent(institutionId),{cache:"no-store"});
         setAllocations(ops.allocations||[]);
       }else setAllocations([]);
-      if(["institution_admin","warden","read_only"].includes(membership.role)){
+      if(["institution_admin","warden"].includes(membership.role)){
         const visitorData=await api("/api/institutions/hostel-visitors?institutionId="+encodeURIComponent(institutionId),{cache:"no-store"});
         setVisitors(visitorData.visitors||[]);
       }else setVisitors([]);
@@ -96,7 +96,7 @@ export default function HostelServices({ memberships=[] }) {
       <button type="submit" className="primary" disabled={saving||!visitorDraft.allocationId||!activeAllocations.length}>Record visitor entry</button>
       {!activeAllocations.length&&<p className="collegePrivacyNote">Only currently checked-in residents can receive visitor entries.</p>}
     </form>}
-    {["institution_admin","warden","read_only"].includes(membership?.role)&&<div className="collegeRequestList">
+    {["institution_admin","warden"].includes(membership?.role)&&<div className="collegeRequestList">
       <h4>Visitor register</h4>
       {visitors.length===0?<p className="lead">No visitor entries recorded.</p>:visitors.map(visitor=><article className="collegeRequest" key={visitor.id}>
         <strong>{visitor.visitorName} · {visitor.relationship}</strong><small>{visitor.buildingName} · Room {visitor.roomNumber} · Resident {visitor.studentEmail}</small>
