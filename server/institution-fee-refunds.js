@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import { createInstitutionFeeRefundAuditRepository } from "./repositories/institution-fee-refund-audit-repository.js";
+import { ensureInstitutionFeeInstallmentSchema, reconcileInstitutionFeeInstallments } from "./institution-fee-installments.js";
+import { ensureInstitutionFeeWaiverSchema } from "./institution-fee-waiver-schema.js";
 
 const clean=(value,max=300)=>String(value??"").trim().slice(0,max);
 const now=()=>new Date().toISOString();
@@ -26,6 +28,8 @@ export function registerInstitutionFeeRefunds({app,database,requireAuth,requireM
    actor_user_id TEXT NOT NULL REFERENCES users(id),action TEXT NOT NULL,details_json TEXT NOT NULL,created_at TEXT NOT NULL
   );
  `);
+ ensureInstitutionFeeWaiverSchema(database);
+ ensureInstitutionFeeInstallmentSchema(database);
  function member(req,res,institutionId,roles){
   const m=getInstitutionMembership(req.user.id,institutionId);
   if(!m||m.status!=="active"||!roles.includes(m.role)){fail(res,403,"Your institution role does not allow this finance action.");return null;}
@@ -116,8 +120,11 @@ export function registerInstitutionFeeRefunds({app,database,requireAuth,requireM
      const invoice=database.prepare("SELECT amount_paise FROM institution_fee_invoices WHERE id=? AND institution_id=?").get(refund.invoiceId,institutionId);
      const gross=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_payments WHERE invoice_id=?").get(refund.invoiceId).n);
      const refunded=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_refund_requests WHERE invoice_id=? AND status='recorded'").get(refund.invoiceId).n);
-     const netPaid=Math.max(0,gross-refunded),status=netPaid>=Number(invoice.amount_paise)?"paid":netPaid>0?"partial":"unpaid";
+     const netPaid=Math.max(0,gross-refunded);
+     const waived=Number(database.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM institution_fee_waivers WHERE invoice_id=? AND institution_id=? AND status='approved'").get(refund.invoiceId,institutionId).n);
+     const settled=netPaid+waived,status=settled>=Number(invoice.amount_paise)?"paid":settled>0?"partial":"unpaid";
      database.prepare("UPDATE institution_fee_invoices SET status=?,updated_at=? WHERE id=? AND institution_id=?").run(status,timestamp,refund.invoiceId,institutionId);
+     reconcileInstitutionFeeInstallments(database,institutionId,refund.invoiceId);
     }
     audit(institutionId,refundId,req.user.id,"refund_"+nextStatus,{amountPaise:refund.amountPaise,reviewNote,externalReference:decision==="record"?externalReference:null});
     database.exec("COMMIT");

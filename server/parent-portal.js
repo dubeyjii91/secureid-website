@@ -1,4 +1,5 @@
 import { ensureInstitutionFeeWaiverSchema } from "./institution-fee-waiver-schema.js";
+import { ensureInstitutionFeeInstallmentSchema } from "./institution-fee-installments.js";
 import crypto from "node:crypto";
 
 const id = () => crypto.randomUUID();
@@ -56,6 +57,7 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
   }
 
   ensureInstitutionFeeWaiverSchema(database);
+  ensureInstitutionFeeInstallmentSchema(database);
 
   app.get("/api/parent-portal/children", requireAuth, requireMfaProduction, (req,res,next) => {
     try {
@@ -98,6 +100,7 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
         MAX(0,i.amount_paise-COALESCE((SELECT SUM(p.amount_paise) FROM institution_fee_payments p WHERE p.invoice_id=i.id AND p.institution_id=i.institution_id AND p.student_user_id=i.student_user_id),0)+COALESCE((SELECT SUM(r.amount_paise) FROM institution_fee_refund_requests r WHERE r.invoice_id=i.id AND r.institution_id=i.institution_id AND r.student_user_id=i.student_user_id AND r.status='recorded'),0)-COALESCE((SELECT SUM(w.amount_paise) FROM institution_fee_waivers w WHERE w.invoice_id=i.id AND w.institution_id=i.institution_id AND w.student_user_id=i.student_user_id AND w.status='approved'),0)) AS outstandingPaise
         FROM institution_fee_invoices i WHERE i.institution_id=? AND i.student_user_id=? AND i.status<>'cancelled'
         ORDER BY COALESCE(i.due_date,i.created_at) DESC LIMIT 100`).all(institutionId,studentUserId) : [];
+      for(const invoice of invoices){invoice.installments=database.prepare(`SELECT installment_number AS installmentNumber,amount_paise AS amountPaise,paid_paise AS paidPaise,waived_paise AS waivedPaise,due_date AS dueDate,status,paid_at AS paidAt FROM institution_fee_installments WHERE institution_id=? AND invoice_id=? ORDER BY installment_number`).all(institutionId,invoice.id);}
       const results=hasInstitutionFeature(institutionId,"academics") ? database.prepare(`SELECT a.title,a.exam_date AS examDate,c.title AS subject,
         r.marks_hundredths AS marksHundredths,a.total_marks_hundredths AS totalMarksHundredths
         FROM institution_assessment_results r JOIN institution_assessments a ON a.id=r.assessment_id
