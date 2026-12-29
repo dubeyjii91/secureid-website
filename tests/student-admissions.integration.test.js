@@ -54,6 +54,11 @@ test("student admission is encrypted, consented, institution-scoped and only app
 
   const noConsent=await fetch(base+"/api/admissions/applications",{method:"POST",headers:headers("student"),body:JSON.stringify({...body,consent:false})});
   assert.equal(noConsent.status,400);
+  database.exec("CREATE TRIGGER fail_submission_audit BEFORE INSERT ON institution_admission_audit WHEN NEW.action='submitted' BEGIN SELECT RAISE(ABORT,'forced submission audit failure'); END;");
+  const failedCreate=await fetch(base+"/api/admissions/applications",{method:"POST",headers:headers("student"),body:JSON.stringify(body)});
+  assert.equal(failedCreate.status,500);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_admission_requests").get().n,0,"failed audit must roll back the application insert");
+  database.exec("DROP TRIGGER fail_submission_audit");
   const createdResponse=await fetch(base+"/api/admissions/applications",{method:"POST",headers:headers("student"),body:JSON.stringify(body)});
   assert.equal(createdResponse.status,201,await createdResponse.clone().text());
   const created=(await createdResponse.json()).application;
@@ -93,6 +98,11 @@ test("student admission is encrypted, consented, institution-scoped and only app
   const secondCreatedResponse=await fetch(base+"/api/admissions/applications",{method:"POST",headers:headers("student-two"),body:JSON.stringify(secondBody)});
   assert.equal(secondCreatedResponse.status,201);
   const secondCreated=(await secondCreatedResponse.json()).application;
+  database.exec("CREATE TRIGGER fail_withdrawal_audit BEFORE INSERT ON institution_admission_audit WHEN NEW.action='withdrawn' BEGIN SELECT RAISE(ABORT,'forced withdrawal audit failure'); END;");
+  const failedWithdrawal=await fetch(base+`/api/admissions/applications/${secondCreated.id}`,{method:"DELETE",headers:headers("student-two")});
+  assert.equal(failedWithdrawal.status,500);
+  assert.equal(database.prepare("SELECT status FROM institution_admission_requests WHERE id=?").get(secondCreated.id).status,"submitted","failed audit must roll back the withdrawal");
+  database.exec("DROP TRIGGER fail_withdrawal_audit");
   const withdrawn=await fetch(base+`/api/admissions/applications/${secondCreated.id}`,{method:"DELETE",headers:headers("student-two")});
   assert.equal(withdrawn.status,200);
   assert.equal(database.prepare("SELECT status FROM institution_admission_requests WHERE id=?").get(secondCreated.id).status,"withdrawn");
