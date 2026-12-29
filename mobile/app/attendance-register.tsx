@@ -4,8 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
-import { isValidAttendanceDate } from "../src/attendance-date.mjs";
-import { getInstitutionCourses, getInstitutionCourseAttendance, getInstitutionEnrollments, listInstitutionMemberships, saveInstitutionCourseAttendance, type InstitutionCourse, type InstitutionEnrollment, type StudentAttendanceRow } from "../src/api";
+import { getInstitutionCourses, getInstitutionCourseAttendanceRoster, listInstitutionMemberships, saveInstitutionCourseAttendanceBulk, type InstitutionAttendanceRosterRow, type InstitutionCourse, type StudentAttendanceRow } from "../src/api";
 
 type Mark = StudentAttendanceRow["status"];
 const options: Mark[] = ["present", "absent", "late", "excused"];
@@ -13,71 +12,76 @@ const today = () => { const d = new Date(); return [d.getFullYear(), String(d.ge
 export default function StudentAttendanceRegisterScreen() {
  const [institutionId,setInstitutionId]=useState("");
  const [courses,setCourses]=useState<InstitutionCourse[]>([]);
- const [enrollments,setEnrollments]=useState<InstitutionEnrollment[]>([]);
+ const [roster,setRoster]=useState<InstitutionAttendanceRosterRow[]>([]);
  const [selectedCourse,setSelectedCourse]=useState("");
  const [date,setDate]=useState(today());
  const [saved,setSaved]=useState<Record<string,Mark>>({});
  const [draft,setDraft]=useState<Record<string,Mark>>({});
  const [busy,setBusy]=useState(true);
  const [refreshing,setRefreshing]=useState(false);
- const [saving,setSaving]=useState("");
+ const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
  const load=useCallback(async(quiet=false)=>{
   quiet?setRefreshing(true):setBusy(true);setError("");
   try{
    const membership=await listInstitutionMemberships();
-   const admin=(membership.memberships||[]).find(x=>x.status==="active"&&x.role==="institution_admin");
-   if(!admin)throw new Error("An active institution administrator membership is required.");
-   setInstitutionId(admin.institutionId);
-   const [courseRows,enrollmentRows]=await Promise.all([getInstitutionCourses(admin.institutionId),getInstitutionEnrollments(admin.institutionId)]);
-   setCourses(courseRows);setEnrollments(enrollmentRows.filter(x=>x.status==="enrolled"));
+   const staff=(membership.memberships||[]).find(x=>x.status==="active"&&["institution_admin","reviewer"].includes(x.role));
+   if(!staff)throw new Error("An active institution administrator or academic staff membership is required.");
+   setInstitutionId(staff.institutionId);
+   const courseRows=await getInstitutionCourses(staff.institutionId);
+   setCourses(courseRows);
    setSelectedCourse(current=>courseRows.some(x=>x.id===current)?current:(courseRows[0]?.id||""));
   }catch(e:any){setError(e?.message||"Student attendance could not be loaded.");}
   finally{setBusy(false);setRefreshing(false);}
  },[]);
  useEffect(()=>{void load();},[load]);
- const roster=useMemo(()=>enrollments.filter(x=>x.courseId===selectedCourse),[enrollments,selectedCourse]);
  const loadMarks=useCallback(async()=>{
   if(!institutionId||!selectedCourse||!/^20\d{2}-\d{2}-\d{2}$/.test(date))return;
   try{
-   const rows=await getInstitutionCourseAttendance(institutionId,selectedCourse);
-   const next:Record<string,Mark>={};rows.filter(x=>x.date===date).forEach(x=>{next[x.studentUserId]=x.status;});
-   setSaved(next);setDraft(next);
-  }catch(e:any){setError(e?.message||"Attendance records could not be loaded.");}
+   const rows=await getInstitutionCourseAttendanceRoster(institutionId,selectedCourse,date);
+   setRoster(rows);
+   const next:Record<string,Mark>={};rows.forEach(row=>{next[row.studentUserId]=row.attendanceStatus||"present";});
+   setSaved(Object.fromEntries(rows.filter(row=>row.attendanceStatus).map(row=>[row.studentUserId,row.attendanceStatus as Mark])));
+   setDraft(next);
+  }catch(e:any){setError(e?.message||"The complete course roster could not be loaded.");}
  },[institutionId,selectedCourse,date]);
  useEffect(()=>{void loadMarks();},[loadMarks]);
- const mark=async(student:InstitutionEnrollment)=>{
-  const status=draft[student.studentUserId];if(!status)return;
+ const setAll=(status:Mark)=>setDraft(Object.fromEntries(roster.map(row=>[row.studentUserId,status])));
+ const saveAll=async()=>{
+  if(!institutionId||!selectedCourse||!roster.length)return;
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(date)){Alert.alert("Invalid date","Enter the date in YYYY-MM-DD format.");return;}
-  setSaving(student.studentUserId);
+  setSaving(true);
   try{
-   await saveInstitutionCourseAttendance(institutionId,selectedCourse,student.studentUserId,date,status);
-   setSaved(prev=>({...prev,[student.studentUserId]:status}));
-  }catch(e:any){Alert.alert("Attendance not saved",e?.message||"Please try again.");}
-  finally{setSaving("");}
+   await saveInstitutionCourseAttendanceBulk(institutionId,selectedCourse,date,roster.map(row=>({studentUserId:row.studentUserId,status:draft[row.studentUserId]||"present"})));
+   setSaved(Object.fromEntries(roster.map(row=>[row.studentUserId,draft[row.studentUserId]||"present"])));
+   Alert.alert("Attendance saved",`Attendance saved for ${roster.length} students.`);
+  }catch(e:any){Alert.alert("Attendance not saved",e?.message||"No records were saved. Please try again.");}
+  finally{setSaving(false);}
  };
  return <SafeAreaView style={styles.safe}>
   <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>load(true)} tintColor={colors.accent}/>}>
    <Pressable onPress={()=>router.back()} style={styles.back}><Ionicons name="arrow-back" size={20} color={colors.text}/><Text style={styles.backText}>School workspace</Text></Pressable>
-   <Text style={styles.eyebrow}>SECUREID · ACADEMICS</Text><Text style={styles.title}>Student attendance</Text><Text style={styles.subtitle}>Record attendance only for students actively enrolled in the selected course.</Text>
-   {busy?<View style={styles.loading}><ActivityIndicator color={colors.accent}/><Text style={styles.muted}>Loading courses and enrolled students…</Text></View>:null}
+   <Text style={styles.eyebrow}>SECUREID · ACADEMICS</Text><Text style={styles.title}>Student attendance</Text><Text style={styles.subtitle}>Mark the complete active course roster together. All changes are saved in one audited transaction.</Text>
+   {busy?<View style={styles.loading}><ActivityIndicator color={colors.accent}/><Text style={styles.muted}>Loading courses and complete student roster…</Text></View>:null}
    {!busy&&error?<View style={styles.notice}><Text style={styles.error}>{error}</Text><Pressable onPress={()=>load()}><Text style={styles.retry}>Try again</Text></Pressable></View>:null}
    {!busy&&!error?<>
     <Text style={styles.label}>Course / class</Text>
     <View style={styles.courseList}>{courses.map(c=><Pressable key={c.id} onPress={()=>setSelectedCourse(c.id)} style={[styles.course,selectedCourse===c.id&&styles.courseActive]}><Text style={[styles.courseText,selectedCourse===c.id&&styles.courseTextActive]}>{c.title}</Text><Text style={styles.courseSub}>{c.courseCode} · {c.academicYear}</Text></Pressable>)}</View>
     <Text style={styles.label}>Attendance date (YYYY-MM-DD)</Text><TextInput value={date} onChangeText={setDate} autoCapitalize="none" placeholder="2026-12-16" placeholderTextColor={colors.muted} style={styles.dateInput}/>
     <View style={styles.rosterHead}><Text style={styles.label}>Enrolled students</Text><Text style={styles.count}>{roster.length} students</Text></View>
+    <View style={styles.statusRow}><Pressable onPress={()=>setAll("present")} style={styles.statusButton}><Text style={styles.statusText}>All present</Text></Pressable><Pressable onPress={()=>setAll("absent")} style={styles.statusButton}><Text style={styles.statusText}>All absent</Text></Pressable></View>
     {!courses.length?<Text style={styles.muted}>Create a class/course before marking attendance.</Text>:!roster.length?<View style={styles.empty}><Ionicons name="people-outline" size={26} color={colors.muted}/><Text style={styles.emptyTitle}>No enrolled students</Text><Text style={styles.muted}>Enroll students in this course before taking attendance.</Text></View>:roster.map(student=>{
-     const current=draft[student.studentUserId]||"";
-     const isSaved=saved[student.studentUserId]===current&&!!current;
+     const current=draft[student.studentUserId]||"present";
+     const isSaved=saved[student.studentUserId]===current&&!!saved[student.studentUserId];
      return <View key={student.studentUserId} style={styles.student}>
-      <View style={styles.studentHead}><View style={{flex:1}}><Text style={styles.studentEmail}>{student.studentEmail}</Text><Text style={styles.studentMeta}>{student.sectionName||student.sectionCode||"Enrolled student"}</Text></View><Text style={[styles.saved,isSaved?styles.savedYes:styles.savedNo]}>{isSaved?"Saved":"Not saved"}</Text></View>
+      <View style={styles.studentHead}><View style={{flex:1}}><Text style={styles.studentEmail}>{student.studentNumber||student.studentEmail}</Text><Text style={styles.studentMeta}>{student.studentNumber?student.studentEmail:"Active course enrolment"}</Text></View><Text style={[styles.saved,isSaved?styles.savedYes:styles.savedNo]}>{isSaved?"Saved":"Not saved"}</Text></View>
       <View style={styles.statusRow}>{options.map(option=><Pressable key={option} onPress={()=>setDraft(prev=>({...prev,[student.studentUserId]:option}))} style={[styles.statusButton,current===option&&styles.statusActive]}><Text style={[styles.statusText,current===option&&styles.statusTextActive]}>{option[0].toUpperCase()+option.slice(1)}</Text></Pressable>)}</View>
-      <Pressable disabled={!current||isSaved||!!saving} onPress={()=>mark(student)} style={[styles.saveButton,(!current||isSaved||!!saving)&&styles.disabled]}><Text style={styles.saveText}>{saving===student.studentUserId?"Saving…":isSaved?"Attendance saved":"Save attendance"}</Text></Pressable>
+
      </View>;
     })}
+    <Pressable disabled={saving||!roster.length} onPress={saveAll} style={[styles.saveButton,(saving||!roster.length)&&styles.disabled]}><Text style={styles.saveText}>{saving?"Saving class attendance…":`Save attendance for ${roster.length} students`}</Text></Pressable>
    </>:null}
-   <Text style={styles.footnote}>Each saved record is institution-scoped and tied to an active course enrollment. Changes are recorded by the existing server audit trail.</Text>
+   <Text style={styles.footnote}>Only active students enrolled in the selected course are included. SecureID validates the full roster before saving and records each student update in the institution audit trail.</Text>
   </ScrollView>
  </SafeAreaView>;
 }

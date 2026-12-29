@@ -135,3 +135,28 @@ test("student suspension and withdrawal revoke institution access and preserve s
  assert.equal(r.status,200);assert.equal(db.prepare("SELECT status FROM institution_memberships WHERE user_id='student'").get().status,"active");
  r=await request("admin","/api/institutions/college/students/student/status-history");assert.equal(r.status,200);assert.equal((await r.json()).history.length,2);
 });
+
+
+test("bulk course attendance saves the full roster atomically with tenant and enrollment checks",async t=>{
+ const {db,request}=await setup(t);
+ let r=await request("admin","/api/institutions/college/courses",{method:"POST",body:JSON.stringify({courseCode:"BULK101",title:"Bulk Attendance",academicYear:"2026-2027"})});
+ assert.equal(r.status,201);const course=(await r.json()).course;
+ for(const studentUserId of ["student","student2"]){
+  r=await request("admin","/api/institutions/college/enrollments",{method:"POST",body:JSON.stringify({courseId:course.id,studentUserId})});
+  assert.equal(r.status,201);
+ }
+ r=await request("admin",`/api/institutions/college/courses/${course.id}/attendance/roster?date=2026-12-29`);
+ assert.equal(r.status,200);let roster=(await r.json()).roster;assert.equal(roster.length,2);assert.equal(roster[0].attendanceStatus,null);
+ r=await request("admin",`/api/institutions/college/courses/${course.id}/attendance/bulk`,{method:"POST",body:JSON.stringify({date:"2026-12-29",records:[{studentUserId:"student",status:"present"},{studentUserId:"student2",status:"late"}]})});
+ assert.equal(r.status,201);assert.equal((await r.json()).savedCount,2);
+ r=await request("student",`/api/institutions/college/courses/${course.id}/attendance`);
+ assert.equal(r.status,200);let rows=(await r.json()).attendance;assert.equal(rows.length,1);assert.equal(rows[0].status,"present");
+ r=await request("admin",`/api/institutions/college/courses/${course.id}/attendance/roster?date=2026-12-29`);
+ roster=(await r.json()).roster;assert.equal(roster.find(x=>x.studentUserId==="student2").attendanceStatus,"late");
+ r=await request("admin",`/api/institutions/college/courses/${course.id}/attendance/bulk`,{method:"POST",body:JSON.stringify({date:"2026-12-29",records:[{studentUserId:"student",status:"present"},{studentUserId:"other",status:"absent"}]})});
+ assert.equal(r.status,409);assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_attendance WHERE course_id=?").get(course.id).n,2,"invalid roster member must not partially write");
+ r=await request("admin",`/api/institutions/college/courses/${course.id}/attendance/bulk`,{method:"POST",body:JSON.stringify({date:"2026-12-29",records:[{studentUserId:"student",status:"present"},{studentUserId:"student",status:"absent"}]})});
+ assert.equal(r.status,400,"duplicate student rows must be rejected");
+ r=await request("other",`/api/institutions/college/courses/${course.id}/attendance/roster?date=2026-12-29`);assert.equal(r.status,403);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM institution_operations_audit WHERE entity_type='attendance' AND json_extract(details_json,'$.source')='bulk'").get().n,2);
+});

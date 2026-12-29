@@ -110,6 +110,7 @@ export default function DashboardScreen() {
         <ActionCard icon="document-text-outline" title="Admission management" description="Review requests and record student admission decisions" onPress={() => router.push("/admissions")} />
         <ActionCard icon="checkbox-outline" title="Department tasks & approvals" description="Assign work, update progress and review completed tasks" onPress={() => router.push("/institution-work")} />
         <ActionCard icon="scan-outline" title="Staff QR attendance" description="Open and monitor institution attendance sessions" onPress={() => router.push("/attendance")} />
+        <ActionCard icon="clipboard-outline" title="Class attendance" description="Mark the complete course roster in one save" onPress={() => router.push("/attendance-register")} />
         <ActionCard icon="megaphone-outline" title="Notices & circulars" description="Publish institution announcements" onPress={() => router.push("/notices")} />
         <ActionCard icon="book-outline" title="Homework & assignments" description="Publish class-wise assignments and due dates" onPress={() => router.push("/homework")} />
         <ActionCard icon="school-outline" title="Examinations" description="Create exam schedules and manage results" onPress={() => router.push("/examinations")} />
@@ -118,6 +119,7 @@ export default function DashboardScreen() {
         <ActionCard icon="bed-outline" title="Hostel operations" description="Review applications, manage rooms and allot beds" onPress={() => router.push("/hostel")} />
       </> : institutionMembership && institutionMembership.role !== "student" ? <>
         {institutionMembership.role === "reviewer" ? <ActionCard icon="calendar-outline" title="My staff leave" description="Submit leave requests and track approval status" onPress={() => router.push("/staff-leave")} /> : null}
+        {institutionMembership.role === "reviewer" ? <ActionCard icon="clipboard-outline" title="Class attendance" description="Mark the complete course roster in one save" onPress={() => router.push("/attendance-register")} /> : null}
         <ActionCard icon="checkbox-outline" title="Department tasks" description="View assigned work and submit completed work for approval" onPress={() => router.push("/institution-work")} />
         <ActionCard icon="scan-outline" title="Staff attendance" description="Scan a live QR check-in code or review your check-ins" onPress={() => router.push("/attendance")} />
         <ActionCard icon="megaphone-outline" title="Institution notices" description="Read official circulars and announcements" onPress={() => router.push("/notices")} />

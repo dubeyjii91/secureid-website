@@ -642,6 +642,85 @@ export function registerInstitutionModules({
     }catch(error){next(error);}
   });
 
+  app.get("/api/institutions/:institutionId/courses/:courseId/attendance/roster", requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=safeText(req.params.institutionId,128),courseId=safeText(req.params.courseId,128);
+      if(!access(req,res,institutionId,"academics",["institution_admin","reviewer"]))return;
+      const date=safeText(req.query.date,10);
+      const parsedDate=Date.parse(date+"T00:00:00.000Z");
+      if(!/^20\d{2}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsedDate)||new Date(parsedDate).toISOString().slice(0,10)!==date)return fail(res,400,"Enter a valid attendance date.");
+      const course=database.prepare("SELECT id FROM institution_courses WHERE id=? AND institution_id=?").get(courseId,institutionId);
+      if(!course)return fail(res,404,"Course was not found.");
+      const roster=database.prepare(`
+        SELECT e.student_user_id AS studentUserId,u.email AS studentEmail,
+          COALESCE(p.student_number,'') AS studentNumber,
+          a.status AS attendanceStatus
+        FROM institution_course_enrollments e
+        JOIN institution_memberships m ON m.institution_id=e.institution_id AND m.user_id=e.student_user_id
+        JOIN users u ON u.id=e.student_user_id
+        LEFT JOIN institution_student_profiles p ON p.institution_id=e.institution_id AND p.user_id=e.student_user_id
+        LEFT JOIN institution_attendance a ON a.institution_id=e.institution_id AND a.course_id=e.course_id
+          AND a.student_user_id=e.student_user_id AND a.attendance_date=?
+        WHERE e.institution_id=? AND e.course_id=? AND e.status='enrolled'
+          AND m.role='student' AND m.status='active' AND COALESCE(p.status,'active')='active'
+        ORDER BY COALESCE(p.student_number,''),u.email LIMIT 10000
+      `).all(date,institutionId,courseId);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.json({success:true,date,roster});
+    }catch(error){next(error);}
+  });
+
+  app.post("/api/institutions/:institutionId/courses/:courseId/attendance/bulk", enforceSameOrigin, requireAuth, requireMfaProduction, (req,res,next) => {
+    try {
+      const institutionId=safeText(req.params.institutionId,128);
+      if(!access(req,res,institutionId,"academics",["institution_admin","reviewer"]))return;
+      const courseId=safeText(req.params.courseId,128),date=safeText(req.body?.date,10),records=req.body?.records;
+      const parsedDate=Date.parse(date+"T00:00:00.000Z");
+      if(!/^20\d{2}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsedDate)||new Date(parsedDate).toISOString().slice(0,10)!==date)
+        return fail(res,400,"Enter a valid attendance date.");
+      if(!Array.isArray(records)||records.length<1||records.length>10000)
+        return fail(res,400,"Submit between 1 and 10,000 attendance records.");
+      const seen=new Set();
+      for(const row of records){
+        const studentUserId=safeText(row?.studentUserId,128),status=safeText(row?.status,20);
+        if(!studentUserId||!["present","absent","late","excused"].includes(status)||seen.has(studentUserId))
+          return fail(res,400,"Each student must appear once with a valid attendance status.");
+        seen.add(studentUserId);
+      }
+      const course=database.prepare("SELECT id FROM institution_courses WHERE id=? AND institution_id=?").get(courseId,institutionId);
+      if(!course)return fail(res,404,"Course was not found.");
+      const findEnrollment=database.prepare(`
+        SELECT e.student_user_id AS studentUserId FROM institution_course_enrollments e
+        JOIN institution_memberships m ON m.institution_id=e.institution_id AND m.user_id=e.student_user_id
+        LEFT JOIN institution_student_profiles p ON p.institution_id=e.institution_id AND p.user_id=e.student_user_id
+        WHERE e.institution_id=? AND e.course_id=? AND e.student_user_id=? AND e.status='enrolled'
+          AND m.role='student' AND m.status='active' AND COALESCE(p.status,'active')='active'
+      `);
+      const validated=records.map(row=>({studentUserId:safeText(row.studentUserId,128),status:safeText(row.status,20)}));
+      for(const row of validated)if(!findEnrollment.get(institutionId,courseId,row.studentUserId))
+        return fail(res,409,"Every student must have an active enrollment in this course. No attendance was saved.");
+      const now=iso();
+      database.exec("BEGIN IMMEDIATE");
+      try{
+        const invalidEnrollment=validated.find(row=>!findEnrollment.get(institutionId,courseId,row.studentUserId));
+        if(invalidEnrollment){database.exec("ROLLBACK");return fail(res,409,"Every student must have an active enrollment in this course. No attendance was saved.");}
+        const upsert=database.prepare(`
+          INSERT INTO institution_attendance(id,institution_id,course_id,student_user_id,attendance_date,status,marked_by,created_at,updated_at)
+          VALUES(?,?,?,?,?,?,?,?,?)
+          ON CONFLICT(course_id,student_user_id,attendance_date)
+          DO UPDATE SET status=excluded.status,marked_by=excluded.marked_by,updated_at=excluded.updated_at
+        `);
+        for(const row of validated){
+          upsert.run(id(),institutionId,courseId,row.studentUserId,date,row.status,req.user.id,now,now);
+          const saved=database.prepare("SELECT id FROM institution_attendance WHERE course_id=? AND student_user_id=? AND attendance_date=?").get(courseId,row.studentUserId,date);
+          audit(institutionId,req.user.id,"attendance_recorded","attendance",saved.id,{courseId,studentUserId:row.studentUserId,date,status:row.status,source:"bulk"});
+        }
+        database.exec("COMMIT");
+      }catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}
+      res.status(201).json({success:true,savedCount:validated.length,date});
+    }catch(error){next(error);}
+  });
+
   // Staff attendance uses a short-lived server-issued QR challenge. The native app
   // accepts scans only from its live camera preview; the server rejects expired,
   // rotated, cross-institution, unentitled and duplicate check-ins.

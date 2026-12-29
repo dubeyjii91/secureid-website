@@ -602,6 +602,20 @@ export async function saveInstitutionCourseAttendance(institutionId: string, cou
 }
 
  
+export type InstitutionAttendanceRosterRow = { studentUserId: string; studentEmail: string; studentNumber: string; attendanceStatus: StudentAttendanceRow["status"] | null };
+export async function getInstitutionCourseAttendanceRoster(institutionId: string, courseId: string, date: string) {
+  const id = encodeURIComponent(institutionId), course = encodeURIComponent(courseId);
+  const result = await request<{ success: boolean; date: string; roster: InstitutionAttendanceRosterRow[] }>(`/api/institutions/${id}/courses/${course}/attendance/roster?date=${encodeURIComponent(date)}`);
+  if (!result.success || !Array.isArray(result.roster)) throw new Error("The complete course roster could not be loaded.");
+  return result.roster;
+}
+export async function saveInstitutionCourseAttendanceBulk(institutionId: string, courseId: string, date: string, records: Array<{ studentUserId: string; status: StudentAttendanceRow["status"] }>) {
+  const id = encodeURIComponent(institutionId), course = encodeURIComponent(courseId);
+  return request<{ success: boolean; savedCount: number; date: string }>(`/api/institutions/${id}/courses/${course}/attendance/bulk`, {
+    method: "POST", body: JSON.stringify({ date, records }),
+  });
+}
+
 export type InstitutionAdmission = {
   id: string; institutionId: string; studentUserId: string; studentEmail: string;
   status: "submitted" | "needs_correction" | "approved" | "rejected" | "withdrawn";
