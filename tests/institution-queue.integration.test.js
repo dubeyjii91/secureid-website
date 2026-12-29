@@ -126,3 +126,27 @@ test("appointments reject invalid times, paused counters and unauthorized review
   response=await request("admin",`/api/institutions/college-a/appointments/missing`,{method:"PATCH",body:JSON.stringify({status:"confirmed"})});
   assert.equal(response.status,404);
 });
+
+
+test("appointment and audit writes roll back together when audit persistence fails",async t=>{
+  const {database,request}=await setup(t);
+  let response=await request("admin","/api/institutions/college-a/queue/counters",{method:"POST",body:JSON.stringify({department:"Accounts",name:"Atomic Desk"})});
+  const counter=(await response.json()).counter;
+  const scheduledFor=new Date(Date.now()+60*60*1000).toISOString();
+  database.exec(`CREATE TRIGGER reject_appointment_audit BEFORE INSERT ON institution_appointment_audit
+    BEGIN SELECT RAISE(ABORT,'audit storage unavailable'); END;`);
+  response=await request("student-a","/api/institutions/college-a/appointments",{method:"POST",body:JSON.stringify({counterId:counter.id,scheduledFor,purpose:"Document review"})});
+  assert.equal(response.status,500);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM institution_service_appointments").get().n,0,
+    "a failed audit must not leave an appointment without its audit event");
+  database.exec("DROP TRIGGER reject_appointment_audit");
+  response=await request("student-a","/api/institutions/college-a/appointments",{method:"POST",body:JSON.stringify({counterId:counter.id,scheduledFor,purpose:"Document review"})});
+  assert.equal(response.status,201);
+  const appointment=(await response.json()).appointment;
+  database.exec(`CREATE TRIGGER reject_appointment_audit BEFORE INSERT ON institution_appointment_audit
+    BEGIN SELECT RAISE(ABORT,'audit storage unavailable'); END;`);
+  response=await request("admin",`/api/institutions/college-a/appointments/${appointment.id}`,{method:"PATCH",body:JSON.stringify({status:"confirmed"})});
+  assert.equal(response.status,500);
+  assert.equal(database.prepare("SELECT status FROM institution_service_appointments WHERE id=?").get(appointment.id).status,"requested",
+    "a failed audit must roll back the appointment status transition");
+});
