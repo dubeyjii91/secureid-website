@@ -157,6 +157,19 @@ export default function CollegeWorkspace() {
     } finally { setStaffInviteBusy(false); }
   }
 
+  async function acceptStudentInvitation() {
+    const token = new URLSearchParams(window.location.search).get("studentToken");
+    if (!token) return;
+    setStaffInviteBusy(true); setError(""); setMessage("");
+    try {
+      const data = await api("/api/institutions/student-invitations/accept", { method: "POST", body: JSON.stringify({ token }) });
+      window.history.replaceState({}, "", window.location.pathname);
+      setMessage(`Student access activated for ${data.membership.institutionName}.`);
+      await loadRequests();
+    } catch (err) { setError(err.message || "Student invitation could not be accepted. Sign in with the invited verified email and retry."); }
+    finally { setStaffInviteBusy(false); }
+  }
+
   async function acceptStaffInvitation() {
     const token = new URLSearchParams(window.location.search).get("token");
     if (!token) return;
@@ -294,6 +307,7 @@ export default function CollegeWorkspace() {
       <div><div className="eyebrow dark">{isInstitutionAdminWorkspace ? "INSTITUTION ADMIN · CONTROL CENTER" : hasActiveWarden ? "WARDEN · HOSTEL OPERATIONS" : "INSTITUTIONAL WORKSPACE · PILOT"}</div><h2>{isInstitutionAdminWorkspace ? "Institution Admin Dashboard" : hasActiveWarden ? "Hostel Operations Workspace" : "School & College Management"}</h2><p>{isInstitutionAdminWorkspace ? "Manage school classes and sections, admissions, student and guardian records, teachers and staff, attendance, fees, exams and results, timetable, homework, notices, holidays, library, certificates and reports. All records and actions remain scoped to your active institution membership." : hasActiveWarden ? "Manage assigned hostel applications, buildings, rooms, occupancy and allocations. Scholarship and institution-wide administration remain unavailable to Warden accounts." : "Student-controlled document submissions, institution review tracking and accountable access boundaries. College staff do not receive file access through this review queue."}</p></div>
       <div className="collegeHeroIcon" aria-hidden="true">🏫</div>
     </div>
+    {new URLSearchParams(window.location.search).has("studentToken") && <section className="panel collegeReviewPanel" aria-label="Accept student invitation"><div className="eyebrow dark">STUDENT INVITATION</div><h2>Join your school or college</h2><p className="lead">Sign in with the email address invited by your institution, verify that email, then accept to activate your student membership.</p><button type="button" className="primary" disabled={staffInviteBusy} onClick={acceptStudentInvitation}>{staffInviteBusy ? "Accepting invitation…" : "Accept student invitation"}</button></section>}
     {new URLSearchParams(window.location.search).has("token") && <section className="panel collegeReviewPanel" aria-label="Accept school staff invitation">
       <div className="eyebrow dark">STAFF INVITATION</div><h2>Join your school as Teacher / Staff</h2>
       <p className="lead">Sign in with the email address the principal invited, verify that email, then accept the invitation to activate staff attendance access.</p>

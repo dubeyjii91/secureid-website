@@ -27,7 +27,11 @@ export default function InstitutionStudents({institutionId,institutionType="coll
  const [csvFileName,setCsvFileName]=useState("");
  const [academicCourses,setAcademicCourses]=useState([]);
  const [selectedCourseId,setSelectedCourseId]=useState("");
- useEffect(()=>{let active=true;api(`/api/institutions/${encodeURIComponent(institutionId)}/courses`,{cache:"no-store"}).then(result=>{if(active)setAcademicCourses(result.courses||[]);}).catch(()=>{if(active)setAcademicCourses([]);});return()=>{active=false;};},[institutionId]);
+ const [inviteEmails,setInviteEmails]=useState("");
+ const [inviteLinks,setInviteLinks]=useState([]);
+ const [inviting,setInviting]=useState(false);
+ const [inviteHistory,setInviteHistory]=useState([]);
+ useEffect(()=>{let active=true;api(`/api/institutions/${encodeURIComponent(institutionId)}/courses`,{cache:"no-store"}).then(result=>{if(active)setAcademicCourses(result.courses||[]);}).catch(()=>{if(active)setAcademicCourses([]);});if(canManageStudents)api(`/api/institutions/${encodeURIComponent(institutionId)}/student-invitations`,{cache:"no-store"}).then(result=>{if(active)setInviteHistory(result.invitations||[]);}).catch(()=>{});return()=>{active=false;};},[institutionId,canManageStudents]);
 
 
  async function loadDetails(userId){
@@ -69,6 +73,25 @@ export default function InstitutionStudents({institutionId,institutionType="coll
  return <>
   <h3>Student directory</h3>
   <p className="collegePrivacyNote">Only active or institution-suspended student memberships are listed. Graduating or withdrawing a student blocks institution access, withdraws active course enrolments, revokes parent-portal links and retains historical records. No automatic deletion occurs.</p>
+  {canManageStudents&&<section className="collegeSubmissionForm" aria-label="Invite new student accounts">
+   <h4>Invite new students · create SecureID account separately</h4>
+   <p className="collegePrivacyNote">Use this for students who do not yet have a SecureID account. Each email receives a unique, one-time link valid for 7 days. Share links through your approved channel; SecureID does not send email automatically. Students must create/sign in to SecureID, verify the invited email, then accept.</p>
+   <label>New student email addresses<textarea rows="4" value={inviteEmails} onChange={event=>setInviteEmails(event.target.value)} placeholder={"newstudent1@example.com\nnewstudent2@example.com"} disabled={inviting}/></label>
+   <button type="button" className="primary" disabled={inviting||!inviteEmails.trim()} onClick={async()=>{
+    const emails=[...new Set(inviteEmails.split(/[\n,;]+/).map(value=>value.trim().toLowerCase()).filter(Boolean))];
+    if(!emails.length||emails.length>5000){setError("Enter between 1 and 5,000 unique student email addresses.");return;}
+    setInviting(true);setError("");setNotice("");setInviteLinks([]);
+    try{
+     const result=await api("/api/institutions/"+encodeURIComponent(institutionId)+"/student-invitations/bulk",{method:"POST",body:JSON.stringify({emails,program:enrollmentProgram,department:enrollmentDepartment,academicYear:enrollmentYear,...(selectedCourseId?{courseId:selectedCourseId}:{})})});
+     setInviteLinks(result.created||[]);setInviteEmails((result.alreadyMembers||[]).join("\\n"));
+     setNotice((result.createdCount||0)+" invitation(s) created; "+(result.alreadyMemberCount||0)+" email(s) already had institution membership.");
+     const history=await api("/api/institutions/"+encodeURIComponent(institutionId)+"/student-invitations",{cache:"no-store"});setInviteHistory(history.invitations||[]);
+    }catch(err){setError(err.message||"Student invitations could not be created.");}
+    finally{setInviting(false);}
+   }}>{inviting?"Creating invitations…":"Create secure student invitations"}</button>
+   {inviteLinks.length>0&&<div className="collegeRequestList"><strong>Share these one-time links</strong>{inviteLinks.map(item=><article className="collegeRequest" key={item.id}><strong>{item.email}</strong><input readOnly value={window.location.origin+item.acceptancePath} onFocus={event=>event.target.select()}/><button type="button" className="secondary" onClick={()=>navigator.clipboard?.writeText(window.location.origin+item.acceptancePath)}>Copy invitation link</button><small>Expires {new Date(item.expiresAt).toLocaleString()}</small></article>)}</div>}
+   {inviteHistory.length>0&&<div className="collegeRequestList"><h4>Recent student invitations</h4>{inviteHistory.slice(0,30).map(item=><article className="collegeRequest" key={item.id}><strong>{item.email}</strong><small>{item.acceptedAt?"Accepted":item.revokedAt?"Revoked":new Date(item.expiresAt)<new Date()?"Expired":"Pending"} · {item.program} · {item.academicYear}</small>{!item.acceptedAt&&!item.revokedAt&&<button type="button" className="secondary" onClick={async()=>{try{await api("/api/institutions/"+encodeURIComponent(institutionId)+"/student-invitations/"+encodeURIComponent(item.id),{method:"DELETE"});setInviteHistory(current=>current.map(row=>row.id===item.id?{...row,revokedAt:new Date().toISOString()}:row));}catch(err){setError(err.message||"Invitation could not be revoked.");}}}>Revoke invitation</button>}</article>)}</div>}
+  </section>}
   {canManageStudents&&<form className="collegeSubmissionForm" onSubmit={async event=>{
    event.preventDefault();setError("");setNotice("");setEnrollmentProgress("");
    const emails=[...new Set(enrollmentEmails.split(/[\n,;]+/).map(value=>value.trim().toLowerCase()).filter(Boolean))];
