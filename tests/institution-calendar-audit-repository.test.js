@@ -1,0 +1,5 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {createInstitutionCalendarAuditRepository} from "../server/repositories/institution-calendar-audit-repository.js";
+test("calendar audit repository prepares lazily and stores normalized event details",()=>{const db=new DatabaseSync(":memory:");const repo=createInstitutionCalendarAuditRepository(db,{id:()=>"audit-1"});db.exec("CREATE TABLE institution_calendar_audit(id TEXT PRIMARY KEY,institution_id TEXT NOT NULL,actor_user_id TEXT NOT NULL,event_id TEXT NOT NULL,action TEXT NOT NULL,details_json TEXT NOT NULL,created_at TEXT NOT NULL)");repo.append({institutionId:"college",actorUserId:"admin",eventId:"event-1",action:"event_created",details:{title:"Term begins"},createdAt:"2026-12-29T00:00:00.000Z"});const row=db.prepare("SELECT * FROM institution_calendar_audit").get();assert.equal(row.id,"audit-1");assert.equal(row.institution_id,"college");assert.deepEqual(JSON.parse(row.details_json),{title:"Term begins"});assert.throws(()=>repo.append({action:"event_created"}),/require institution/);db.close();});
