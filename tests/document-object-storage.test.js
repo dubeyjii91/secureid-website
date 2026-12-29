@@ -113,5 +113,6 @@ test("remote delete failure preserves the local encrypted copy for a safe retry"
 
   assert.equal(await deleteEncryptedDocument(localPath, env, fetchImpl), true);
   assert.equal(objects.size, 0);
-  assert.equal(await deleteEncryptedDocument(localPath, env, fetchImpl), false);
+  // S3 DeleteObject is idempotent and may return success for an absent key.
+  assert.equal(await deleteEncryptedDocument(localPath, env, fetchImpl), true);
 });
