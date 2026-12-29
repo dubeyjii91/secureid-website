@@ -163,7 +163,7 @@ export function runEncryptedBackup(documentOverrides=null){
         const backupNames=new Set();
         for(const document of documents){
           const normalizedName=String(document.name||"").toLowerCase();
-          if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\\.json$/.test(normalizedName) || backupNames.has(normalizedName)){
+          if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/.test(normalizedName) || backupNames.has(normalizedName)){
             throw new Error("Encrypted backup contains an invalid or duplicate document blob name.");
           }
           backupNames.add(normalizedName);
