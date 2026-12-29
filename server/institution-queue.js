@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { createInstitutionQueueAuditRepository } from "./repositories/institution-queue-audit-repository.js";
 
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -56,9 +57,9 @@ export function registerInstitutionQueue({ app, database, requireAuth, requireMf
     }
     return member;
   }
+  const auditRepository = createInstitutionQueueAuditRepository(database);
   function audit(institutionId, actor, action, counterId, tokenId, details = {}) {
-    database.prepare("INSERT INTO institution_queue_audit(id,institution_id,actor_user_id,token_id,counter_id,action,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)")
-      .run(id(), institutionId, actor, tokenId || null, counterId || null, action, JSON.stringify(details), now());
+    return auditRepository.append({ institutionId, actorUserId: actor, action, counterId, tokenId, details, createdAt: now() });
   }
 
   app.get("/api/institutions/:institutionId/queue", requireAuth, requireMfaProduction, (req,res,next) => {
