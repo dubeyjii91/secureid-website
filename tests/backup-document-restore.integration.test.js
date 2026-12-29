@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { encryptBuffer, decryptBuffer } from "../server/production-features.js";
 import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -100,12 +100,12 @@ test("restore drill rejects equal-count document blobs that do not map to active
   process.env.BACKUP_ENCRYPTION_KEY=randomBytes(32).toString("base64");
   process.env.NODE_ENV="test";
   delete process.env.RAILWAY_VOLUME_MOUNT_PATH;
-  const backup=runEncryptedBackup();
-  assert.equal(backup.documentCount,1);
-  assert.equal(backup.databaseDocumentRecordCount,1);
-  const artifact=path.join(root,"downloaded-offsite-artifact.backup.json");
-  copyFileSync(backup.file,artifact);
-  assert.throws(()=>runEncryptedBackupRestoreDrill(artifact),/record-to-blob mapping=false/);
+  assert.throws(
+   ()=>runEncryptedBackup(),
+   /record-to-blob mapping is incomplete|orphaned blobs/
+  );
+  assert.equal(existsSync(backupDir)?readdirSync(backupDir).filter(name=>name.endsWith(".backup.json")).length:0,0,
+   "an inconsistent document snapshot must never be written as a successful backup");
  }finally{
   for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}
   rmSync(root,{recursive:true,force:true});
