@@ -22,6 +22,9 @@ async function setup(t) {
     CREATE TABLE institution_assessments(id TEXT PRIMARY KEY,institution_id TEXT,course_id TEXT,title TEXT,exam_date TEXT,total_marks_hundredths INTEGER);
     CREATE TABLE institution_assessment_results(id TEXT PRIMARY KEY,institution_id TEXT,assessment_id TEXT,student_user_id TEXT,marks_hundredths INTEGER);
     CREATE TABLE institution_school_posts(id TEXT PRIMARY KEY,institution_id TEXT,post_type TEXT,title TEXT,subject TEXT,class_label TEXT,body TEXT,due_at TEXT,audience TEXT,status TEXT,created_at TEXT);
+    CREATE TABLE institution_calendar_events(id TEXT PRIMARY KEY,institution_id TEXT,title TEXT,category TEXT,description TEXT,starts_at TEXT,ends_at TEXT,all_day INTEGER,location TEXT,audience TEXT,status TEXT);
+    CREATE TABLE institution_exams(id TEXT PRIMARY KEY,institution_id TEXT,title TEXT,academic_year TEXT,status TEXT);
+    CREATE TABLE institution_exam_subjects(id TEXT PRIMARY KEY,institution_id TEXT,exam_id TEXT,subject_code TEXT,title TEXT,exam_date TEXT,starts_at TEXT,ends_at TEXT,venue TEXT,total_marks_hundredths INTEGER);
     INSERT INTO users VALUES
       ('admin','admin@example.test'),('parent-a','parent-a@example.test'),
       ('parent-b','parent-b@example.test'),('student-a','student-a@example.test'),
@@ -47,6 +50,10 @@ async function setup(t) {
     INSERT INTO institution_school_posts VALUES('hw-a','school','homework','Read chapter 1','English','Class 1','Read and answer questions','2026-11-25','students','published','2026-11-20');
     INSERT INTO institution_school_posts VALUES('notice-a','school','notice','Annual sports day','Events','Class 1','Sports day will be held next Friday.',NULL,'students','published','2026-11-21');
     INSERT INTO institution_school_posts VALUES('notice-b','school','notice','Class 2 trip','Events','Class 2','Class 2 trip details.',NULL,'students','published','2026-11-22');
+    INSERT INTO institution_calendar_events VALUES('calendar-a','school','Parent meeting','meeting','Meet the class teacher',datetime('now','+7 days'),datetime('now','+7 days','+1 hour'),0,'School hall','students','scheduled');
+    INSERT INTO institution_calendar_events VALUES('calendar-staff','school','Staff briefing','meeting','Staff only',datetime('now','+8 days'),datetime('now','+8 days','+1 hour'),0,'Staff room','staff','scheduled');
+    INSERT INTO institution_exams VALUES('term-exam','school','Term examination','2026-27','scheduled');
+    INSERT INTO institution_exam_subjects VALUES('math-exam','school','term-exam','MATH','Mathematics',date('now','+10 days'),datetime('now','+10 days'),datetime('now','+10 days','+2 hours'),'Room 4',10000);
   `);
   const app = express();
   app.use(express.json());
@@ -87,6 +94,10 @@ test("parent can only view children explicitly linked by the school",async t=>{
   assert.equal(child.homework.length,1);
   assert.equal(child.notices.length,1);
   assert.equal(child.notices[0].title,"Annual sports day");
+  assert.equal(child.calendar.length,1);
+  assert.equal(child.calendar[0].title,"Parent meeting");
+  assert.equal(child.examSchedule.length,1);
+  assert.equal(child.examSchedule[0].subjectTitle,"Mathematics");
   response=await request("parent-a","/api/parent-portal/children/student-b?institutionId=school");
   assert.equal(response.status,404);
   db.prepare("UPDATE institution_memberships SET status='suspended' WHERE user_id='student-a' AND institution_id='school'").run();
