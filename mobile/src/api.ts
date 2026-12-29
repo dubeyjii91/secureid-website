@@ -187,6 +187,14 @@ export async function getParentPortalChild(institutionId: string, studentUserId:
   return request<{ success: boolean } & ParentPortalChildData>(`/api/parent-portal/children/${student}?institutionId=${institution}`);
 }
 
+export type StaffLeaveRequest = { id: string; staffId: string; staffName: string; employeeCode?: string; leaveType: string; startsOn: string; endsOn: string; reason: string; status: "pending" | "approved" | "rejected" | "cancelled"; reviewNote?: string | null; createdAt: string };
+export async function getInstitutionStaffLeave(institutionId: string) {
+  return request<{ success: boolean; requests: StaffLeaveRequest[] }>(`/api/institutions/${encodeURIComponent(institutionId)}/hr/leave`);
+}
+export async function requestInstitutionStaffLeave(institutionId: string, payload: { leaveType: string; startsOn: string; endsOn: string; reason: string }) {
+  return request<{ success: boolean; request: { id: string; status: string } }>(`/api/institutions/${encodeURIComponent(institutionId)}/hr/leave`, { method: "POST", body: JSON.stringify(payload) });
+}
+
 export type InstitutionCertificateRequest = {
   id: string; studentUserId: string; studentEmail: string; certificateType: "bonafide" | "character" | "transfer" | "fee_clearance";
   studentName: string; studentNumber: string; purpose: string; status: "pending" | "approved" | "rejected" | "issued";
