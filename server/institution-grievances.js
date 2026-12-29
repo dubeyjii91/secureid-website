@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { createInstitutionGrievanceAuditRepository } from "./repositories/institution-grievance-audit-repository.js";
 const id=()=>crypto.randomUUID(),now=()=>new Date().toISOString(),clean=(v,n=300)=>String(v??"").trim().slice(0,n);
 const fail=(res,s,m)=>res.status(s).json({success:false,message:m});
 export function registerInstitutionGrievances({app,database,requireAuth,requireMfaProduction,enforceSameOrigin,getInstitutionMembership,hasInstitutionFeature}){
@@ -24,7 +25,9 @@ export function registerInstitutionGrievances({app,database,requireAuth,requireM
  CREATE INDEX IF NOT EXISTS idx_grievances_queue ON institution_grievances(institution_id,status,priority,sla_due_at);
  `);
  function member(req,res,i,roles){const m=getInstitutionMembership(req.user.id,i);if(!m||m.status!=="active"||!roles.includes(m.role)){fail(res,403,"Your institution role does not allow this grievance action.");return null;}if(!hasInstitutionFeature(i,"student_management")){fail(res,403,"Student services are not enabled.");return null;}return m;}
- function audit(i,g,u,a,d={}){database.prepare("INSERT INTO institution_grievance_audit(id,institution_id,grievance_id,actor_user_id,action,details_json,created_at) VALUES(?,?,?,?,?,?,?)").run(id(),i,g,u,a,JSON.stringify(d),now());}
+ const auditRepository=createInstitutionGrievanceAuditRepository(database);
+ function audit(i,g,u,a,d={}){auditRepository.append({institutionId:i,grievanceId:g,actorUserId:u,action:a,details:d,createdAt:now()});}
+ function atomic(work){database.exec("BEGIN IMMEDIATE");try{const result=work();database.exec("COMMIT");return result;}catch(error){try{database.exec("ROLLBACK");}catch{}throw error;}}
  app.get("/api/institutions/:institutionId/grievances",requireAuth,requireMfaProduction,(req,res,next)=>{try{
   const i=clean(req.params.institutionId,128),m=member(req,res,i,["institution_admin","reviewer","read_only","student"]);if(!m)return;
   const rows=database.prepare(`SELECT g.id,g.ticket_number AS ticketNumber,g.student_user_id AS studentUserId,u.email AS studentEmail,g.category,g.subject,g.description,g.priority,g.status,g.assigned_to AS assignedTo,g.sla_due_at AS slaDueAt,g.resolution,g.created_at AS createdAt,g.updated_at AS updatedAt FROM institution_grievances g JOIN users u ON u.id=g.student_user_id WHERE g.institution_id=? ${m.role==="student"?"AND g.student_user_id=?":""} ORDER BY CASE g.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,g.sla_due_at LIMIT 500`).all(...(m.role==="student"?[i,req.user.id]:[i]));
