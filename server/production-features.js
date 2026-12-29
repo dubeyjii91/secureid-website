@@ -15,6 +15,7 @@ import { registerInstitutionOperations } from "./institution-operations.js";
 import { registerParentPortal } from "./parent-portal.js";
 import { registerInstitutionFeeRefunds } from "./institution-fee-refunds.js";
 import { registerInstitutionStudentLifecycle } from "./institution-student-lifecycle.js";
+import { registerInstitutionStudentInvitations } from "./institution-student-invitations.js";
 import { registerInstitutionQueue } from "./institution-queue.js";
 import { registerInstitutionLibrary } from "./institution-library.js";
 import { registerInstitutionExaminations } from "./institution-examinations.js";
@@ -3393,6 +3394,7 @@ app.get("/api/identity/issued-credentials",requireAuth,requireMfaProduction,(req
   registerParentPortal({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionFeeRefunds({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionStudentLifecycle({ app, database, studentLifecycleRepository, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync: (userId, institutionId) => institutionAccessRepository.getMembership(userId, institutionId), hasInstitutionFeature });
+  registerInstitutionStudentInvitations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, getInstitutionMembershipAsync: (userId, institutionId) => institutionAccessRepository.getMembership(userId, institutionId), hasInstitutionFeature, logEvent });
   registerInstitutionQueue({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionLibrary({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
   registerInstitutionExaminations({ app, database, requireAuth, requireMfaProduction, enforceSameOrigin, getInstitutionMembership, hasInstitutionFeature });
