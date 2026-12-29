@@ -117,12 +117,14 @@ export function registerParentPortal({ app, database, requireAuth, requireMfaPro
         JOIN institution_transport_stops s ON s.id=a.stop_id JOIN institution_transport_vehicles v ON v.id=r.vehicle_id
         WHERE a.institution_id=? AND a.student_user_id=? AND a.status='active' AND r.status='active' AND s.status='active'
         ORDER BY a.academic_year DESC LIMIT 5`).all(institutionId,studentUserId):[];
+      const calendar=hasInstitutionFeature(institutionId,"academics") ? database.prepare(`SELECT id,title,category,description,starts_at AS startsAt,ends_at AS endsAt,all_day AS allDay,location FROM institution_calendar_events WHERE institution_id=? AND status='scheduled' AND audience IN ('all','students') AND ends_at>=? ORDER BY starts_at LIMIT 50`).all(institutionId,new Date().toISOString()) : [];
+      const examSchedule=hasInstitutionFeature(institutionId,"academics") ? database.prepare(`SELECT e.id AS examId,e.title AS examTitle,e.academic_year AS academicYear,e.status AS examStatus,s.id AS subjectId,s.subject_code AS subjectCode,s.title AS subjectTitle,s.exam_date AS examDate,s.starts_at AS startsAt,s.ends_at AS endsAt,s.venue,s.total_marks_hundredths AS totalMarksHundredths FROM institution_exam_subjects s JOIN institution_exams e ON e.id=s.exam_id AND e.institution_id=s.institution_id WHERE s.institution_id=? AND e.status IN ('registration_open','scheduled','marks_entry','published') AND s.exam_date>=date('now') ORDER BY s.exam_date,s.starts_at LIMIT 100`).all(institutionId) : [];
       const homework=hasInstitutionFeature(institutionId,"homework") ? database.prepare("SELECT id,title,subject,class_label AS classLabel,body,due_at AS dueAt,created_at AS createdAt FROM institution_school_posts WHERE institution_id=? AND post_type='homework' AND status='published' AND audience IN ('all','students') AND (class_label IS NULL OR class_label='' OR class_label=(SELECT p.program FROM institution_student_profiles p WHERE p.institution_id=? AND p.user_id=?)) ORDER BY created_at DESC LIMIT 50").all(institutionId,institutionId,studentUserId) : [];
       database.prepare("INSERT INTO institution_parent_portal_audit(id,institution_id,actor_user_id,parent_user_id,student_user_id,action,created_at) VALUES(?,?,?,?,?,'parent_child_records_viewed',?)")
         .run(id(),institutionId,req.user.id,req.user.id,studentUserId,new Date().toISOString());
       res.setHeader("Cache-Control","private, no-store");
       res.json({success:true,child:{...(student||{}),institutionName:link.institutionName||"",relationship:link.relationship},
-        attendance,invoices,results,homework,notices,transport});
+        attendance,invoices,results,homework,notices,transport,calendar,examSchedule});
     } catch(error) { next(error); }
   });
 
