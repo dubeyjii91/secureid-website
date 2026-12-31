@@ -15,15 +15,18 @@ jobs:
     steps:
       - name: Guard one-time 2027 execution
         id: guard
+        working-directory: .
         run: |
           if [ "$(date -u +%F)" != "2027-01-01" ]; then
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
             echo "::notice::The 2027 quota-reset dispatch window has passed; no build will be triggered."
             exit 0
           fi
+          echo "proceed=true" >> "$GITHUB_OUTPUT"
           echo "Quota-reset date confirmed."
 
       - name: Dispatch EAS-managed signed preview APK build
-        if: steps.guard.outcome == 'success'
+        if: steps.guard.outputs.proceed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run secureid-android-eas.yml --ref main
