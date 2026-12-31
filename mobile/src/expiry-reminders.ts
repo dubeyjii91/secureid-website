@@ -35,6 +35,16 @@ export async function areExpiryRemindersEnabled() {
   return (await SecureStore.getItemAsync(ENABLED_KEY)) === "true";
 }
 
+export async function getExpiryReminderEnabledState(): Promise<boolean> {
+  if (!(await areExpiryRemindersEnabled())) return false;
+  const permission = await Notifications.getPermissionsAsync();
+  if (permission.status !== "granted") {
+    await disableExpiryReminders();
+    return false;
+  }
+  return true;
+}
+
 export async function enableExpiryReminders(): Promise<boolean> {
   await Notifications.setNotificationChannelAsync("document-expiry", {
     name: "Document expiry reminders",
@@ -93,12 +103,12 @@ export async function syncDocumentExpiryReminder(document: DocumentRecord) {
   await writeIds(ids);
 }
 
-export async function syncAllDocumentExpiryReminders(documents: DocumentRecord[]) {
-  if (!(await areExpiryRemindersEnabled())) return;
+export async function syncAllDocumentExpiryReminders(documents: DocumentRecord[]): Promise<boolean> {
+  if (!(await areExpiryRemindersEnabled())) return false;
   const permission = await Notifications.getPermissionsAsync();
   if (permission.status !== "granted") {
     await disableExpiryReminders();
-    return;
+    return false;
   }
   const activeIds = new Set(documents.map((document) => document.id));
   const ids = await readIds();
@@ -110,4 +120,5 @@ export async function syncAllDocumentExpiryReminders(documents: DocumentRecord[]
   }
   await writeIds(ids);
   for (const document of documents) await syncDocumentExpiryReminder(document).catch(() => {});
+  return true;
 }
