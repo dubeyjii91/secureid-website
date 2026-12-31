@@ -1,6 +1,6 @@
 # SecureID trust-readiness master plan
 
-Last audited: 2026-12-14
+Last audited: 2026-12-31
 Production application baseline commit: 65b6cba247673d0e55e7c983cd624cacde05fcf5
 Current documentation baseline commit: abe23322f7e0eb1883abf8ad45890c746bd9097c
 Status: implementation roadmap and evidence register; not a launch approval.
@@ -55,8 +55,8 @@ This document is deliberately evidence-led. A feature is not marked complete mer
 
 **Current boundary**
 - Upload, storage, user-entered identity details, selective sharing, and on-device image OCR are not proof of authenticity.
-- PR #94 is merged. The mobile release includes opt-in local OCR for JPG/PNG and local expiry reminders. User-confirmed device testing covered English/Hindi OCR previews and expiry reminders.
-- PDF OCR is not implemented. Automated tests now evidence temporary-file cleanup and the no-persistence/no-upload privacy assertion; physical-device checks remain open.
+- PR #94 is merged. The mobile app includes opt-in on-device OCR for JPG/PNG, selectable English/Hindi/bilingual recognition, local PDF text-layer extraction, and scanned-PDF page rendering with on-device OCR (30-page cap). Local expiry reminders are opt-in. The user previously confirmed English/Hindi image OCR previews and expiry reminders on a Vivo T1 5G.
+- Automated tests cover PDF page sequencing, per-page temporary-image cleanup on success/failure, page limits, blank pages, source-PDF cleanup, and no automatic profile persistence or third-party OCR upload. Physical-device cache inspection, controlled network/storage inspection, notification permission granted/denied, and upgrade compatibility remain open.
 
 **Required sequence**
 1. Keep OCR privacy/temporary-file tests and unsupported-device/error handling in the release suite.
@@ -130,7 +130,7 @@ This document is deliberately evidence-led. A feature is not marked complete mer
 - [ ] Connect hostel allocation to approved student records without weakening Warden boundaries.
 - [x] Implement the mobile API client for native sign-in/session, MFA, identity profile, vault upload/download/delete, sharing, and security/session endpoints.
 - [ ] Complete physical-device acceptance tests for login, MFA, vault, upload/download/delete, sharing, revocation, offline/error states, session expiry, and camera-only attendance QR scanning.
-- [x] Complete OCR temporary-file cleanup/no-upload evidence; implement PDF OCR only after a safe local rendering approach is validated.
+- [x] Complete automated OCR cache/partial-download/temporary-file cleanup and no-upload checks; local PDF text-layer extraction and scanned-page OCR are implemented with a 30-page cap and temporary-file cleanup. Physical-device validation remains open.
 - [ ] Complete notification permission granted/denied tests and native upgrade compatibility.
 
 ### P2 — scale and product expansion
@@ -176,11 +176,11 @@ For every completed gate, record:
 - Related deployment ID: none.
 
 ### P1 — OCR temporary-file cleanup and no-upload controls
-- Requirement and test case: `tests/mobile-ocr-privacy.test.js` verifies cache and partial-download cleanup, plaintext deletion on success/failure, image-only opt-in OCR, and no upload/profile persistence of extracted text.
+- Requirement and test case: `tests/mobile-ocr-privacy.test.js` verifies cache and partial-download cleanup, plaintext deletion on success/failure, opt-in image/PDF OCR, and no upload/profile persistence of extracted text; `mobile/tests/scanned-pdf-ocr.test.mjs` verifies sequential page processing, per-page cleanup on success/failure, page limits and blank-page handling.
 - Environment and commit SHA: local release candidate based on production `4f4beb41a02cb48576b2cf7e2df6e550aacab46d`.
 - CI/manual test link: PR #228; device error-state checks remain open.
 - Synthetic test account/data only: automated local tests and temporary files; no production account or document used.
-- Result: local `npm test` passed 193/193 on 2026-11-21; PDF OCR remains intentionally unimplemented.
+- Result: the current main branch includes local PDF text-layer extraction and scanned-PDF OCR; current mobile regression checks are run by SecureID CI. No physical-device result is claimed by this automated evidence.
 - Reviewer/operator: local automated test runner; no device test is claimed.
 - Related deployment ID: none.
 
@@ -203,3 +203,12 @@ For every completed gate, record:
 - Related deployment ID: none.
 
 A checkbox is complete only when its evidence record exists. A successful build or healthy deployment alone is not proof that the five principal questions have been answered.
+
+
+## Release-readiness update — 2026-12-31
+
+- PR #409 was merged as `29b8017128ccfc5b381d937703496e389680148c`. It makes EAS-managed signed APK builds manual to preserve the free monthly build quota and updates mobile transitive dependency overrides for `tar`, `js-yaml`, and `ws`.
+- The merged commit triggered SecureID CI, the standalone Android APK workflow, and the owner-console browser smoke workflow. The owner-console browser smoke completed successfully; SecureID CI and standalone APK build were still running at the time this update was prepared. Their results must be checked before treating this commit as fully validated.
+- The production Railway deployment for this commit was observed in `BUILDING`; it is not recorded as deployed or healthy in this update.
+- Reminder permission revocation is now reconciled into the Vault screen state: when Android notification permission is absent, scheduled reminders are disabled and the UI reflects the disabled state. Automated regression coverage is added for this state transition.
+- Physical-device cache inspection, controlled network/storage inspection, notification permission grant/deny, signed-APK upgrade compatibility, real active-document off-site restore evidence, independent penetration testing, legal/privacy review, and institution acceptance remain external/manual release gates. They are not represented as completed by source changes or CI.

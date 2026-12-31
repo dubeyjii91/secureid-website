@@ -10,7 +10,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { colors } from "../src/theme";
-import { areExpiryRemindersEnabled, disableExpiryReminders, enableExpiryReminders, syncAllDocumentExpiryReminders, syncDocumentExpiryReminder } from "../src/expiry-reminders";
+import { getExpiryReminderEnabledState, disableExpiryReminders, enableExpiryReminders, syncAllDocumentExpiryReminders, syncDocumentExpiryReminder } from "../src/expiry-reminders";
 import { cleanupLocalOcrCache, deleteDocument, downloadDocument, downloadDocumentForLocalOcr, listDocuments, updateDocumentExpiry, uploadDocument, type DocumentRecord } from "../src/api";
 
 function formatSize(bytes: number) {
@@ -82,8 +82,10 @@ export default function VaultScreen() {
       const result = await listDocuments();
       const nextDocuments = result.documents || [];
       setDocuments(nextDocuments);
-      await syncAllDocumentExpiryReminders(nextDocuments);
+      const remindersActive = await syncAllDocumentExpiryReminders(nextDocuments);
+      setRemindersEnabled(remindersActive);
     } catch (error: any) {
+      setRemindersEnabled(await getExpiryReminderEnabledState().catch(() => false));
       if (error?.status === 401) router.replace("/login");
       else if (error?.status === 403) router.replace("/mfa");
       else Alert.alert("Vault unavailable", error?.message || "Unable to load your documents.");
@@ -95,7 +97,6 @@ export default function VaultScreen() {
 
   useEffect(() => {
     void cleanupLocalOcrCache();
-    void areExpiryRemindersEnabled().then(setRemindersEnabled).catch(() => setRemindersEnabled(false));
     void loadDocuments();
   }, [loadDocuments]);
 
