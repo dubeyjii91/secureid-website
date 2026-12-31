@@ -1,0 +1,29 @@
+name: Trigger SecureID signed APK after January 2027 EAS quota reset
+
+on:
+  schedule:
+    # EAS monthly quota has reset by Jan 1. Run at 07:30 IST.
+    - cron: "0 2 1 1 *"
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch-signed-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Guard one-time 2027 execution
+        id: guard
+        run: |
+          if [ "$(date -u +%F)" != "2027-01-01" ]; then
+            echo "::notice::The 2027 quota-reset dispatch window has passed; no build will be triggered."
+            exit 0
+          fi
+          echo "Quota-reset date confirmed."
+
+      - name: Dispatch EAS-managed signed preview APK build
+        if: steps.guard.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run secureid-android-eas.yml --ref main
