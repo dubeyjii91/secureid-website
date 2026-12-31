@@ -1,4 +1,4 @@
-name: Build SecureID Android Standalone APK
+name: Validate SecureID Android Standalone Build (unsigned CI only)
 
 on:
   workflow_dispatch:
@@ -56,12 +56,7 @@ jobs:
           test -s android/app/build/generated/assets/createBundleReleaseJsAndAssets/index.android.bundle
           unzip -l android/app/build/outputs/apk/release/app-release.apk | grep -q "assets/index.android.bundle"
 
-      - name: Upload standalone APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: secureid-android-standalone-apk
-          path: mobile/android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Mark release output as compile-only
+        run: echo "::notice::The standalone Gradle output is unsigned CI validation only. Installable and upgrade-compatible APKs must come from the EAS-managed signing workflow."
 
 # Rebuild trigger: 2026-12-26
