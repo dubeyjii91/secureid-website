@@ -1,6 +1,6 @@
 # SecureID feature inventory
 
-**Last checked:** 23 December 2026  
+**Last checked:** 31 December 2026  
 **Source of truth:** current `main` branch and the production app at `https://secureid-production-b732.up.railway.app/`  
 **Current database:** SQLite on the existing Railway `/data` volume. PostgreSQL migration is not live.
 
@@ -64,7 +64,7 @@ Owner-only and MFA-protected controls include:
 
 | Area | Actual status |
 |---|---|
-| Production hosting | Railway SecureID service; PR #336 deployed successfully on 2026-12-23. The service has application sleep enabled, so cold-start behavior remains an operational check |
+| Production hosting | Railway SecureID service; PR #410 commit `194b2e407122425f1065d864260c860c6f2dccc4` deployed successfully on 2026-12-31. No staged/pending Railway deployment work remains. Application sleep/cold-start behavior remains an operational check |
 | Database | SQLite on the existing persistent volume |
 | PostgreSQL | Read-only migration preflight and migration plan only; no live PostgreSQL service or database switch |
 | Object storage | Encrypted S3-compatible mirror adapter, signed requests, missing-local recovery, deletion cleanup and idempotent backfill are implemented; the existing Railway bucket is provisioned in Singapore. Runtime mirror remains disabled until storage usage is explicitly approved; local persistent volume remains primary. |
@@ -82,7 +82,7 @@ Owner-only and MFA-protected controls include:
 - PR #261: restored synthetic encrypted documents are decrypted through the application's actual AES-256-GCM helper; tampered ciphertext is rejected. The PR is merged and its production deployment completed.
 - Backup recovery: off-site artifact integrity, isolated SQLite restore, record-to-blob mapping and synthetic application-level decryption are verified. Real user-document recovery remains unproven because the production artifact used for the drill contained zero active document records and zero blobs.
 - Issue #91: core vault roadmap features are delivered; release-readiness remains open for non-production active-document recovery evidence, cold-start checks, authenticated acceptance, privacy/legal sign-off and institution pilot evidence.
-- Issue #93: mobile OCR/expiry reminders are delivered; physical-device cache cleanup, privacy/network inspection, notification permission, upgrade compatibility and PDF OCR remain open.
+- Issue #93: mobile image/PDF OCR and expiry reminders are delivered; automated PDF page cleanup and no-upload/no-profile-persistence checks exist. Physical-device cache inspection, controlled network/storage inspection, notification permission grant/denied tests and signed-APK upgrade compatibility remain open. PDF OCR is not an outstanding implementation task.
 - Issue #121: monetization remains draft/manual and no live collection is enabled. Any remaining plan, quota or admission-fee workflow changes must preserve free basic access and institution-paid terms; payment activation requires separate explicit approval.
 
 ## Change-control rule
