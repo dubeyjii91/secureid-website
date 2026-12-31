@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../mobile/src/expiry-reminders.ts", import.meta.url), "utf8");
+const vault = await readFile(new URL("../mobile/app/vault.tsx", import.meta.url), "utf8");
 
 function block(signature, nextSignature) {
   const start = source.indexOf(signature);
@@ -61,4 +62,15 @@ test("bulk sync removes scheduled notifications for documents no longer in the v
   assert.match(syncAll, /cancelScheduledNotificationAsync/);
   assert.match(syncAll, /delete ids\[staleId\]/);
   assert.match(syncAll, /for \(const document of documents\) await syncDocumentExpiryReminder/);
+});
+
+test("permission revocation clears the stored preference and the Vault reflects the reconciled state", () => {
+  const state = source.slice(source.indexOf("export async function getExpiryReminderEnabledState()"), source.indexOf("export async function enableExpiryReminders()"));
+  assert.match(state, /areExpiryRemindersEnabled\(\)/);
+  assert.match(state, /Notifications\.getPermissionsAsync\(\)/);
+  assert.match(state, /permission\.status !== "granted"/);
+  assert.match(state, /await disableExpiryReminders\(\)/);
+  assert.match(vault, /const remindersActive = await syncAllDocumentExpiryReminders\(nextDocuments\);\s*setRemindersEnabled\(remindersActive\)/);
+  assert.match(vault, /setRemindersEnabled\(await getExpiryReminderEnabledState\(\)\.catch\(\(\) => false\)\)/);
+  assert.doesNotMatch(vault, /areExpiryRemindersEnabled\(\)\.then\(setRemindersEnabled\)/);
 });
