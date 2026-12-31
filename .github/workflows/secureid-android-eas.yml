@@ -1,8 +1,8 @@
 name: Build SecureID Android APK (EAS signed)
 
 on:
-  # EAS Free-plan build quota is limited monthly. Keep signing builds explicitly
-  # operator-triggered so ordinary mobile merges do not exhaust the free quota.
+  # Manual trigger plus the one-time 2027 quota-reset dispatcher. Ordinary
+  # mobile merges never consume the limited EAS Free-plan build quota.
   workflow_dispatch:
 
 permissions:
@@ -62,6 +62,16 @@ jobs:
 
       - name: Verify APK exists
         run: test -s ./secureid-preview.apk
+
+      - name: Verify Android APK signing certificate
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::Android apksigner was not found on the GitHub runner."
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs ./secureid-preview.apk
 
       - name: Upload EAS-signed APK
         uses: actions/upload-artifact@v4
